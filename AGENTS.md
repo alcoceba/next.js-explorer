@@ -84,7 +84,7 @@ A comprehensive Jest unit test suite and a cross-browser Puppeteer E2E suite (Ch
 
 ### Key Directories
 
-- **`src/background/`**: Contains the service worker and background-specific utilities for data extraction, page inspection, and extension logic. AI agents should update or extend background logic here for new data sources or message handling.
+- **`src/background/`**: Contains the service worker and background-specific utilities for data extraction, page inspection, on-demand toast notifications, and extension logic. AI agents should update or extend background logic here for new data sources or message handling.
 
 - **`src/app/`**: Main explorer UI. Contains:
   - **components/core/**: Atomic UI components (buttons, inputs, modals, tooltips, JSON viewer, etc.) for building reusable interface elements.
@@ -93,8 +93,6 @@ A comprehensive Jest unit test suite and a cross-browser Puppeteer E2E suite (Ch
   - **context/**: State management using React Context API. Extend context here for new global state or actions.
   - **hooks/**: Custom React hooks for encapsulating reusable logic.
   - **utils/**: App-specific utility functions for object manipulation, config, copying, etc.
-
-- **`src/popup/`**: Quick-access popup UI for extension icon click. Update here for fast status or navigation features.
 
 - **`src/helpers/`**: Shared constants and utility functions. Add here for cross-cutting helpers used in multiple modules.
 
@@ -148,28 +146,19 @@ The main service worker:
 - Detects Next.js apps and their router type
 - Extracts application data from the page
 - Manages extension badge state
-- Communicates with app and popup via message passing
+- Opens the Explorer tab or injects an on-demand Shadow DOM toast notification on non-Next.js pages
 
 Key functions:
 
 - `getRawData()` - Extracts Next.js data from the page
 - `getIcon()` - Determines badge icon based on context
-
-### Popup (`src/popup/`)
-
-Quick-access UI shown when extension icon is clicked:
-
-- Shows detected Next.js version
-- Links to open full explorer
-- Displays page status
-
-### Helper Modules (`src/helpers/`)
+- `injectToast()` (`src/background/utils/showToast.js`) - Injects a lightweight isolated toast on demand
 
 ### Helper Modules
 
-- **`src/app/utils/`** - App-specific utilities (object manipulation, context, config, rows, sanitize, copy)
-- **`src/background/utils/`** - Background-specific utilities (decode, getObjSize, parseFlightPushData, tabs)
-- **`src/helpers/`** - Shared constants and classNames utility only
+- **`src/app/utils/`** - App-specific utilities (object manipulation, context, config, sanitize, copy)
+- **`src/background/utils/`** - Background-specific utilities (decode, getObjSize, parseFlightPushData, showToast, tabs)
+- **`src/helpers/`** - Shared constants only
 
 ---
 

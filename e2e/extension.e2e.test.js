@@ -1,7 +1,10 @@
+const fs = require('fs');
+const path = require('path');
 const { startFixtureServer, PAGES_ROUTER_DATA } = require('./fixtures/server');
 const {
   getBrowserName,
   launchBrowserWithExtension,
+  triggerExtensionAction,
   waitForExplorerPage,
   openFixtureAndTrigger,
   waitForText,
@@ -11,6 +14,8 @@ const {
 } = require('./helpers/extension');
 
 const browserName = getBrowserName();
+const TOAST_HOST_ID = 'nextjs-explorer-toast-host';
+const TOAST_HOST_SELECTOR = `#${TOAST_HOST_ID}`;
 
 describe(`Next.js Explorer E2E (${browserName})`, () => {
   let server;
@@ -220,34 +225,72 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await waitForText(explorerPage, 'No data was found');
     });
 
-    it('shows content-script notification popup on non-Next.js pages and allows closing it', async () => {
-      const { page, actionResult } = await openFixtureAndTrigger(
-        browser,
-        server.baseUrl,
-        '/non-nextjs'
-      );
-      trackPage(page);
+    it('injects isolated on-demand notification toast on non-Next.js pages without passive DOM injection', async () => {
+      const sourceManifestPath = path.resolve(__dirname, `../manifest.${browserName}.json`);
+      const sourceManifest = JSON.parse(fs.readFileSync(sourceManifestPath, 'utf8'));
+      expect(sourceManifest.content_scripts).toBeUndefined();
 
+      const page = trackPage(await browser.newPage());
+      await page.goto(`${server.baseUrl}/non-nextjs`, { waitUntil: 'load' });
+      await page.bringToFront();
+
+      const passiveState = await page.evaluate(
+        (hostId) => ({
+          toastHost: document.getElementById(hostId),
+          bodyDivCount: document.querySelectorAll('body > div').length,
+        }),
+        TOAST_HOST_ID
+      );
+      expect(passiveState.toastHost).toBeNull();
+      expect(passiveState.bodyDivCount).toBe(0);
+
+      const actionResult = await triggerExtensionAction(page);
       expect(actionResult).toMatchObject({
         ok: true,
         icon: null,
         hasData: false,
       });
 
-      await page.waitForSelector('[data-testid="popup-root"]', { timeout: 5000 });
-      const popupText = await page.$eval('[data-testid="popup-root"]', (el) => el.textContent);
-      expect(popupText).toContain("This page doesn't appear to be using Next.js");
+      await page.waitForSelector(TOAST_HOST_SELECTOR, { timeout: 5000 });
+      const toastInfo = await page.evaluate((hostId) => {
+        const host = document.getElementById(hostId);
+        const root = host?.shadowRoot?.querySelector('[data-testid="popup-root"]');
+        return {
+          hasShadowRoot: !!host?.shadowRoot,
+          text: root?.textContent || '',
+        };
+      }, TOAST_HOST_ID);
+      expect(toastInfo.hasShadowRoot).toBe(true);
+      expect(toastInfo.text).toContain("This page doesn't appear to be using Next.js");
 
-      // Dismiss via close button (×)
-      await page.evaluate(() => {
-        const root = document.querySelector('[data-testid="popup-root"]');
-        const closeBtn = root?.querySelector('span');
+      // Repeated clicks must replace the existing toast rather than stacking duplicates
+      await triggerExtensionAction(page);
+      const hostCount = await page.evaluate(
+        (selector) => document.querySelectorAll(selector).length,
+        TOAST_HOST_SELECTOR
+      );
+      expect(hostCount).toBe(1);
+
+      await page.evaluate((hostId) => {
+        const host = document.getElementById(hostId);
+        const closeBtn = host?.shadowRoot?.querySelector('button[aria-label="Close notification"]');
         closeBtn?.click();
-      });
+      }, TOAST_HOST_ID);
 
-      await page.waitForFunction(() => !document.querySelector('[data-testid="popup-root"]'), {
-        timeout: 5000,
-      });
+      await page.waitForFunction(
+        (hostId) => !document.getElementById(hostId),
+        { timeout: 5000 },
+        TOAST_HOST_ID
+      );
+
+      // Re-trigger and verify auto-dismiss removes the toast cleanly (~3.25s)
+      await triggerExtensionAction(page);
+      await page.waitForSelector(TOAST_HOST_SELECTOR, { timeout: 5000 });
+      await page.waitForFunction(
+        (hostId) => !document.getElementById(hostId),
+        { timeout: 6000 },
+        TOAST_HOST_ID
+      );
     });
   });
 

@@ -2,6 +2,7 @@ import browser from 'webextension-polyfill';
 import { DEFAULT_SIZE, ROUTER } from '../helpers/constants';
 import { getObjSize } from './utils/getObjSize';
 import { getCurrentTab, shouldInspectTabUpdate } from './utils/tabs';
+import { injectToast } from './utils/showToast';
 import decode from './utils/decode';
 import { setContext } from '../app/utils/context';
 
@@ -171,18 +172,11 @@ const parseData = (data) => {
   nextModel = model;
 };
 
-const sendMessageToContent = async (action, data) => {
+const showPageNotification = async (messageKey) => {
   const tab = await getCurrentTab();
 
-  if (tab.id) {
-    try {
-      await browser.tabs.sendMessage(tab.id, {
-        to: 'content',
-        action,
-        data,
-      });
-      // eslint-disable-next-line no-unused-vars,no-empty
-    } catch (e) {}
+  if (tab?.id) {
+    await injectToast(tab.id, messageKey);
   }
 };
 
@@ -217,11 +211,11 @@ const handleOnIconClick = async () => {
       await setContext({ [tab?.id]: nextModel?.data });
       return await browser.tabs.create({ url: `index.html?id=${tab?.id}` });
     } catch (e) {
-      await sendMessageToContent('show-message', 'no-next');
+      await showPageNotification('no-next');
       return { error: e?.message || String(e) };
     }
   } else {
-    await sendMessageToContent('show-message', 'no-next');
+    await showPageNotification('no-next');
     return null;
   }
 };

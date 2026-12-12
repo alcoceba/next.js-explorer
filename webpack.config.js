@@ -7,12 +7,17 @@ const Browser = process.env.DIST_BROWSER ?? "chrome";
 const Environment = process.env.NODE_ENV ?? "development";
 const IsE2E = process.env.E2E_TEST === "true";
 
+const entry = {
+  background: "./src/background/index.js",
+  app: "./src/app/index.js",
+};
+
+if (IsE2E) {
+  entry["e2e-bridge"] = "./e2e/bridge.js";
+}
+
 module.exports = {
-  entry: {
-    background: "./src/background/index.js",
-    popup: "./src/popup/index.js",
-    app: "./src/app/index.js",
-  },
+  entry,
   mode: Environment,
   devtool: "cheap-module-source-map",
   module: {
@@ -43,7 +48,22 @@ module.exports = {
     }),
     new CopyPlugin({
       patterns: [
-        { from: `manifest.${Browser}.json`, to: "manifest.json" },
+        {
+          from: `manifest.${Browser}.json`,
+          to: "manifest.json",
+          transform: IsE2E
+            ? (content) => {
+                const manifest = JSON.parse(content.toString());
+                manifest.content_scripts = [
+                  {
+                    matches: ["<all_urls>"],
+                    js: ["e2e-bridge.js"],
+                  },
+                ];
+                return Buffer.from(JSON.stringify(manifest, null, 2));
+              }
+            : undefined,
+        },
         { from: "public/**/*" },
       ],
     }),
@@ -63,6 +83,6 @@ module.exports = {
     filename: "[name].js",
   },
   performance: {
-    hints: false
-  }
+    hints: false,
+  },
 };

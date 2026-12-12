@@ -7,11 +7,10 @@ For practical development guidance aimed at AI coding agents, see [AGENTS.md](AG
 
 ## Overview
 
-The Next.js Explorer extension is composed of three main applications:
+The Next.js Explorer extension is composed of two main applications:
 
-1. **Background Script** - Service worker that manages extension logic and page data inspection
+1. **Background Script** - Service worker that manages extension logic, page data inspection, and on-demand page notifications
 2. **App** - Main interface for exploring Next.js data
-3. **Popup** - Quick access UI that appears when the extension icon is clicked
 
 ---
 
@@ -69,11 +68,11 @@ Components are organized by atomic design principles with three layers:
 
 ---
 
-## Popup
+## On-Demand Toast Notification
 
-**Location:** [src/popup/](src/popup/)
+**Location:** [src/background/utils/showToast.js](src/background/utils/showToast.js)
 
-Lightweight UI for quick Next.js app detection and navigation to the full explorer.
+Lightweight vanilla-DOM Shadow DOM toast injected on demand via `browser.scripting.executeScript` only when the user clicks the extension icon on a non-Next.js page (zero passive content scripts injected on regular browsing).
 
 ---
 

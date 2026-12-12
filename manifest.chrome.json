@@ -17,16 +17,6 @@
   "host_permissions": [
     "*://*/*"
   ],
-  "content_scripts": [
-    {
-      "matches": [
-        "<all_urls>"
-      ],
-      "js": [
-        "popup.js"
-      ]
-    }
-  ],
   "incognito": "split",
   "background": {
     "service_worker": "background.js"

@@ -62,11 +62,7 @@ async function launchBrowserWithExtension(browserName = getBrowserName()) {
   return browser;
 }
 
-async function sendE2EMessage(page, payload, timeoutMs = 8000) {
-  await page.waitForFunction(() => document.querySelectorAll('body > div').length > 0, {
-    timeout: 5000,
-  });
-
+async function postBridgeRequest(page, payload, timeoutMs) {
   return page.evaluate(
     ({ msgPayload, timeout }) =>
       new Promise((resolve, reject) => {
@@ -93,6 +89,25 @@ async function sendE2EMessage(page, payload, timeoutMs = 8000) {
       }),
     { msgPayload: payload, timeout: timeoutMs }
   );
+}
+
+async function waitForE2EBridge(page, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await postBridgeRequest(page, { type: 'e2e:ping' }, 250);
+      if (res?.ready) return;
+    } catch {
+      // Bridge script may still be initializing in the tab
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error('Timed out waiting for E2E bridge content script');
+}
+
+async function sendE2EMessage(page, payload, timeoutMs = 8000) {
+  await waitForE2EBridge(page);
+  return postBridgeRequest(page, payload, timeoutMs);
 }
 
 async function triggerExtensionAction(page) {
