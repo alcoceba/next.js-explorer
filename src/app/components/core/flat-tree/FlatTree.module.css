@@ -1,6 +1,19 @@
 .container {
-  display: flex;
-  flex-direction: column;
+  position: relative;
   height: 100%;
   overflow: auto;
+  box-sizing: border-box;
+}
+
+.spacer {
+  position: relative;
+  width: 100%;
+}
+
+.viewport {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-width: 100%;
+  width: max-content;
 }

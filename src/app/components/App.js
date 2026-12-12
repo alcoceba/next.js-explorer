@@ -3,7 +3,7 @@ import { ROUTER } from '../../helpers/constants';
 import { getContext } from '../utils/context';
 import { copyToClipboard } from '../utils/copy';
 import { exportJson, getObjKeysCount, getObjSize } from '../utils/object';
-import { getAllPaths } from './core/flat-tree';
+import { getAllPaths, getInitialExpandedPaths } from './core/flat-tree';
 import ContextProvider, { Context } from '../context/context';
 import { SetAppData, ToggleExpandedPath, SetExpandedPaths, SetIsInit } from '../context/actions';
 import Footer from './Footer';
@@ -99,7 +99,7 @@ function AppContent() {
       );
 
       if (jsonData) {
-        dispatch(SetExpandedPaths(getAllPaths(jsonData)));
+        dispatch(SetExpandedPaths(getInitialExpandedPaths(jsonData)));
       }
 
       dispatch(SetIsInit(true));

@@ -129,6 +129,42 @@ export function getFirstLevelPaths(data) {
   return paths;
 }
 
+export const DEFAULT_AUTO_EXPAND_MAX_NODES = 500;
+
+/**
+ * Returns all expandable paths for small/medium payloads, or only first-level paths
+ * when total node count exceeds maxNodes to keep initial rendering fast.
+ * @param {object|array} data - The JSON data
+ * @param {number} maxNodes - Maximum total nodes before falling back to first-level expansion
+ * @returns {Set} Set of initial expanded paths
+ */
+export function getInitialExpandedPaths(data, maxNodes = DEFAULT_AUTO_EXPAND_MAX_NODES) {
+  if (!data || typeof data !== 'object') return new Set();
+
+  let count = 0;
+  let exceeded = false;
+
+  const countNodes = (obj) => {
+    if (exceeded || !obj || typeof obj !== 'object') return;
+    const values = Array.isArray(obj) ? obj : Object.values(obj);
+    for (let i = 0; i < values.length; i++) {
+      count++;
+      if (count > maxNodes) {
+        exceeded = true;
+        return;
+      }
+      const val = values[i];
+      if (val !== null && typeof val === 'object') {
+        countNodes(val);
+        if (exceeded) return;
+      }
+    }
+  };
+
+  countNodes(data);
+  return exceeded ? getFirstLevelPaths(data) : getAllPaths(data);
+}
+
 const isSearchablePrimitive = (value) =>
   value === null ||
   typeof value === 'string' ||

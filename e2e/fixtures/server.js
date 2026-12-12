@@ -33,6 +33,23 @@ const LARGE_PAGES_ROUTER_DATA = {
   assetPrefix: '/heavy-assets',
 };
 
+const MANY_NODES_PAGES_ROUTER_DATA = {
+  props: {
+    pageProps: {
+      aaaSummary: {
+        initiallyCollapsedMarker: 'deep-nested-leaf',
+      },
+      catalog: Array.from({ length: 1500 }, (_, i) => ({
+        sku: `product_${i}`,
+        price: i * 10,
+      })),
+    },
+  },
+  page: '/catalog',
+  query: {},
+  assetPrefix: '',
+};
+
 const APP_ROUTER_V15_CHUNKS = [
   [0],
   [1, '0:"$Sreact.fragment"\n'],
@@ -72,6 +89,19 @@ const FIXTURES = {
       window.React = { version: '19.1.0' };
     </script>
     <script id="__NEXT_DATA__" type="application/json">${JSON.stringify(LARGE_PAGES_ROUTER_DATA)}</script>
+  </body>
+</html>`,
+
+  '/pages-router-virtualized': `<!doctype html>
+<html lang="en">
+  <head><title>Many Nodes Pages Router Fixture</title></head>
+  <body>
+    <h1>Many Nodes Pages Router Fixture</h1>
+    <script>
+      window.next = { version: '15.2.0' };
+      window.React = { version: '19.1.0' };
+    </script>
+    <script id="__NEXT_DATA__" type="application/json">${JSON.stringify(MANY_NODES_PAGES_ROUTER_DATA)}</script>
   </body>
 </html>`,
 

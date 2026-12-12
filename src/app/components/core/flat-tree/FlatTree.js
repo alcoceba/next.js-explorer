@@ -1,11 +1,14 @@
 import PropTypes from 'prop-types';
-import React, { memo, useMemo, useCallback } from 'react';
+import React, { memo, useMemo, useCallback, useState, useRef, useEffect } from 'react';
 import FlatRow from './FlatRow';
 import { flattenJson, searchJson } from './utils';
 
 import * as styles from './FlatTree.module.css';
 
 const DEFAULT_COPYABLE_TYPES = ['str'];
+const DEFAULT_ROW_HEIGHT = 22;
+const DEFAULT_OVERSCAN = 15;
+const DEFAULT_VIEWPORT_HEIGHT = 600;
 
 function FlatTree({
   data,
@@ -20,7 +23,13 @@ function FlatTree({
   formatSize,
   getSize,
   copyableTypes = DEFAULT_COPYABLE_TYPES,
+  rowHeight = DEFAULT_ROW_HEIGHT,
+  overscan = DEFAULT_OVERSCAN,
 }) {
+  const containerRef = useRef(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(0);
+
   const effectivePaths = useMemo(() => expandedPaths, [expandedPaths]);
 
   const rows = useMemo(() => flattenJson(data, effectivePaths), [data, effectivePaths]);
@@ -73,6 +82,66 @@ function FlatTree({
     return filtered;
   }, [rows, search, computedSearchResult]);
 
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+
+    const updateHeight = () => {
+      if (el.clientHeight > 0) {
+        setViewportHeight(el.clientHeight);
+      }
+    };
+
+    updateHeight();
+
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateHeight);
+      return () => window.removeEventListener('resize', updateHeight);
+    }
+
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Reset scroll to top whenever search term or filter type changes so results start in view
+  useEffect(() => {
+    setScrollTop(0);
+    if (containerRef.current) {
+      containerRef.current.scrollTop = 0;
+    }
+  }, [search, searchType]);
+
+  const effectiveViewportHeight = viewportHeight > 0 ? viewportHeight : DEFAULT_VIEWPORT_HEIGHT;
+  const totalHeight = displayRows.length * rowHeight;
+  const maxScrollTop = Math.max(0, totalHeight - effectiveViewportHeight);
+  const effectiveScrollTop = Math.min(scrollTop, maxScrollTop);
+
+  // Keep DOM scroll position synced when the row list shrinks below the previous scrollTop
+  useEffect(() => {
+    if (scrollTop > maxScrollTop) {
+      setScrollTop(maxScrollTop);
+      if (containerRef.current) {
+        containerRef.current.scrollTop = maxScrollTop;
+      }
+    }
+  }, [scrollTop, maxScrollTop]);
+
+  const startIndex = Math.max(0, Math.floor(effectiveScrollTop / rowHeight) - overscan);
+  const endIndex = Math.min(
+    displayRows.length,
+    Math.ceil((effectiveScrollTop + effectiveViewportHeight) / rowHeight) + overscan
+  );
+  const offsetTop = startIndex * rowHeight;
+  const visibleRows = useMemo(
+    () => displayRows.slice(startIndex, endIndex),
+    [displayRows, startIndex, endIndex]
+  );
+
+  const handleScroll = useCallback((event) => {
+    setScrollTop(event.currentTarget.scrollTop);
+  }, []);
+
   const handleToggle = useCallback(
     (path) => {
       onTogglePath?.(path);
@@ -81,30 +150,44 @@ function FlatTree({
   );
 
   const handleCopy = useCallback(
-    (data) => {
-      onCopy?.(data);
+    (copyData) => {
+      onCopy?.(copyData);
     },
     [onCopy]
   );
 
   return (
-    <div className={styles.container}>
-      {displayRows.map((row, index) => (
-        <FlatRow
-          key={row.path}
-          lineNumber={index + 1}
-          row={row}
-          onToggle={handleToggle}
-          onCopy={handleCopy}
-          search={search}
-          searchType={searchType}
-          showSizes={showSizes}
-          getSizeColor={getSizeColor}
-          formatSize={formatSize}
-          getSize={getSize}
-          copyableTypes={copyableTypes}
-        />
-      ))}
+    <div
+      ref={containerRef}
+      className={styles.container}
+      style={{ '--flat-row-height': `${rowHeight}px` }}
+      data-testid="flat-tree-container"
+      onScroll={handleScroll}
+    >
+      <div className={styles.spacer} style={{ height: totalHeight }}>
+        <div
+          className={styles.viewport}
+          data-testid="flat-tree-viewport"
+          style={{ transform: `translateY(${offsetTop}px)` }}
+        >
+          {visibleRows.map((row, index) => (
+            <FlatRow
+              key={row.path}
+              lineNumber={startIndex + index + 1}
+              row={row}
+              onToggle={handleToggle}
+              onCopy={handleCopy}
+              search={search}
+              searchType={searchType}
+              showSizes={showSizes}
+              getSizeColor={getSizeColor}
+              formatSize={formatSize}
+              getSize={getSize}
+              copyableTypes={copyableTypes}
+            />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -126,6 +209,8 @@ FlatTree.propTypes = {
   formatSize: PropTypes.func,
   getSize: PropTypes.func,
   copyableTypes: PropTypes.arrayOf(PropTypes.string),
+  rowHeight: PropTypes.number,
+  overscan: PropTypes.number,
 };
 
 export default memo(FlatTree);

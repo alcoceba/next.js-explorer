@@ -183,4 +183,68 @@ describe('App Component', () => {
     });
     expect(screen.queryByPlaceholderText('Search keys and values...')).not.toBeInTheDocument();
   });
+
+  it('should expand all nested paths initially for small payloads', async () => {
+    helpers.getContext.mockResolvedValueOnce({
+      next: {
+        v: '15.0.0',
+        router: ROUTER.Pages,
+        data: {
+          page: '/profile',
+          query: {},
+          assetPrefix: '',
+          props: {
+            pageProps: {
+              profile: {
+                details: {
+                  deepLeaf: 'expanded-by-default',
+                },
+              },
+            },
+          },
+        },
+      },
+      react: { v: '19.0.0' },
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('"expanded-by-default"')).toBeInTheDocument();
+    });
+  });
+
+  it('should initially expand only first-level paths for large payloads and allow Expand All', async () => {
+    const user = userEvent.setup();
+    helpers.getContext.mockResolvedValueOnce({
+      next: {
+        v: '15.0.0',
+        router: ROUTER.Pages,
+        data: {
+          page: '/catalog',
+          query: {},
+          assetPrefix: '',
+          props: {
+            pageProps: {
+              summary: { deepMarker: 'initially-collapsed-leaf' },
+              catalog: Array.from({ length: 600 }, (_, i) => ({ id: i })),
+            },
+          },
+        },
+      },
+      react: { v: '19.0.0' },
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('summary')).toBeInTheDocument();
+    });
+
+    // First-level 'pageProps' is expanded showing 'summary', but deeper 'summary.deepMarker' is collapsed
+    expect(screen.queryByText('"initially-collapsed-leaf"')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /expand all/i }));
+    expect(screen.getByText('"initially-collapsed-leaf"')).toBeInTheDocument();
+  });
 });

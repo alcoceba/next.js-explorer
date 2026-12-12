@@ -1,6 +1,9 @@
 .row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  height: var(--flat-row-height, 22px);
+  line-height: var(--flat-row-height, 22px);
+  white-space: nowrap;
 }
 
 .row.clickable {
@@ -40,16 +43,6 @@
   margin-left: 2px;
 }
 
-.row:first-child .content,
-.row:first-child .lineNumber {
-  padding-top: 0.5rem;
-}
-
-.row:last-child .content,
-.row:last-child .lineNumber {
-  padding-bottom: 0.5rem;
-}
-
 .arrow {
   position: relative;
   left: -4px;
@@ -85,7 +78,6 @@
 }
 
 .value {
-  word-break: break-all;
   color: var(--color-text);
 }
 

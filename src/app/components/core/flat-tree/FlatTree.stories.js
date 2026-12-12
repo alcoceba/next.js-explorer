@@ -34,7 +34,22 @@ export default {
       action: 'copied',
       description: 'Copy handler',
     },
+    rowHeight: {
+      control: 'number',
+      description: 'Fixed row height in pixels used for virtualization',
+    },
+    overscan: {
+      control: 'number',
+      description: 'Extra rows rendered above and below the visible viewport',
+    },
   },
+  decorators: [
+    (Story) => (
+      <div style={{ height: '320px' }}>
+        <Story />
+      </div>
+    ),
+  ],
 };
 
 const sampleData = {
@@ -143,5 +158,25 @@ export const EmptyData = {
     searchType: 'both',
     showSizes: false,
     expandedPaths: new Set(),
+  },
+};
+
+const largeDataset = {
+  catalog: Array.from({ length: 1000 }, (_, i) => ({
+    id: i + 1,
+    sku: `SKU-${i + 1}`,
+    active: i % 2 === 0,
+  })),
+};
+
+export const LargeVirtualized = {
+  args: {
+    data: largeDataset,
+    search: '',
+    searchType: 'both',
+    showSizes: false,
+    expandedPaths: new Set(['catalog']),
+    rowHeight: 22,
+    overscan: 15,
   },
 };

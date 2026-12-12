@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import FlatTree from './FlatTree';
 
@@ -168,5 +168,73 @@ describe('FlatTree Component', () => {
   it('should search by keys and values when searchType is "both"', () => {
     render(<FlatTree data={mockData} search="30" searchType="both" expandedPaths={new Set()} />);
     expect(screen.getByText('age')).toBeInTheDocument();
+  });
+
+  describe('Virtualization', () => {
+    const createLargeData = (count) => {
+      const obj = {};
+      for (let i = 0; i < count; i++) {
+        obj[`item_${i}`] = `value_${i}`;
+      }
+      return obj;
+    };
+
+    it('should render only a windowed slice of rows for large datasets', () => {
+      const largeData = createLargeData(500);
+      render(<FlatTree data={largeData} expandedPaths={new Set()} rowHeight={22} overscan={5} />);
+
+      expect(screen.getByText('item_0')).toBeInTheDocument();
+      expect(screen.queryByText('item_499')).not.toBeInTheDocument();
+
+      const renderedItems = screen.getAllByText(/^item_\d+$/);
+      expect(renderedItems.length).toBeLessThan(100);
+    });
+
+    it('should reveal distant rows with accurate line numbers when scrolled', () => {
+      const largeData = createLargeData(500);
+      render(<FlatTree data={largeData} expandedPaths={new Set()} rowHeight={22} overscan={5} />);
+
+      const scrollContainer = screen.getByTestId('flat-tree-container');
+      // Scroll to row index 250 (250 * 22 = 5500px)
+      fireEvent.scroll(scrollContainer, { target: { scrollTop: 5500 } });
+
+      expect(screen.getByText('item_250')).toBeInTheDocument();
+      expect(screen.getByText('251')).toBeInTheDocument();
+      expect(screen.queryByText('item_0')).not.toBeInTheDocument();
+    });
+
+    it('should reset scroll to top when search changes and when row count shrinks below scroll offset', () => {
+      const largeData = createLargeData(500);
+      const { rerender } = render(
+        <FlatTree data={largeData} expandedPaths={new Set()} rowHeight={22} overscan={5} />
+      );
+
+      const scrollContainer = screen.getByTestId('flat-tree-container');
+      fireEvent.scroll(scrollContainer, { target: { scrollTop: 5500 } });
+      expect(screen.getByText('item_250')).toBeInTheDocument();
+
+      rerender(
+        <FlatTree
+          data={largeData}
+          search="item_0"
+          expandedPaths={new Set()}
+          rowHeight={22}
+          overscan={5}
+        />
+      );
+      expect(screen.getByText('item_0')).toBeInTheDocument();
+
+      rerender(<FlatTree data={largeData} expandedPaths={new Set()} rowHeight={22} overscan={5} />);
+      fireEvent.scroll(scrollContainer, { target: { scrollTop: 5500 } });
+      rerender(
+        <FlatTree
+          data={{ onlyKey: 'visible' }}
+          expandedPaths={new Set()}
+          rowHeight={22}
+          overscan={5}
+        />
+      );
+      expect(screen.getByText('onlyKey')).toBeInTheDocument();
+    });
   });
 });

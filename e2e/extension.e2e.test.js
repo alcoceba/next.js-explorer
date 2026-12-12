@@ -22,6 +22,12 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
     return page;
   };
 
+  const scrollTreeToBottom = (explorerPage) =>
+    explorerPage.evaluate(() => {
+      const container = document.querySelector('[data-testid="flat-tree-container"]');
+      if (container) container.scrollTop = container.scrollHeight;
+    });
+
   beforeAll(async () => {
     server = await startFixtureServer();
     browser = await launchBrowserWithExtension(browserName);
@@ -159,9 +165,11 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(state.bodyText).toContain('$Sreact.fragment');
       expect(state.bodyText).toContain('./components/Header.js');
       expect(state.bodyText).toContain('first-item');
-      expect(state.bodyText).toContain('Legacy text chunk');
       expect(state.hasPageDetailsButton).toBe(false);
       expect(state.docsLink).toBe('https://nextjs.org/docs/app');
+
+      await scrollTreeToBottom(explorerPage);
+      await waitForText(explorerPage, 'Legacy text chunk');
     });
 
     it('detects App Router v16+ script tag pushes including base64 binary chunks and hex-length text', async () => {
@@ -486,6 +494,64 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(exports[0].content).not.toContain('\n');
       expect(exports[1].content).toBe(JSON.stringify(formattedParsed, null, 2));
       expect(exports[1].content).toContain('\n  ');
+    });
+
+    it('virtualizes large trees with smart initial expansion, bounded DOM rows, and smooth scrolling', async () => {
+      const { page, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router-virtualized'
+      );
+      trackPage(page);
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'aaaSummary');
+
+      // Smart initial expansion keeps deep nested nodes collapsed for large payloads (>500 nodes)
+      const initialBody = await explorerPage.evaluate(() => document.body.innerText);
+      expect(initialBody).not.toContain('deep-nested-leaf');
+
+      await clickByAriaLabel(explorerPage, 'Expand all');
+      await waitForText(explorerPage, 'deep-nested-leaf');
+
+      const expandedMetrics = await explorerPage.evaluate(() => {
+        const container = document.querySelector('[data-testid="flat-tree-container"]');
+        const viewport = document.querySelector('[data-testid="flat-tree-viewport"]');
+        return {
+          mountedRows: viewport?.children.length || 0,
+          scrollHeight: container?.scrollHeight || 0,
+        };
+      });
+      expect(expandedMetrics.mountedRows).toBeGreaterThan(10);
+      expect(expandedMetrics.mountedRows).toBeLessThan(120);
+      expect(expandedMetrics.scrollHeight).toBeGreaterThan(50000);
+
+      await scrollTreeToBottom(explorerPage);
+      await waitForText(explorerPage, 'product_1499');
+
+      const scrolledState = await explorerPage.evaluate(() => {
+        const viewport = document.querySelector('[data-testid="flat-tree-viewport"]');
+        const rows = Array.from(viewport?.children || []);
+        const targetRow = rows.find((r) => r.textContent.includes('product_1499'));
+        const lineNum = Number(targetRow?.querySelector('span')?.textContent);
+        return {
+          mountedRows: rows.length,
+          lineNum,
+          hasTopLeaf: document.body.innerText.includes('deep-nested-leaf'),
+        };
+      });
+      expect(scrolledState.mountedRows).toBeLessThan(120);
+      expect(scrolledState.lineNum).toBeGreaterThan(5000);
+      expect(scrolledState.hasTopLeaf).toBe(false);
+
+      const searchSelector = 'input[placeholder="Search keys and values..."]';
+      await explorerPage.type(searchSelector, 'deep-nested-leaf');
+      await waitForText(explorerPage, '1 result found');
+      await waitForText(explorerPage, 'deep-nested-leaf');
+
+      await clickByAriaLabel(explorerPage, 'Clear search');
+      await clickByAriaLabel(explorerPage, 'Collapse all');
+      await waitForText(explorerPage, 'pageProps');
+      await waitForNoText(explorerPage, 'deep-nested-leaf');
     });
   });
 });

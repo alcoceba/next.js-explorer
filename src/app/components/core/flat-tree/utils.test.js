@@ -1,4 +1,10 @@
-import { flattenJson, getAllPaths, getFirstLevelPaths, searchJson } from './utils';
+import {
+  flattenJson,
+  getAllPaths,
+  getFirstLevelPaths,
+  getInitialExpandedPaths,
+  searchJson,
+} from './utils';
 
 describe('FlatTree Utils', () => {
   const mockData = {
@@ -186,6 +192,30 @@ describe('FlatTree Utils', () => {
       expect(result.has('user')).toBe(true);
       expect(result.has('settings')).toBe(true);
       expect(result.has('data')).toBe(true);
+    });
+  });
+
+  describe('getInitialExpandedPaths', () => {
+    it('should expand all paths when node count is within threshold', () => {
+      const result = getInitialExpandedPaths(mockData, 50);
+      expect(result.has('user')).toBe(true);
+      expect(result.has('user.profile')).toBe(true);
+    });
+
+    it('should expand only first-level paths when node count exceeds threshold', () => {
+      const largeData = {
+        sectionA: { nested: { leaf: 'hidden-initially' } },
+        items: Array.from({ length: 600 }, (_, i) => ({ id: i })),
+      };
+      const result = getInitialExpandedPaths(largeData, 500);
+      expect(result.has('sectionA')).toBe(true);
+      expect(result.has('items')).toBe(true);
+      expect(result.has('sectionA.nested')).toBe(false);
+      expect(result.has('items.0')).toBe(false);
+    });
+
+    it('should return empty set for null or non-object data', () => {
+      expect(getInitialExpandedPaths(null).size).toBe(0);
     });
   });
 
