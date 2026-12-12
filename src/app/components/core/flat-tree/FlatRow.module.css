@@ -114,39 +114,54 @@
   color: var(--color-text);
 }
 
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: 0.75rem;
+}
+
 .copy {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  margin-left: 0.5rem;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
+  height: 16px;
+  padding: 0 0.4rem;
+  border: 1px solid var(--color-bg-secondary);
+  border-radius: 3px;
+  background-color: var(--color-bg-primary);
   color: var(--color-text);
   font-family: inherit;
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: pointer;
   opacity: 0;
+  transition:
+    opacity 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
 }
 
 .copy .copyIcon {
-  margin-top: 2px;
+  flex-shrink: 0;
 }
 
 .row:hover .copy,
 .row:focus-within .copy {
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 .row .copy:hover,
 .row .copy:focus-visible {
   opacity: 1;
+  border-color: var(--color-accent);
+  color: var(--color-accent);
 }
 
 .row .copy:focus-visible {
   outline: 1px solid var(--color-accent);
   outline-offset: 1px;
-  border-radius: 2px;
 }
 
 .sizeInfo {

@@ -185,6 +185,8 @@ function FlatRow({
   );
 
   const isCopyable = copyableTypes.includes(type) && onCopy;
+  const isJsonValue = type === 'object' || type === 'array';
+  const copyLabel = isJsonValue ? 'copy json' : 'copy value';
 
   return (
     <div
@@ -210,28 +212,33 @@ function FlatRow({
             <span className={sizeInfo.sizeColor}>{sizeInfo.sizeText}</span>
           </span>
         )}
-        {isCopyable && (
-          <button
-            type="button"
-            className={styles.copy}
-            onClick={handleCopyClick}
-            onDoubleClick={handleActionDoubleClick}
-            aria-label="Copy value"
-          >
-            <CopyIcon width="12" height="12" className={styles.copyIcon} />
-            <span>copy</span>
-          </button>
-        )}
-        {onCopyPath && (
-          <button
-            type="button"
-            className={styles.copy}
-            onClick={handleCopyPathClick}
-            onDoubleClick={handleActionDoubleClick}
-            aria-label="Copy path"
-          >
-            <span>path</span>
-          </button>
+        {(isCopyable || onCopyPath) && (
+          <span className={styles.actions}>
+            {isCopyable && (
+              <button
+                type="button"
+                className={styles.copy}
+                onClick={handleCopyClick}
+                onDoubleClick={handleActionDoubleClick}
+                aria-label="Copy value"
+              >
+                <CopyIcon width="11" height="11" className={styles.copyIcon} />
+                <span>{copyLabel}</span>
+              </button>
+            )}
+            {onCopyPath && (
+              <button
+                type="button"
+                className={styles.copy}
+                onClick={handleCopyPathClick}
+                onDoubleClick={handleActionDoubleClick}
+                aria-label="Copy path"
+              >
+                <CopyIcon width="11" height="11" className={styles.copyIcon} />
+                <span>copy path</span>
+              </button>
+            )}
+          </span>
         )}
       </span>
     </div>

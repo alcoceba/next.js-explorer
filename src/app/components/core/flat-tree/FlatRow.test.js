@@ -241,12 +241,34 @@ describe('FlatRow Component', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: 'Copy value' }));
+    const copyBtn = screen.getByRole('button', { name: 'Copy value' });
+    expect(copyBtn).toHaveTextContent('copy json');
+    await user.click(copyBtn);
     expect(mockOnCopy).toHaveBeenCalledWith({ value: containerRow.value });
     expect(mockOnToggle).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: 'Copy path' }));
+    const copyPathBtn = screen.getByRole('button', { name: 'Copy path' });
+    expect(copyPathBtn).toHaveTextContent('copy path');
+    await user.click(copyPathBtn);
     expect(mockOnCopyPath).toHaveBeenCalledWith({ path: 'pageProps["my-section"]' });
     expect(mockOnToggle).not.toHaveBeenCalled();
+  });
+
+  it('should label primitive copy buttons as "copy value" and array/object copy buttons as "copy json"', () => {
+    const { rerender } = render(
+      <FlatRow lineNumber={1} row={mockRow} onCopy={jest.fn()} onCopyPath={jest.fn()} />
+    );
+    expect(screen.getByRole('button', { name: 'Copy value' })).toHaveTextContent('copy value');
+    expect(screen.getByRole('button', { name: 'Copy path' })).toHaveTextContent('copy path');
+
+    rerender(
+      <FlatRow
+        lineNumber={1}
+        row={{ ...mockRow, type: 'array', value: [1, 2], expandable: true, childCount: 2 }}
+        onCopy={jest.fn()}
+        onCopyPath={jest.fn()}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Copy value' })).toHaveTextContent('copy json');
   });
 });

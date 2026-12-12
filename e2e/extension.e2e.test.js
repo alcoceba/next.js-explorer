@@ -530,6 +530,25 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
           { needle: rowNeedle, label: ariaLabel }
         );
 
+      const actionLabels = await explorerPage.evaluate(() => {
+        const viewport = document.querySelector('[data-testid="flat-tree-viewport"]');
+        const rows = Array.from(viewport?.children || []);
+        const userRow = rows.find((el) => el.textContent.includes('user:{'));
+        const countRow = rows.find((el) => el.textContent.includes('count:42'));
+        return {
+          objectCopy: userRow?.querySelector('[aria-label="Copy value"]')?.textContent?.trim(),
+          objectPath: userRow?.querySelector('[aria-label="Copy path"]')?.textContent?.trim(),
+          primitiveCopy: countRow?.querySelector('[aria-label="Copy value"]')?.textContent?.trim(),
+          primitivePath: countRow?.querySelector('[aria-label="Copy path"]')?.textContent?.trim(),
+        };
+      });
+      expect(actionLabels).toEqual({
+        objectCopy: 'copy json',
+        objectPath: 'copy path',
+        primitiveCopy: 'copy value',
+        primitivePath: 'copy path',
+      });
+
       // Copy string verbatim, number primitive, and nested object container without collapsing
       await clickRowAction('"Welcome to Next.js Pages"', 'Copy value');
       await waitForText(explorerPage, 'Value copied to clipboard!');
