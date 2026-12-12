@@ -92,7 +92,7 @@ const Search = React.memo(
                   <Button
                     onClick={onPrevMatch}
                     ariaLabel="Previous match"
-                    variant={Variant.SECONDARY}
+                    className={styles.navButton}
                     size={Size.SMALL}
                   >
                     ↑
@@ -104,7 +104,7 @@ const Search = React.memo(
                   <Button
                     onClick={onNextMatch}
                     ariaLabel="Next match"
-                    variant={Variant.SECONDARY}
+                    className={styles.navButton}
                     size={Size.SMALL}
                   >
                     ↓

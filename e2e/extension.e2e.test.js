@@ -801,6 +801,22 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await waitForText(explorerPage, '1 / 111');
       await waitForText(explorerPage, 'product_14');
 
+      // Ensure Prev/Next arrows have visible contrast against the search input background without hover
+      const navContrast = await explorerPage.evaluate(() => {
+        const inputWrapper = document.querySelector(
+          'input[placeholder="Search keys and values..."]'
+        )?.parentElement;
+        const prevBtn = document.querySelector('[aria-label="Previous match"]');
+        const nextBtn = document.querySelector('[aria-label="Next match"]');
+        return {
+          bg: inputWrapper ? getComputedStyle(inputWrapper).backgroundColor : null,
+          prevColor: prevBtn ? getComputedStyle(prevBtn).color : null,
+          nextColor: nextBtn ? getComputedStyle(nextBtn).color : null,
+        };
+      });
+      expect(navContrast.prevColor).not.toBe(navContrast.bg);
+      expect(navContrast.nextColor).not.toBe(navContrast.bg);
+
       await explorerPage.keyboard.press('Enter');
       await waitForText(explorerPage, '2 / 111');
 
