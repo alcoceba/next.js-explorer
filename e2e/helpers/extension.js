@@ -255,6 +255,7 @@ module.exports = {
   launchBrowserWithExtension,
   triggerExtensionAction,
   getExtensionState,
+  getExplorerUrls,
   waitForExplorerPage,
   openFixtureAndTrigger,
   waitForText,

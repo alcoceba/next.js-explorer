@@ -67,6 +67,8 @@ function Viewer({
   onTogglePath,
   onExpandAll,
   onCollapseAll,
+  onRefresh,
+  isRefreshing,
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [searchType, setSearchType] = useState('both');
@@ -121,6 +123,8 @@ function Viewer({
               onShowInfo={() => dispatch(SetShowPageInfo(true))}
               onExpandAll={onExpandAll}
               onCollapseAll={onCollapseAll}
+              onRefresh={onRefresh}
+              isRefreshing={isRefreshing}
             />
           </div>
 
@@ -163,6 +167,8 @@ Viewer.propTypes = {
   onTogglePath: PropTypes.func,
   onExpandAll: PropTypes.func,
   onCollapseAll: PropTypes.func,
+  onRefresh: PropTypes.func,
+  isRefreshing: PropTypes.bool,
 };
 
 export default memo(Viewer);

@@ -5,6 +5,7 @@ const {
   getBrowserName,
   launchBrowserWithExtension,
   triggerExtensionAction,
+  getExplorerUrls,
   waitForExplorerPage,
   openFixtureAndTrigger,
   waitForText,
@@ -595,6 +596,54 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await clickByAriaLabel(explorerPage, 'Collapse all');
       await waitForText(explorerPage, 'pageProps');
       await waitForNoText(explorerPage, 'deep-nested-leaf');
+    });
+
+    it('refreshes page data in place from source tab and handles closed source tab gracefully', async () => {
+      const { page, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page);
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'Welcome to Next.js Pages');
+
+      // Mutate source page __NEXT_DATA__ (simulating SPA state/route change)
+      await page.evaluate(() => {
+        const script = document.getElementById('__NEXT_DATA__');
+        const current = JSON.parse(script.textContent);
+        current.props.pageProps.title = 'Live Refreshed Next.js Title';
+        script.textContent = JSON.stringify(current);
+      });
+
+      await clickByAriaLabel(explorerPage, 'Refresh page data');
+      await waitForText(explorerPage, 'Live Refreshed Next.js Title');
+      await waitForText(explorerPage, 'Page data refreshed!');
+
+      await page.close();
+      await clickByAriaLabel(explorerPage, 'Refresh page data');
+      await waitForText(explorerPage, 'Unable to refresh');
+      await waitForText(explorerPage, 'Live Refreshed Next.js Title');
+    });
+
+    it('extracts fresh data on demand when page data mutates before clicking extension action', async () => {
+      const previousExplorerUrls = await getExplorerUrls(browser);
+      const page = trackPage(await browser.newPage());
+      await page.goto(`${server.baseUrl}/pages-router`, { waitUntil: 'load' });
+      await page.bringToFront();
+
+      await page.evaluate(() => {
+        const script = document.getElementById('__NEXT_DATA__');
+        const current = JSON.parse(script.textContent);
+        current.props.pageProps.title = 'Mutated Before Icon Click';
+        script.textContent = JSON.stringify(current);
+      });
+
+      const triggerResult = await triggerExtensionAction(page);
+      expect(triggerResult).toMatchObject({ ok: true, hasData: true, router: 'pages' });
+
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'Mutated Before Icon Click');
     });
   });
 });

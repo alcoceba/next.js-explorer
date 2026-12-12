@@ -4,6 +4,7 @@ import ExpandIcon from './ExpandIcon';
 import GitHubIcon from './GitHubIcon';
 import InfoIcon from './InfoIcon';
 import MoonIcon from './MoonIcon';
+import RefreshIcon from './RefreshIcon';
 import SearchIcon from './SearchIcon';
 import SizesIcon from './SizesIcon';
 import SortIcon from './SortIcon';
@@ -16,6 +17,7 @@ const icons = [
   { name: 'GitHubIcon', component: GitHubIcon, description: 'GitHub link' },
   { name: 'InfoIcon', component: InfoIcon, description: 'Information' },
   { name: 'MoonIcon', component: MoonIcon, description: 'Dark mode' },
+  { name: 'RefreshIcon', component: RefreshIcon, description: 'Refresh page data' },
   { name: 'SearchIcon', component: SearchIcon, description: 'Search' },
   { name: 'SizesIcon', component: SizesIcon, description: 'Show sizes' },
   { name: 'SortIcon', component: SortIcon, description: 'Sort options' },

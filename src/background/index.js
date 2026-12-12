@@ -3,11 +3,10 @@ import { DEFAULT_SIZE, ROUTER } from '../helpers/constants';
 import { getObjSize } from './utils/getObjSize';
 import { getCurrentTab, shouldInspectTabUpdate } from './utils/tabs';
 import { injectToast } from './utils/showToast';
+import { createRuntimeMessageListener, handleIconClick, refreshTabData } from './utils/handlers';
 import decode from './utils/decode';
 import { setContext } from '../app/utils/context';
 
-let nextModel = null;
-let lastIcon = null;
 let updateQueue = Promise.resolve();
 
 const getIcon = (size, isAppRouter) => {
@@ -15,8 +14,8 @@ const getIcon = (size, isAppRouter) => {
   return size > DEFAULT_SIZE ? 'ko' : 'ok';
 };
 
-const getRawData = async () => {
-  const currentTab = await getCurrentTab();
+const getRawData = async (tabId) => {
+  if (!tabId) return null;
 
   const handleScript = () => {
     try {
@@ -139,7 +138,7 @@ const getRawData = async () => {
 
   try {
     const [results] = await browser.scripting.executeScript({
-      target: { tabId: currentTab?.id || 0 },
+      target: { tabId },
       func: handleScript,
       args: [],
       world: 'MAIN',
@@ -152,7 +151,9 @@ const getRawData = async () => {
 };
 
 const parseData = (data) => {
-  const model = data && {
+  if (!data) return null;
+
+  return {
     data: {
       next: {
         router: data?.isAppRouter ? ROUTER.App : ROUTER.Pages,
@@ -168,24 +169,12 @@ const parseData = (data) => {
       },
     },
   };
-
-  nextModel = model;
 };
 
-const showPageNotification = async (messageKey) => {
-  const tab = await getCurrentTab();
-
-  if (tab?.id) {
-    await injectToast(tab.id, messageKey);
-  }
-};
-
-const updateExtensionIcon = async () => {
-  if (nextModel?.data?.next?.data) {
-    const tab = await getCurrentTab();
-    const size = getObjSize(nextModel?.data?.next?.data) || 0;
-    const icon = getIcon(size, nextModel?.data?.next?.isAppRouter);
-    lastIcon = icon;
+const updateExtensionIcon = async (model, tabId) => {
+  if (model?.data?.next?.data && tabId) {
+    const size = getObjSize(model.data.next.data) || 0;
+    const icon = getIcon(size, model.data.next.isAppRouter);
 
     try {
       await browser.action.setIcon({
@@ -195,101 +184,116 @@ const updateExtensionIcon = async () => {
           48: `./public/images/icon-${icon}-48.png`,
           128: `./public/images/icon-${icon}-128.png`,
         },
-        tabId: tab.id,
+        tabId,
       });
       // eslint-disable-next-line no-unused-vars,no-empty
     } catch (e) {}
-  } else {
-    lastIcon = null;
+
+    return icon;
   }
+
+  return null;
 };
 
-const handleOnIconClick = async () => {
-  if (nextModel?.data?.next?.data) {
-    try {
-      const tab = await getCurrentTab();
-      await setContext({ [tab?.id]: nextModel?.data });
-      return await browser.tabs.create({ url: `index.html?id=${tab?.id}` });
-    } catch (e) {
-      await showPageNotification('no-next');
-      return { error: e?.message || String(e) };
-    }
-  } else {
-    await showPageNotification('no-next');
-    return null;
+const inspectTab = async (explicitTabId) => {
+  const tabId = explicitTabId ?? (await getCurrentTab())?.id;
+  if (!tabId) {
+    return { tabId: null, model: null, icon: null };
   }
+
+  const raw = await getRawData(tabId);
+  const model = parseData(raw);
+  const icon = await updateExtensionIcon(model, tabId);
+  return { tabId, model, icon };
 };
 
-const inspectActiveTab = () => {
+const handleOnIconClick = (clickedTab) =>
+  handleIconClick(clickedTab, {
+    inspectTab,
+    saveContext: setContext,
+    createTab: (options) => browser.tabs.create(options),
+    showToast: injectToast,
+  });
+
+const handleRefreshTabData = (tabId) =>
+  refreshTabData(tabId, {
+    getTab: (id) => browser.tabs.get(id),
+    inspectTab,
+    saveContext: setContext,
+  });
+
+const queueTabInspection = (tabId) => {
   updateQueue = updateQueue
     .catch(() => {})
     .then(async () => {
-      const raw = await getRawData();
-      parseData(raw);
-      await updateExtensionIcon();
+      await inspectTab(tabId);
     });
   return updateQueue;
 };
 
-const onTabUpdated = (_tabId, changeInfo, tab) => {
+const onTabUpdated = (tabId, changeInfo, tab) => {
   if (!shouldInspectTabUpdate(changeInfo, tab)) return;
-  inspectActiveTab();
+  queueTabInspection(tabId);
+};
+
+const onTabActivated = (activeInfo) => {
+  queueTabInspection(activeInfo?.tabId);
+};
+
+const handleE2eMessage = (message, sender) => {
+  if (typeof __E2E__ === 'undefined' || !__E2E__) return undefined;
+
+  if (message?.type === 'e2e:get-state') {
+    return (async () => {
+      let state;
+      updateQueue = updateQueue
+        .catch(() => {})
+        .then(async () => {
+          if (sender?.tab?.id) {
+            await browser.tabs.update(sender.tab.id, { active: true });
+          }
+          const { model, icon } = await inspectTab(sender?.tab?.id);
+          state = {
+            icon,
+            hasData: !!model?.data?.next?.data,
+            router: model?.data?.next?.router || null,
+          };
+        });
+      await updateQueue;
+      return state;
+    })();
+  }
+
+  if (message?.type === 'e2e:trigger-action') {
+    return (async () => {
+      let result;
+      updateQueue = updateQueue
+        .catch(() => {})
+        .then(async () => {
+          if (sender?.tab?.id) {
+            await browser.tabs.update(sender.tab.id, { active: true });
+          }
+          result = await handleOnIconClick(sender?.tab);
+        });
+      await updateQueue;
+      return result;
+    })();
+  }
+
+  return undefined;
 };
 
 const init = () => {
   try {
     browser.tabs.onUpdated.addListener(onTabUpdated);
-    browser.tabs.onActivated.addListener(inspectActiveTab);
+    browser.tabs.onActivated.addListener(onTabActivated);
     browser.action.onClicked.addListener(handleOnIconClick);
-
-    if (typeof __E2E__ !== 'undefined' && __E2E__) {
-      browser.runtime.onMessage.addListener(async (message, sender) => {
-        if (message?.type === 'e2e:get-state') {
-          let state;
-          updateQueue = updateQueue
-            .catch(() => {})
-            .then(async () => {
-              if (sender?.tab?.id) {
-                await browser.tabs.update(sender.tab.id, { active: true });
-              }
-              const raw = await getRawData();
-              parseData(raw);
-              await updateExtensionIcon();
-              state = {
-                icon: lastIcon,
-                hasData: !!nextModel?.data?.next?.data,
-                router: nextModel?.data?.next?.router || null,
-              };
-            });
-          await updateQueue;
-          return state;
-        }
-        if (message?.type === 'e2e:trigger-action') {
-          let result;
-          updateQueue = updateQueue
-            .catch(() => {})
-            .then(async () => {
-              if (sender?.tab?.id) {
-                await browser.tabs.update(sender.tab.id, { active: true });
-              }
-              const raw = await getRawData();
-              parseData(raw);
-              await updateExtensionIcon();
-              const created = await handleOnIconClick();
-              result = {
-                ok: true,
-                icon: lastIcon,
-                hasData: !!nextModel?.data?.next?.data,
-                router: nextModel?.data?.next?.router || null,
-                createdTabId: created?.id ?? null,
-                actionError: created?.error ?? null,
-              };
-            });
-          await updateQueue;
-          return result;
-        }
-      });
-    }
+    browser.runtime.onMessage.addListener(
+      createRuntimeMessageListener({
+        onRefreshTab: handleRefreshTabData,
+        onE2eMessage: handleE2eMessage,
+      })
+    );
     // eslint-disable-next-line no-unused-vars,no-empty
   } catch (e) {}
 };

@@ -247,4 +247,105 @@ describe('App Component', () => {
     await user.click(screen.getByRole('button', { name: /expand all/i }));
     expect(screen.getByText('"initially-collapsed-leaf"')).toBeInTheDocument();
   });
+
+  it('should refresh page data in place and show confirmation toast on success', async () => {
+    const user = userEvent.setup();
+    helpers.refreshTabContext.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        next: {
+          v: '15.5.0',
+          router: ROUTER.Pages,
+          data: {
+            page: '/updated',
+            query: {},
+            assetPrefix: '',
+            props: {
+              pageProps: {
+                title: 'Refreshed Title',
+              },
+            },
+          },
+        },
+        react: { v: '19.1.0' },
+      },
+    });
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /refresh page data/i }));
+
+    await waitFor(() => {
+      expect(helpers.refreshTabContext).toHaveBeenCalledWith('123');
+      expect(screen.getByText('"Refreshed Title"')).toBeInTheDocument();
+      expect(screen.getByText('v15.5.0')).toBeInTheDocument();
+      expect(screen.getByText('Page data refreshed!')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /show page details/i }));
+    expect(screen.getByText('/updated')).toBeInTheDocument();
+  });
+
+  it('should prevent duplicate concurrent refreshes while a refresh is in progress', async () => {
+    const user = userEvent.setup();
+    let resolveRefresh;
+    helpers.refreshTabContext.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRefresh = resolve;
+      })
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+    });
+
+    const refreshButton = screen.getByRole('button', { name: /refresh page data/i });
+    await user.click(refreshButton);
+    expect(refreshButton).toBeDisabled();
+    await user.click(refreshButton);
+    expect(helpers.refreshTabContext).toHaveBeenCalledTimes(1);
+
+    resolveRefresh({
+      ok: true,
+      data: {
+        next: {
+          v: '15.6.0',
+          router: ROUTER.Pages,
+          data: {
+            page: '/concurrent',
+            query: {},
+            assetPrefix: '',
+            props: { pageProps: { title: 'After Concurrent Guard' } },
+          },
+        },
+        react: { v: '19.1.0' },
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('"After Concurrent Guard"')).toBeInTheDocument();
+      expect(refreshButton).toBeEnabled();
+    });
+  });
+
+  it('should preserve existing data and show failure toast when refresh fails', async () => {
+    const user = userEvent.setup();
+    helpers.refreshTabContext.mockResolvedValueOnce({ ok: false, reason: 'tab-closed' });
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /refresh page data/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/unable to refresh/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+  });
 });

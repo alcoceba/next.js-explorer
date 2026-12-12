@@ -1,6 +1,6 @@
 import React from 'react';
 import { ROUTER } from '../../helpers/constants';
-import { getContext } from '../utils/context';
+import { getContext, refreshTabContext } from '../utils/context';
 import { copyToClipboard } from '../utils/copy';
 import { exportJson, getObjKeysCount, getObjSize } from '../utils/object';
 import { getAllPaths, getInitialExpandedPaths } from './core/flat-tree';
@@ -45,9 +45,35 @@ const ToastHost = React.forwardRef(function ToastHost(_props, ref) {
 
 function AppContent() {
   const [{ appData, expandedPaths }, dispatch] = React.useContext(Context);
+  const [isRefreshing, setIsRefreshing] = React.useState(false);
+  const isRefreshingRef = React.useRef(false);
   const toastRef = React.useRef(null);
 
   const json = appData.nextjsPageData;
+
+  const applyRawAppData = React.useCallback(
+    (rawAppData) => {
+      const jsonData = rawAppData?.next?.data?.props || rawAppData?.next?.data;
+      dispatch(
+        SetAppData({
+          nextjsVersion: rawAppData?.next?.v,
+          nextjsRouter: rawAppData?.next?.router,
+          nextjsPageData: jsonData,
+          nextjsPagePath: rawAppData?.next?.data?.page,
+          nextjsPageQuery: rawAppData?.next?.data?.query,
+          nextjsPageAssetPrefix: rawAppData?.next?.data?.assetPrefix,
+          reactVersion: rawAppData?.react?.v,
+          pageDataKeys: getObjKeysCount(rawAppData?.next?.data?.props),
+          pageDataSize: getObjSize(rawAppData?.next?.data?.props),
+        })
+      );
+
+      if (jsonData) {
+        dispatch(SetExpandedPaths(getInitialExpandedPaths(jsonData)));
+      }
+    },
+    [dispatch]
+  );
 
   const handleOnCopy = React.useCallback(async ({ value }) => {
     toastRef.current?.show('Value copied to clipboard!');
@@ -60,6 +86,28 @@ function AppContent() {
   }, [json]);
 
   const handleExport = React.useCallback((space) => exportJson(json, space), [json]);
+
+  const handleRefresh = React.useCallback(async () => {
+    if (isRefreshingRef.current) return;
+    isRefreshingRef.current = true;
+    setIsRefreshing(true);
+
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const result = await refreshTabContext(urlParams.get('id'));
+      if (result?.ok && result?.data) {
+        applyRawAppData(result.data);
+        toastRef.current?.show('Page data refreshed!');
+      } else {
+        toastRef.current?.show(
+          'Unable to refresh — source tab may be closed or no longer using Next.js'
+        );
+      }
+    } finally {
+      isRefreshingRef.current = false;
+      setIsRefreshing(false);
+    }
+  }, [applyRawAppData]);
 
   const handleTogglePath = React.useCallback(
     (path) => {
@@ -83,30 +131,12 @@ function AppContent() {
       const urlParams = new URLSearchParams(window.location.search);
       const rawAppData = await getContext(urlParams.get('id'));
 
-      const jsonData = rawAppData?.next?.data?.props || rawAppData?.next?.data;
-      dispatch(
-        SetAppData({
-          nextjsVersion: rawAppData?.next?.v,
-          nextjsRouter: rawAppData?.next?.router,
-          nextjsPageData: jsonData,
-          nextjsPagePath: rawAppData?.next?.data?.page,
-          nextjsPageQuery: rawAppData?.next?.data?.query,
-          nextjsPageAssetPrefix: rawAppData?.next?.data?.assetPrefix,
-          reactVersion: rawAppData?.react?.v,
-          pageDataKeys: getObjKeysCount(rawAppData?.next?.data?.props),
-          pageDataSize: getObjSize(rawAppData?.next?.data?.props),
-        })
-      );
-
-      if (jsonData) {
-        dispatch(SetExpandedPaths(getInitialExpandedPaths(jsonData)));
-      }
-
+      applyRawAppData(rawAppData);
       dispatch(SetIsInit(true));
     };
 
     load();
-  }, [dispatch]);
+  }, [applyRawAppData, dispatch]);
 
   return (
     <>
@@ -129,6 +159,8 @@ function AppContent() {
             onTogglePath={handleTogglePath}
             onExpandAll={handleExpandAll}
             onCollapseAll={handleCollapseAll}
+            onRefresh={handleRefresh}
+            isRefreshing={isRefreshing}
           />
 
           <ToastHost ref={toastRef} />

@@ -155,4 +155,30 @@ describe('ControlBar Component', () => {
     await user.click(screen.getByText('export formatted'));
     expect(handleExport).toHaveBeenCalledWith(2);
   });
+
+  it('should render Refresh button, invoke onRefresh, and disable while refreshing', async () => {
+    const onRefresh = jest.fn();
+    const user = userEvent.setup();
+
+    const { rerender } = renderWithContext(
+      <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onRefresh={onRefresh} />
+    );
+
+    const refreshButton = screen.getByRole('button', { name: /refresh page data/i });
+    expect(refreshButton).toBeEnabled();
+    await user.click(refreshButton);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <Context.Provider value={[mockContextValue, mockDispatch]}>
+        <ControlBar
+          onCopy={jest.fn()}
+          onExport={jest.fn()}
+          onRefresh={onRefresh}
+          isRefreshing={true}
+        />
+      </Context.Provider>
+    );
+    expect(screen.getByRole('button', { name: /refresh page data/i })).toBeDisabled();
+  });
 });

@@ -15,3 +15,7 @@ export const ROUTER = {
   Pages: 'pages',
   App: 'app',
 };
+
+export const MESSAGE_TYPE = {
+  REFRESH_TAB_DATA: 'refresh-tab-data',
+};

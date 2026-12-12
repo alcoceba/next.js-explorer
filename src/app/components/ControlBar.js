@@ -10,11 +10,20 @@ import ExpandIcon from '../icons/ExpandIcon';
 import Tooltip, { Position } from './core/tooltip/Tooltip';
 import CopyIcon from '../icons/CopyIcon';
 import InfoIcon from '../icons/InfoIcon';
+import RefreshIcon from '../icons/RefreshIcon';
 import SizesIcon from '../icons/SizesIcon';
 
 import * as styles from './ControlBar.module.css';
 
-function ControlBar({ onExport, onCopy, onShowInfo, onExpandAll, onCollapseAll }) {
+function ControlBar({
+  onExport,
+  onCopy,
+  onShowInfo,
+  onExpandAll,
+  onCollapseAll,
+  onRefresh,
+  isRefreshing = false,
+}) {
   const [{ showSizes, appData, isSearching }, dispatch] = React.useContext(Context);
   const isPagesRouter = appData.nextjsRouter === ROUTER.Pages;
 
@@ -41,6 +50,16 @@ function ControlBar({ onExport, onCopy, onShowInfo, onExpandAll, onCollapseAll }
 
   return (
     <div className={styles.actions}>
+      {onRefresh && (
+        <Tooltip
+          content={isRefreshing ? 'Refreshing page data...' : 'Refresh page data'}
+          position={Position.BOTTOM}
+        >
+          <Button onClick={onRefresh} ariaLabel="Refresh page data" disabled={isRefreshing}>
+            <RefreshIcon />
+          </Button>
+        </Tooltip>
+      )}
       {isPagesRouter && (
         <Tooltip content="Show page details" position={Position.BOTTOM}>
           <Button onClick={onShowInfo} ariaLabel="Show page details">
@@ -96,6 +115,8 @@ ControlBar.propTypes = {
   onShowInfo: PropTypes.func,
   onExpandAll: PropTypes.func,
   onCollapseAll: PropTypes.func,
+  onRefresh: PropTypes.func,
+  isRefreshing: PropTypes.bool,
 };
 
 export default ControlBar;
