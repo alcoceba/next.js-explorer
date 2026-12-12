@@ -4,7 +4,6 @@ export const SET_SHOW_SIZES = 'SET_SHOW_SIZES';
 export const SET_IS_COLLAPSED = 'SET_IS_COLLAPSED';
 export const SET_IS_INIT = 'SET_IS_INIT';
 export const SET_APP_DATA = 'SET_APP_DATA';
-export const SET_SHOW_MESSAGE = 'SET_SHOW_MESSAGE';
 export const TOGGLE_EXPANDED_PATH = 'TOGGLE_EXPANDED_PATH';
 export const SET_EXPANDED_PATHS = 'SET_EXPANDED_PATHS';
 export const SET_IS_SEARCHING = 'SET_IS_SEARCHING';
@@ -59,15 +58,6 @@ export const SetAppData = (payload) => {
     type: SET_APP_DATA,
     data: {
       appData: payload,
-    },
-  };
-};
-
-export const SetShowMessage = (payload) => {
-  return {
-    type: SET_SHOW_MESSAGE,
-    data: {
-      showMessage: payload,
     },
   };
 };

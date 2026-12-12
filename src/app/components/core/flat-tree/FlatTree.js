@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import React, { memo, useMemo, useCallback } from 'react';
 import FlatRow from './FlatRow';
-import { flattenJson, findMatchingPaths } from './utils';
+import { flattenJson, searchJson } from './utils';
 
 import * as styles from './FlatTree.module.css';
 
@@ -12,6 +12,7 @@ function FlatTree({
   onCopy,
   search = '',
   searchType = 'both',
+  searchResult,
   expandedPaths = new Set(),
   onTogglePath,
   showSizes = false,
@@ -24,60 +25,53 @@ function FlatTree({
 
   const rows = useMemo(() => flattenJson(data, effectivePaths), [data, effectivePaths]);
 
-  // Compute matching paths from full data structure (not just visible rows)
-  const matchingPaths = useMemo(
-    () => findMatchingPaths(data, search, searchType),
-    [data, search, searchType]
+  const computedSearchResult = useMemo(
+    () => searchResult || searchJson(data, search, searchType),
+    [searchResult, data, search, searchType]
   );
 
   const displayRows = useMemo(() => {
     if (!search) return rows;
 
-    const visiblePaths = new Set();
+    const { matchingPaths, ancestorPaths } = computedSearchResult;
+    const filtered = [];
     const pathsWithChildren = new Set();
+    let activeMatchDepth = Infinity;
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
-      if (row.isClosing) continue;
+
+      if (row.isClosing) {
+        const parentPath = row.path.slice(0, -10); // Remove '.__closing' (10 chars)
+        if (pathsWithChildren.has(parentPath)) {
+          filtered.push(row);
+        }
+        continue;
+      }
+
+      if (row.depth <= activeMatchDepth) {
+        activeMatchDepth = Infinity;
+      }
 
       const path = row.path;
-
       const isMatch = matchingPaths.has(path);
+      const isAncestor = ancestorPaths.has(path);
+      const isDescendant = row.depth > activeMatchDepth;
 
-      let isDescendant = false;
-      for (const matchPath of matchingPaths) {
-        if (path.startsWith(matchPath + '.')) {
-          isDescendant = true;
-          break;
-        }
+      if (isMatch && row.expandable && row.isExpanded && row.depth < activeMatchDepth) {
+        activeMatchDepth = row.depth;
       }
 
-      let isAncestor = false;
-      for (const matchPath of matchingPaths) {
-        if (matchPath.startsWith(path + '.')) {
-          isAncestor = true;
-          break;
-        }
-      }
-
-      if (isMatch || isDescendant || isAncestor) {
-        visiblePaths.add(path);
-
-        // Mark for closing bracket if expanded
+      if (isMatch || isAncestor || isDescendant) {
+        filtered.push(row);
         if (row.expandable && row.isExpanded) {
           pathsWithChildren.add(path);
         }
       }
     }
 
-    return rows.filter((row) => {
-      if (row.isClosing) {
-        const parentPath = row.path.slice(0, -10); // Remove '.__closing' (10 chars)
-        return pathsWithChildren.has(parentPath);
-      }
-      return visiblePaths.has(row.path);
-    });
-  }, [rows, search, matchingPaths]);
+    return filtered;
+  }, [rows, search, computedSearchResult]);
 
   const handleToggle = useCallback(
     (path) => {
@@ -120,6 +114,11 @@ FlatTree.propTypes = {
   onCopy: PropTypes.func,
   search: PropTypes.string,
   searchType: PropTypes.oneOf(['keys', 'values', 'both']),
+  searchResult: PropTypes.shape({
+    matchingPaths: PropTypes.instanceOf(Set),
+    ancestorPaths: PropTypes.instanceOf(Set),
+    totalResults: PropTypes.number,
+  }),
   expandedPaths: PropTypes.instanceOf(Set),
   onTogglePath: PropTypes.func,
   showSizes: PropTypes.bool,

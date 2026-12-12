@@ -9,3 +9,9 @@ export async function getCurrentTab() {
     return 0;
   }
 }
+
+export function shouldInspectTabUpdate(changeInfo, tab) {
+  if (!tab?.active) return false;
+  if (changeInfo?.status === 'loading') return false;
+  return changeInfo?.status === 'complete' || Boolean(changeInfo?.url);
+}

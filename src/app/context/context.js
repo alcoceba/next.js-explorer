@@ -35,7 +35,6 @@ const InitialState = {
 
   showSizes: false,
   showPageInfo: false,
-  showMessage: {},
 
   isCollapsed: false,
   isInit: false,
@@ -46,7 +45,8 @@ export const Context = React.createContext();
 
 const ContextProvider = ({ children }) => {
   const [state, dispatch] = React.useReducer(reducer, InitialState);
-  return <Context.Provider value={[state, dispatch]}>{children}</Context.Provider>;
+  const value = React.useMemo(() => [state, dispatch], [state]);
+  return <Context.Provider value={value}>{children}</Context.Provider>;
 };
 
 ContextProvider.propTypes = {

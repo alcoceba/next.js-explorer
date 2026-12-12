@@ -1,7 +1,7 @@
 import browser from 'webextension-polyfill';
 import { DEFAULT_SIZE, ROUTER } from '../helpers/constants';
 import { getObjSize } from './utils/getObjSize';
-import { getCurrentTab } from './utils/tabs';
+import { getCurrentTab, shouldInspectTabUpdate } from './utils/tabs';
 import decode from './utils/decode';
 import { setContext } from '../app/utils/context';
 
@@ -226,7 +226,7 @@ const handleOnIconClick = async () => {
   }
 };
 
-const handleOnTabUpdated = () => {
+const inspectActiveTab = () => {
   updateQueue = updateQueue
     .catch(() => {})
     .then(async () => {
@@ -237,10 +237,15 @@ const handleOnTabUpdated = () => {
   return updateQueue;
 };
 
+const onTabUpdated = (_tabId, changeInfo, tab) => {
+  if (!shouldInspectTabUpdate(changeInfo, tab)) return;
+  inspectActiveTab();
+};
+
 const init = () => {
   try {
-    browser.tabs.onUpdated.addListener(handleOnTabUpdated);
-    browser.tabs.onActivated.addListener(handleOnTabUpdated);
+    browser.tabs.onUpdated.addListener(onTabUpdated);
+    browser.tabs.onActivated.addListener(inspectActiveTab);
     browser.action.onClicked.addListener(handleOnIconClick);
 
     if (typeof __E2E__ !== 'undefined' && __E2E__) {

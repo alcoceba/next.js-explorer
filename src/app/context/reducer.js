@@ -5,7 +5,6 @@ import {
   SET_SHOW_PAGE_INFO,
   SET_IS_INIT,
   SET_APP_DATA,
-  SET_SHOW_MESSAGE,
   TOGGLE_EXPANDED_PATH,
   SET_EXPANDED_PATHS,
   SET_IS_SEARCHING,
@@ -21,7 +20,6 @@ const reducer = (state, action) => {
     case SET_SHOW_PAGE_INFO:
     case SET_IS_INIT:
     case SET_APP_DATA:
-    case SET_SHOW_MESSAGE:
     case SET_EXPANDED_PATHS:
     case SET_IS_SEARCHING:
       return { ...state, ...data };

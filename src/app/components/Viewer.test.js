@@ -244,6 +244,28 @@ describe('Viewer Component', () => {
     expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(false));
   });
 
+  it('should not falsely match container objects when searching for "object"', async () => {
+    const user = userEvent.setup();
+    renderWithContext(
+      <Viewer
+        json={{ user: { name: 'Ada' }, items: ['alpha', 'beta'] }}
+        onCopyJson={jest.fn()}
+        onExport={jest.fn()}
+      />
+    );
+
+    const searchInput = screen.getByPlaceholderText('Search keys and values...');
+    await user.type(searchInput, 'object');
+
+    await waitFor(
+      () => {
+        expect(screen.getByText('0 results found')).toBeInTheDocument();
+        expect(screen.getByText('No data was found')).toBeInTheDocument();
+      },
+      { timeout: 1500 }
+    );
+  });
+
   it('should format sizes across all threshold levels when showSizes is true', () => {
     const smallObj = { a: 'x' };
     const warnObj = { payload: 'a'.repeat(30000) };

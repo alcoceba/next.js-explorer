@@ -5,13 +5,7 @@ import { copyToClipboard } from '../utils/copy';
 import { exportJson, getObjKeysCount, getObjSize } from '../utils/object';
 import { getAllPaths } from './core/flat-tree';
 import ContextProvider, { Context } from '../context/context';
-import {
-  SetAppData,
-  SetShowMessage,
-  ToggleExpandedPath,
-  SetExpandedPaths,
-  SetIsInit,
-} from '../context/actions';
+import { SetAppData, ToggleExpandedPath, SetExpandedPaths, SetIsInit } from '../context/actions';
 import Footer from './Footer';
 import Header from './Header';
 import Loading from './core/loading/Loading';
@@ -22,35 +16,50 @@ import Viewer from './Viewer';
 
 import * as styles from './App.module.css';
 
-function AppContent() {
-  const [{ appData, showMessage, expandedPaths }, dispatch] = React.useContext(Context);
+const ToastHost = React.forwardRef(function ToastHost(_props, ref) {
+  const [toastMessage, setToastMessage] = React.useState(null);
   const timeout = React.useRef(null);
+
+  React.useImperativeHandle(
+    ref,
+    () => ({
+      show(text) {
+        setToastMessage({ id: Math.random(), text });
+        clearTimeout(timeout.current);
+        timeout.current = setTimeout(() => setToastMessage(null), 2000);
+      },
+    }),
+    []
+  );
+
+  React.useEffect(() => () => clearTimeout(timeout.current), []);
+
+  if (!toastMessage?.id) return null;
+
+  return (
+    <Portal key={toastMessage.id}>
+      <Message>{toastMessage.text}</Message>
+    </Portal>
+  );
+});
+
+function AppContent() {
+  const [{ appData, expandedPaths }, dispatch] = React.useContext(Context);
+  const toastRef = React.useRef(null);
 
   const json = appData.nextjsPageData;
 
-  const handleOnCopy = async ({ value }) => {
-    dispatch(
-      SetShowMessage({
-        id: Math.random(),
-        text: 'Value copied to clipboard!',
-      })
-    );
+  const handleOnCopy = React.useCallback(async ({ value }) => {
+    toastRef.current?.show('Value copied to clipboard!');
     await copyToClipboard(value);
-    clearTimeout(timeout.current);
-    timeout.current = setTimeout(() => dispatch(SetShowMessage({})), 2000);
-  };
+  }, []);
 
-  const handleOnCopyJson = async () => {
-    dispatch(
-      SetShowMessage({
-        id: Math.random(),
-        text: 'JSON copied to clipboard!',
-      })
-    );
+  const handleOnCopyJson = React.useCallback(async () => {
+    toastRef.current?.show('JSON copied to clipboard!');
     await copyToClipboard(JSON.stringify(json));
-    clearTimeout(timeout.current);
-    timeout.current = setTimeout(() => dispatch(SetShowMessage({})), 2000);
-  };
+  }, [json]);
+
+  const handleExport = React.useCallback((space) => exportJson(json, space), [json]);
 
   const handleTogglePath = React.useCallback(
     (path) => {
@@ -115,18 +124,14 @@ function AppContent() {
             json={json}
             onCopy={handleOnCopy}
             onCopyJson={handleOnCopyJson}
-            onExport={(space) => exportJson(json, space)}
+            onExport={handleExport}
             expandedPaths={expandedPaths}
             onTogglePath={handleTogglePath}
             onExpandAll={handleExpandAll}
             onCollapseAll={handleCollapseAll}
           />
 
-          {!!showMessage?.id && (
-            <Portal key={showMessage.id}>
-              <Message>{showMessage.text}</Message>
-            </Portal>
-          )}
+          <ToastHost ref={toastRef} />
         </>
       )}
 

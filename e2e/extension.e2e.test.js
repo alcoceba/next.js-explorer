@@ -339,9 +339,9 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(bodyText).toContain('unrelatedKey');
       expect(bodyText).not.toContain('unrelatedValue');
 
-      // Non-matching search -> shows "No data was found"
+      // Searching "object" must not falsely match container objects
       await explorerPage.click(searchSelector, { clickCount: 3 });
-      await explorerPage.type(searchSelector, 'doesnotexistxyz');
+      await explorerPage.type(searchSelector, 'object');
       await waitForText(explorerPage, '0 results found');
       await waitForText(explorerPage, 'No data was found');
 
@@ -440,7 +440,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await waitForText(explorerPage, 'Value copied to clipboard!');
     });
 
-    it('exports raw and formatted JSON blobs with valid content', async () => {
+    it('exports raw and formatted JSON blobs with valid content and cleans up temporary anchors', async () => {
       const { page, previousExplorerUrls } = await openFixtureAndTrigger(
         browser,
         server.baseUrl,
@@ -450,24 +450,29 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
       await waitForText(explorerPage, 'Welcome to Next.js Pages');
 
-      // Prevent browser download prompts while keeping the created <a download> element inspectable
+      // Capture clicked download anchors before exportJson removes them from the DOM
       await explorerPage.evaluate(() => {
-        HTMLAnchorElement.prototype.click = function () {};
+        window.__capturedExports = [];
+        HTMLAnchorElement.prototype.click = function () {
+          const filename = this.getAttribute('download');
+          const href = this.href;
+          window.__capturedExports.push(
+            fetch(href)
+              .then((r) => r.text())
+              .then((content) => ({ filename, content }))
+          );
+        };
       });
 
       await clickByAriaLabel(explorerPage, 'Export raw');
       await clickByAriaLabel(explorerPage, 'Export formatted JSON');
 
-      const exports = await explorerPage.evaluate(async () => {
-        const anchors = Array.from(document.querySelectorAll('a[download^="nextPageData_"]'));
-        return Promise.all(
-          anchors.map(async (anchor) => ({
-            filename: anchor.getAttribute('download'),
-            content: await fetch(anchor.href).then((r) => r.text()),
-          }))
-        );
-      });
+      const { exports, remainingAnchors } = await explorerPage.evaluate(async () => ({
+        exports: await Promise.all(window.__capturedExports),
+        remainingAnchors: document.querySelectorAll('a[download^="nextPageData_"]').length,
+      }));
 
+      expect(remainingAnchors).toBe(0);
       expect(exports).toHaveLength(2);
       expect(exports[0].filename).toMatch(/^nextPageData_\d+\.json$/);
       expect(exports[1].filename).toMatch(/^nextPageData_\d+\.json$/);

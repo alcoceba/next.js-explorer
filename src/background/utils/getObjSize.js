@@ -1,1 +1,3 @@
-export const getObjSize = (obj) => obj && new TextEncoder().encode(JSON.stringify(obj)).length;
+const textEncoder = new TextEncoder();
+
+export const getObjSize = (obj) => obj && textEncoder.encode(JSON.stringify(obj)).length;

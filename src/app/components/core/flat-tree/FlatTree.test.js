@@ -96,6 +96,19 @@ describe('FlatTree Component', () => {
     expect(screen.getByText('email')).toBeInTheDocument();
   });
 
+  it('should not match container objects when searching for "object" in values', () => {
+    render(
+      <FlatTree
+        data={mockData}
+        search="object"
+        searchType="values"
+        expandedPaths={new Set(['user'])}
+      />
+    );
+    expect(screen.queryByText('user')).not.toBeInTheDocument();
+    expect(screen.queryByText('email')).not.toBeInTheDocument();
+  });
+
   it('should display sizes when showSizes is true', () => {
     const getSize = jest.fn().mockReturnValue(1000);
     render(

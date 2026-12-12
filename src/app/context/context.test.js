@@ -159,4 +159,28 @@ describe('Context Provider', () => {
     const Context1 = Context;
     expect(Context1).toBeDefined();
   });
+
+  it('should keep a stable context value reference across parent re-renders when state is unchanged', () => {
+    const observedValues = [];
+
+    const Consumer = () => {
+      observedValues.push(React.useContext(Context));
+      return <div>Consumer</div>;
+    };
+
+    const { rerender } = render(
+      <ContextProvider>
+        <Consumer />
+      </ContextProvider>
+    );
+
+    rerender(
+      <ContextProvider>
+        <Consumer />
+      </ContextProvider>
+    );
+
+    expect(observedValues).toHaveLength(2);
+    expect(observedValues[0]).toBe(observedValues[1]);
+  });
 });

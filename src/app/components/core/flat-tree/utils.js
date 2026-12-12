@@ -129,49 +129,68 @@ export function getFirstLevelPaths(data) {
   return paths;
 }
 
+const isSearchablePrimitive = (value) =>
+  value === null ||
+  typeof value === 'string' ||
+  typeof value === 'number' ||
+  typeof value === 'bigint' ||
+  typeof value === 'boolean';
+
 /**
- * Find all paths in data that match the search term
+ * Single-pass search over JSON data returning matching paths, their ancestor paths, and match count.
+ * Value matching only inspects primitive leaf values to avoid false positives on stringified objects/arrays.
  * @param {object|array} data - The JSON data
- * @param {string} search - Search term (lowercase)
+ * @param {string} search - Search term
  * @param {string} searchType - 'keys', 'values', or 'both'
- * @returns {Set} Set of all matching paths
+ * @returns {{ matchingPaths: Set<string>, ancestorPaths: Set<string>, totalResults: number }}
  */
-export function findMatchingPaths(data, search, searchType = 'both') {
+export function searchJson(data, search, searchType = 'both') {
   const matchingPaths = new Set();
-  if (!search || !data) return matchingPaths;
+  const ancestorPaths = new Set();
+  if (!search || !data || typeof data !== 'object') {
+    return { matchingPaths, ancestorPaths, totalResults: 0 };
+  }
 
   const searchLower = search.toLowerCase();
   const checkKeys = searchType === 'keys' || searchType === 'both';
   const checkValues = searchType === 'values' || searchType === 'both';
+  const ancestors = [];
 
   const traverse = (obj, parentPath = '') => {
-    if (!obj || typeof obj !== 'object') return;
-
     const entries = Array.isArray(obj) ? obj.map((v, i) => [i, v]) : Object.entries(obj);
 
-    entries.forEach(([key, value]) => {
+    for (let i = 0; i < entries.length; i++) {
+      const [key, value] = entries[i];
       const path = parentPath ? `${parentPath}.${key}` : String(key);
-      const keyStr = String(key).toLowerCase();
-      const valueStr = String(value).toLowerCase();
 
       let matches = false;
-      if (checkKeys && keyStr.includes(searchLower)) {
+      if (checkKeys && String(key).toLowerCase().includes(searchLower)) {
         matches = true;
       }
-      if (!matches && checkValues && valueStr.includes(searchLower)) {
+      if (
+        !matches &&
+        checkValues &&
+        isSearchablePrimitive(value) &&
+        String(value).toLowerCase().includes(searchLower)
+      ) {
         matches = true;
       }
 
       if (matches) {
         matchingPaths.add(path);
+        for (let a = 0; a < ancestors.length; a++) {
+          ancestorPaths.add(ancestors[a]);
+        }
       }
 
-      if (isExpandable(value)) {
+      if (value !== null && typeof value === 'object' && isExpandable(value)) {
+        ancestors.push(path);
         traverse(value, path);
+        ancestors.pop();
       }
-    });
+    }
   };
 
   traverse(data);
-  return matchingPaths;
+  return { matchingPaths, ancestorPaths, totalResults: matchingPaths.size };
 }

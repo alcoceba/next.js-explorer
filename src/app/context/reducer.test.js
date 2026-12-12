@@ -6,7 +6,6 @@ import {
   SetShowPageInfo,
   SetIsInit,
   SetAppData,
-  SetShowMessage,
   ToggleExpandedPath,
   SetExpandedPaths,
   SetIsSearching,
@@ -21,7 +20,6 @@ describe('Context Reducer', () => {
     showPageInfo: false,
     isInit: false,
     appData: {},
-    showMessage: {},
     expandedPaths: new Set(['root']),
     isSearching: false,
   };
@@ -48,7 +46,7 @@ describe('Context Reducer', () => {
     expect(newState.isCollapsed).toBe(2);
   });
 
-  it('should handle SET_SHOW_PAGE_INFO, SET_IS_INIT, SET_APP_DATA, SET_SHOW_MESSAGE, SET_IS_SEARCHING', () => {
+  it('should handle SET_SHOW_PAGE_INFO, SET_IS_INIT, SET_APP_DATA, SET_IS_SEARCHING', () => {
     let state = reducer(initialState, SetShowPageInfo(true));
     expect(state.showPageInfo).toBe(true);
 
@@ -57,9 +55,6 @@ describe('Context Reducer', () => {
 
     state = reducer(state, SetAppData({ nextjsVersion: '15.0.0' }));
     expect(state.appData).toEqual({ nextjsVersion: '15.0.0' });
-
-    state = reducer(state, SetShowMessage({ id: 1, text: 'Copied' }));
-    expect(state.showMessage).toEqual({ id: 1, text: 'Copied' });
 
     state = reducer(state, SetIsSearching(true));
     expect(state.isSearching).toBe(true);

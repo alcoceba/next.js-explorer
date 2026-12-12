@@ -1,4 +1,4 @@
-import { flattenJson, getAllPaths, getFirstLevelPaths } from './utils';
+import { flattenJson, getAllPaths, getFirstLevelPaths, searchJson } from './utils';
 
 describe('FlatTree Utils', () => {
   const mockData = {
@@ -186,6 +186,63 @@ describe('FlatTree Utils', () => {
       expect(result.has('user')).toBe(true);
       expect(result.has('settings')).toBe(true);
       expect(result.has('data')).toBe(true);
+    });
+  });
+
+  describe('searchJson', () => {
+    it('should return matchingPaths, ancestorPaths, and totalResults in a single pass', () => {
+      const result = searchJson(mockData, 'developer', 'both');
+      expect(result.totalResults).toBe(1);
+      expect(result.matchingPaths).toEqual(new Set(['user.profile.bio']));
+      expect(result.ancestorPaths).toEqual(new Set(['user', 'user.profile']));
+    });
+
+    it('should not match container objects or arrays when searching values for "object"', () => {
+      const data = {
+        user: { name: 'Ada', active: true, empty: null },
+        items: ['alpha', 'beta'],
+      };
+
+      expect(searchJson(data, 'object', 'values').totalResults).toBe(0);
+      expect(searchJson(data, 'object', 'both').totalResults).toBe(0);
+      expect(searchJson(data, 'alpha,beta', 'values').totalResults).toBe(0);
+      expect(
+        searchJson({ fn: () => 'secret', undef: undefined }, 'secret', 'values').totalResults
+      ).toBe(0);
+      expect(searchJson({ undef: undefined }, 'undefined', 'values').totalResults).toBe(0);
+    });
+
+    it('should match primitive values including numbers, booleans, and null', () => {
+      const data = { count: 42, enabled: true, empty: null };
+
+      expect(searchJson(data, '42', 'values').matchingPaths).toEqual(new Set(['count']));
+      expect(searchJson(data, 'true', 'values').matchingPaths).toEqual(new Set(['enabled']));
+      expect(searchJson(data, 'null', 'values').matchingPaths).toEqual(new Set(['empty']));
+    });
+
+    it('should respect keys-only and values-only search types', () => {
+      const data = { targetKey: 'alpha', otherKey: 'targetValue' };
+
+      const keysOnly = searchJson(data, 'target', 'keys');
+      expect(keysOnly.totalResults).toBe(1);
+      expect(keysOnly.matchingPaths).toEqual(new Set(['targetKey']));
+
+      const valuesOnly = searchJson(data, 'target', 'values');
+      expect(valuesOnly.totalResults).toBe(1);
+      expect(valuesOnly.matchingPaths).toEqual(new Set(['otherKey']));
+    });
+
+    it('should return empty sets and zero totalResults for empty search or null data', () => {
+      expect(searchJson(mockData, '')).toEqual({
+        matchingPaths: new Set(),
+        ancestorPaths: new Set(),
+        totalResults: 0,
+      });
+      expect(searchJson(null, 'test')).toEqual({
+        matchingPaths: new Set(),
+        ancestorPaths: new Set(),
+        totalResults: 0,
+      });
     });
   });
 });

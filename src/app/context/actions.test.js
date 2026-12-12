@@ -5,7 +5,6 @@ import {
   SET_SHOW_PAGE_INFO,
   SET_IS_INIT,
   SET_APP_DATA,
-  SET_SHOW_MESSAGE,
   TOGGLE_EXPANDED_PATH,
   SET_EXPANDED_PATHS,
   SET_IS_SEARCHING,
@@ -15,7 +14,6 @@ import {
   SetShowPageInfo,
   SetIsInit,
   SetAppData,
-  SetShowMessage,
   ToggleExpandedPath,
   SetExpandedPaths,
   SetIsSearching,
@@ -75,14 +73,6 @@ describe('Context Actions', () => {
     expect(SetAppData(appData)).toEqual({
       type: SET_APP_DATA,
       data: { appData },
-    });
-  });
-
-  it('should create SET_SHOW_MESSAGE action', () => {
-    const showMessage = { id: 1, text: 'Copied!' };
-    expect(SetShowMessage(showMessage)).toEqual({
-      type: SET_SHOW_MESSAGE,
-      data: { showMessage },
     });
   });
 

@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import Modal from './core/modal/Modal';
 import PageInfo from './PageInfo';
 import ControlBar from './ControlBar';
-import { FlatTree } from './core/flat-tree';
+import { FlatTree, searchJson } from './core/flat-tree';
 import Search from './core/search';
 import { Context } from '../context/context';
 import { SetShowPageInfo, SetIsSearching } from '../context/actions';
@@ -58,34 +58,6 @@ function useDebouncedValue(value, initialDelay, shortDelay, threshold = 3) {
   return debouncedValue;
 }
 
-function countMatches(data, search, searchType = 'both') {
-  if (!data || typeof data !== 'object') return 0;
-
-  let count = 0;
-
-  Object.entries(data).forEach(([key, value]) => {
-    const keyStr = String(key).toLowerCase();
-    const valueStr = String(value).toLowerCase();
-    let directMatch = false;
-    if (search) {
-      if (searchType === 'keys') {
-        directMatch = keyStr.includes(search);
-      } else if (searchType === 'values') {
-        directMatch = valueStr.includes(search);
-      } else {
-        directMatch = keyStr.includes(search) || valueStr.includes(search);
-      }
-    }
-
-    const hasChildren = value && typeof value === 'object' && Object.keys(value).length > 0;
-
-    if (directMatch) count++;
-    if (hasChildren) count += countMatches(value, search, searchType);
-  });
-
-  return count;
-}
-
 function Viewer({
   json,
   onCopy,
@@ -117,10 +89,12 @@ function Viewer({
     setSearchType(type);
   }, []);
 
-  const totalResults = useMemo(() => {
-    if (!debouncedSearchTerm) return 0;
-    return countMatches(json, debouncedSearchTerm, searchType);
-  }, [json, debouncedSearchTerm, searchType]);
+  const searchResult = useMemo(
+    () => searchJson(json, debouncedSearchTerm, searchType),
+    [json, debouncedSearchTerm, searchType]
+  );
+
+  const totalResults = searchResult.totalResults;
 
   useEffect(() => {
     dispatch(SetIsSearching(!!debouncedSearchTerm));
@@ -165,6 +139,7 @@ function Viewer({
             onCopy={onCopy}
             search={debouncedSearchTerm}
             searchType={searchType}
+            searchResult={searchResult}
             expandedPaths={expandedPaths}
             onTogglePath={onTogglePath}
             showSizes={showSizes}
