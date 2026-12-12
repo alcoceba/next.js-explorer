@@ -65,6 +65,7 @@ function FlatRow({
   formatSize = defaultFormatSize,
   getSize,
   copyableTypes = ['str'],
+  isActiveMatch = false,
 }) {
   const {
     path,
@@ -150,8 +151,9 @@ function FlatRow({
     [expandable]
   );
   const rowClassName = useMemo(
-    () => classNames(styles.row, expandable && styles.clickable),
-    [expandable]
+    () =>
+      classNames(styles.row, expandable && styles.clickable, isActiveMatch && styles.activeMatch),
+    [expandable, isActiveMatch]
   );
   const arrowClassName = useMemo(
     () => classNames(styles.arrow, isExpanded && styles.expanded),
@@ -167,7 +169,12 @@ function FlatRow({
   const isCopyable = copyableTypes.includes(type) && onCopy;
 
   return (
-    <div className={rowClassName} onClick={handleClick} onDoubleClick={handleDoubleClick}>
+    <div
+      className={rowClassName}
+      data-active-match={isActiveMatch ? 'true' : undefined}
+      onClick={handleClick}
+      onDoubleClick={handleDoubleClick}
+    >
       <span className={styles.lineNumber}>{lineNumber}</span>
       <span className={styles.content}>
         {guides}
@@ -219,6 +226,7 @@ FlatRow.propTypes = {
   formatSize: PropTypes.func,
   getSize: PropTypes.func,
   copyableTypes: PropTypes.arrayOf(PropTypes.string),
+  isActiveMatch: PropTypes.bool,
 };
 
 // Custom comparison for memo - only re-render when relevant props change
@@ -230,6 +238,7 @@ const areEqual = (prevProps, nextProps) => {
   // Search-related changes
   if (prevProps.search !== nextProps.search) return false;
   if (prevProps.searchType !== nextProps.searchType) return false;
+  if (prevProps.isActiveMatch !== nextProps.isActiveMatch) return false;
 
   // Size display changes
   if (prevProps.showSizes !== nextProps.showSizes) return false;

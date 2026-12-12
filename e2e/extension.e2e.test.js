@@ -363,7 +363,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await explorerPage.waitForSelector(searchSelector);
       await explorerPage.type(searchSelector, 'search');
 
-      await waitForText(explorerPage, '2 results found');
+      await waitForText(explorerPage, '1 / 2');
 
       // Collapse & Expand buttons must be disabled during active search
       await explorerPage.waitForFunction(
@@ -379,14 +379,14 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
 
       // Filter by Keys only -> matches searchKeyOnly
       await clickByText(explorerPage, 'label, span, button', 'Keys');
-      await waitForText(explorerPage, '1 result found');
+      await waitForText(explorerPage, '1 / 1');
       let bodyText = await explorerPage.evaluate(() => document.body.innerText);
       expect(bodyText).toContain('unrelatedValue');
       expect(bodyText).not.toContain('searchValueOnly');
 
       // Filter by Values only -> matches searchValueOnly
       await clickByText(explorerPage, 'label, span, button', 'Values');
-      await waitForText(explorerPage, '1 result found');
+      await waitForText(explorerPage, '1 / 1');
       bodyText = await explorerPage.evaluate(() => document.body.innerText);
       expect(bodyText).toContain('unrelatedKey');
       expect(bodyText).not.toContain('unrelatedValue');
@@ -589,7 +589,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
 
       const searchSelector = 'input[placeholder="Search keys and values..."]';
       await explorerPage.type(searchSelector, 'deep-nested-leaf');
-      await waitForText(explorerPage, '1 result found');
+      await waitForText(explorerPage, '1 / 1');
       await waitForText(explorerPage, 'deep-nested-leaf');
 
       await clickByAriaLabel(explorerPage, 'Clear search');
@@ -644,6 +644,107 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
 
       const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
       await waitForText(explorerPage, 'Mutated Before Icon Click');
+    });
+
+    it('auto-expands collapsed search matches, restores state on clear, and supports keyboard shortcuts', async () => {
+      const { page, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page);
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'Ada Lovelace');
+
+      await clickByAriaLabel(explorerPage, 'Collapse all');
+      await waitForNoText(explorerPage, 'Ada Lovelace');
+
+      await explorerPage.keyboard.press('/');
+      const focusedAfterSlash = await explorerPage.evaluate(() =>
+        document.activeElement?.getAttribute('placeholder')
+      );
+      expect(focusedAfterSlash).toBe('Search keys and values...');
+
+      await explorerPage.keyboard.type('Ada Lovelace');
+      await waitForText(explorerPage, '1 / 1');
+      await waitForText(explorerPage, 'Ada Lovelace');
+
+      // Open PageInfo modal and press Escape -> closes modal only, preserving search
+      await clickByAriaLabel(explorerPage, 'Show page details');
+      await waitForText(explorerPage, '/dashboard/[slug]');
+      await explorerPage.keyboard.press('Escape');
+      await waitForNoText(explorerPage, '/dashboard/[slug]');
+      const preservedSearch = await explorerPage.evaluate(
+        () => document.querySelector('input[placeholder="Search keys and values..."]')?.value
+      );
+      expect(preservedSearch).toBe('ada lovelace');
+
+      // Escape with modal closed clears search and restores collapsed tree
+      await explorerPage.keyboard.press('Escape');
+      await waitForNoText(explorerPage, 'Ada Lovelace');
+
+      await explorerPage.keyboard.down('Control');
+      await explorerPage.keyboard.press('KeyK');
+      await explorerPage.keyboard.up('Control');
+      const focusedAfterCtrlK = await explorerPage.evaluate(() =>
+        document.activeElement?.getAttribute('placeholder')
+      );
+      expect(focusedAfterCtrlK).toBe('Search keys and values...');
+    });
+
+    it('navigates multiple matches with Enter / Shift+Enter and scrolls virtualized tree to active match', async () => {
+      const { page, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router-virtualized'
+      );
+      trackPage(page);
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'aaaSummary');
+
+      const searchSelector = 'input[placeholder="Search keys and values..."]';
+      await explorerPage.click(searchSelector);
+      await explorerPage.type(searchSelector, 'product_14');
+      await waitForText(explorerPage, '1 / 111');
+      await waitForText(explorerPage, 'product_14');
+
+      await explorerPage.keyboard.press('Enter');
+      await waitForText(explorerPage, '2 / 111');
+
+      // Exercise Shift+Enter directly while the search input still has focus
+      await explorerPage.keyboard.down('Shift');
+      await explorerPage.keyboard.press('Enter');
+      await explorerPage.keyboard.up('Shift');
+      await waitForText(explorerPage, '1 / 111');
+
+      // Wrap backwards to the last match (product_1499) at the bottom of the virtualized tree
+      await explorerPage.keyboard.down('Shift');
+      await explorerPage.keyboard.press('Enter');
+      await explorerPage.keyboard.up('Shift');
+      await waitForText(explorerPage, '111 / 111');
+      await waitForText(explorerPage, 'product_1499');
+
+      const bottomMatchState = await explorerPage.evaluate(() => {
+        const activeRow = document.querySelector('[data-active-match="true"]');
+        const container = document.querySelector('[data-testid="flat-tree-container"]');
+        return {
+          activeText: activeRow?.textContent || '',
+          scrollTop: container?.scrollTop || 0,
+        };
+      });
+      expect(bottomMatchState.activeText).toContain('product_1499');
+      expect(bottomMatchState.scrollTop).toBeGreaterThan(500);
+
+      // Exercise toolbar Previous / Next buttons including wrap forward back to first match
+      await clickByAriaLabel(explorerPage, 'Previous match');
+      await waitForText(explorerPage, '110 / 111');
+
+      await clickByAriaLabel(explorerPage, 'Next match');
+      await waitForText(explorerPage, '111 / 111');
+
+      await clickByAriaLabel(explorerPage, 'Next match');
+      await waitForText(explorerPage, '1 / 111');
+      await waitForText(explorerPage, 'product_14');
     });
   });
 });

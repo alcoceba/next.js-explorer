@@ -29,6 +29,17 @@ const getSizeColor = (size) => {
 
 const formatSize = (size) => (size < 1000 ? `${size} bytes` : `${(size / 1000).toFixed(1)} Kb`);
 
+const isEditableElement = (target) => {
+  if (!target || typeof target !== 'object') return false;
+  const tagName = target.tagName?.toLowerCase();
+  return (
+    tagName === 'input' ||
+    tagName === 'textarea' ||
+    tagName === 'select' ||
+    Boolean(target.isContentEditable)
+  );
+};
+
 // Custom debounce hook with dynamic delay based on input length
 function useDebouncedValue(value, initialDelay, shortDelay, threshold = 3) {
   const [debouncedValue, setDebouncedValue] = useState(value);
@@ -72,6 +83,8 @@ function Viewer({
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [searchType, setSearchType] = useState('both');
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0);
+  const searchInputRef = useRef(null);
   const [{ showPageInfo, showSizes }, dispatch] = useContext(Context);
 
   // Debounce search: 400ms for first 4 chars, 200ms after
@@ -97,10 +110,69 @@ function Viewer({
   );
 
   const totalResults = searchResult.totalResults;
+  const safeActiveMatchIndex =
+    debouncedSearchTerm && totalResults > 0 ? Math.min(activeMatchIndex, totalResults - 1) : -1;
+
+  useEffect(() => {
+    setActiveMatchIndex(0);
+  }, [debouncedSearchTerm, searchType, totalResults]);
+
+  const handleNextMatch = useCallback(() => {
+    if (totalResults <= 0) return;
+    setActiveMatchIndex((prev) => (prev + 1) % totalResults);
+  }, [totalResults]);
+
+  const handlePrevMatch = useCallback(() => {
+    if (totalResults <= 0) return;
+    setActiveMatchIndex((prev) => (prev - 1 + totalResults) % totalResults);
+  }, [totalResults]);
 
   useEffect(() => {
     dispatch(SetIsSearching(!!debouncedSearchTerm));
   }, [debouncedSearchTerm, dispatch]);
+
+  const hasSearchTerm = Boolean(searchTerm);
+
+  useEffect(() => {
+    if (isEmpty) return undefined;
+
+    const handleGlobalKeyDown = (e) => {
+      if (
+        !showPageInfo &&
+        (e.metaKey || e.ctrlKey) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        e.key?.toLowerCase() === 'k'
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+
+      if (
+        !showPageInfo &&
+        e.key === '/' &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !isEditableElement(e.target)
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+
+      if (e.key === 'Escape' && !showPageInfo && hasSearchTerm) {
+        e.preventDefault();
+        setSearchTerm('');
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [isEmpty, showPageInfo, hasSearchTerm]);
 
   return (
     <div className={styles.viewer}>
@@ -108,10 +180,14 @@ function Viewer({
         <>
           <div className={styles.controls}>
             <Search
+              ref={searchInputRef}
               value={searchTerm}
               onChange={handleSearchChange}
               placeholder="Search keys and values..."
               totalResults={totalResults}
+              activeMatchIndex={safeActiveMatchIndex >= 0 ? safeActiveMatchIndex : undefined}
+              onNextMatch={handleNextMatch}
+              onPrevMatch={handlePrevMatch}
               filterOptions={SEARCH_TYPE_OPTIONS}
               filterValue={searchType}
               onFilterChange={handleSearchTypeChange}
@@ -151,6 +227,7 @@ function Viewer({
             formatSize={formatSize}
             getSize={getObjSize}
             copyableTypes={['str']}
+            activeMatchIndex={safeActiveMatchIndex}
           />
         </div>
       )}

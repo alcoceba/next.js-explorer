@@ -111,7 +111,7 @@ describe('Viewer Component', () => {
 
     await waitFor(
       () => {
-        expect(screen.getByText('1 result found')).toBeInTheDocument();
+        expect(screen.getByText('1 / 1')).toBeInTheDocument();
       },
       { timeout: 1500 }
     );
@@ -150,18 +150,18 @@ describe('Viewer Component', () => {
 
     await waitFor(
       () => {
-        expect(screen.getByText('2 results found')).toBeInTheDocument();
+        expect(screen.getByText('1 / 2')).toBeInTheDocument();
       },
       { timeout: 1500 }
     );
 
     await user.click(screen.getByText('Keys'));
-    expect(screen.getByText('1 result found')).toBeInTheDocument();
+    expect(screen.getByText('1 / 1')).toBeInTheDocument();
     expect(screen.getByText('"alpha"')).toBeInTheDocument();
     expect(screen.queryByText('"targetValue"')).not.toBeInTheDocument();
 
     await user.click(screen.getByText('Values'));
-    expect(screen.getByText('1 result found')).toBeInTheDocument();
+    expect(screen.getByText('1 / 1')).toBeInTheDocument();
     expect(screen.getByText('otherKey')).toBeInTheDocument();
     expect(screen.queryByText('"alpha"')).not.toBeInTheDocument();
   });
@@ -180,7 +180,7 @@ describe('Viewer Component', () => {
 
     await waitFor(
       () => {
-        expect(screen.getByText('1 result found')).toBeInTheDocument();
+        expect(screen.getByText('1 / 1')).toBeInTheDocument();
       },
       { timeout: 1500 }
     );
@@ -286,5 +286,157 @@ describe('Viewer Component', () => {
     expect(container.textContent).toContain('30.0 Kb');
     expect(container.textContent).toContain('70.0 Kb');
     expect(container.textContent).toContain('130.0 Kb');
+  });
+
+  it('should navigate matches with Enter, Shift+Enter, Next/Prev buttons, and wrap around', async () => {
+    const user = userEvent.setup();
+    const mockJson = {
+      firstMatch: 'alpha',
+      secondMatch: 'beta',
+      thirdMatch: 'gamma',
+    };
+    renderWithContext(<Viewer json={mockJson} onCopyJson={jest.fn()} onExport={jest.fn()} />);
+
+    const searchInput = screen.getByPlaceholderText('Search keys and values...');
+    await user.type(searchInput, 'match');
+
+    await waitFor(
+      () => {
+        expect(screen.getByText('1 / 3')).toBeInTheDocument();
+      },
+      { timeout: 1500 }
+    );
+
+    await user.keyboard('{Enter}');
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+
+    await user.keyboard('{Enter}');
+    expect(screen.getByText('3 / 3')).toBeInTheDocument();
+
+    await user.keyboard('{Enter}');
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+
+    await user.keyboard('{Shift>}{Enter}{/Shift}');
+    expect(screen.getByText('3 / 3')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /previous match/i }));
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /next match/i }));
+    expect(screen.getByText('3 / 3')).toBeInTheDocument();
+
+    // Switching search filter resets active match index back to first match
+    await user.click(screen.getByText('Keys'));
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+
+    await user.click(screen.getByText('Values'));
+    expect(screen.getByText('0 results found')).toBeInTheDocument();
+  });
+
+  it('should ignore Ctrl+Shift+K and focus/select input on Meta+K when modal is closed', async () => {
+    const user = userEvent.setup();
+    renderWithContext(
+      <Viewer json={{ alpha: 'one', beta: 'two' }} onCopyJson={jest.fn()} onExport={jest.fn()} />,
+      { showPageInfo: false }
+    );
+
+    const searchInput = screen.getByPlaceholderText('Search keys and values...');
+    await user.type(searchInput, 'alpha');
+    await user.tab();
+    expect(searchInput).not.toHaveFocus();
+
+    await user.keyboard('{Control>}{Shift>}k{/Shift}{/Control}');
+    expect(searchInput).not.toHaveFocus();
+
+    await user.keyboard('{Meta>}k{/Meta}');
+    expect(searchInput).toHaveFocus();
+    expect(searchInput.selectionStart).toBe(0);
+    expect(searchInput.selectionEnd).toBe(5);
+  });
+
+  it('should focus search on Ctrl+K and /, and clear search on Escape only when modal is closed', async () => {
+    const user = userEvent.setup();
+    const mockDispatch = jest.fn();
+    const { rerender } = renderWithContext(
+      <Viewer json={{ alpha: 'one', beta: 'two' }} onCopyJson={jest.fn()} onExport={jest.fn()} />,
+      { showPageInfo: false },
+      mockDispatch
+    );
+
+    const searchInput = screen.getByPlaceholderText('Search keys and values...');
+    expect(searchInput).not.toHaveFocus();
+
+    await user.keyboard('/');
+    expect(searchInput).toHaveFocus();
+
+    await user.type(searchInput, 'alpha');
+    expect(searchInput).toHaveValue('alpha');
+
+    // Typing '/' while already focused in input should insert '/' rather than prevent it
+    await user.keyboard('/');
+    expect(searchInput).toHaveValue('alpha/');
+
+    await user.tab();
+    expect(searchInput).not.toHaveFocus();
+
+    await user.keyboard('{Control>}k{/Control}');
+    expect(searchInput).toHaveFocus();
+
+    // When modal is open, Escape should NOT clear the active search term
+    rerender(
+      <Context.Provider
+        value={[
+          {
+            theme: 'dark',
+            showSizes: false,
+            showPageInfo: true,
+            isSearching: true,
+            appData: {
+              nextjsRouter: ROUTER.Pages,
+              nextjsPagePath: '/test',
+              nextjsPageQuery: {},
+              nextjsPageAssetPrefix: '',
+              pageDataSize: 100,
+              pageDataKeys: 2,
+            },
+          },
+          mockDispatch,
+        ]}
+      >
+        <Viewer json={{ alpha: 'one', beta: 'two' }} onCopyJson={jest.fn()} onExport={jest.fn()} />
+      </Context.Provider>
+    );
+
+    await user.keyboard('{Escape}');
+    expect(searchInput).toHaveValue('alpha/');
+    expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(false));
+
+    // When modal is closed, Escape clears the active search term
+    rerender(
+      <Context.Provider
+        value={[
+          {
+            theme: 'dark',
+            showSizes: false,
+            showPageInfo: false,
+            isSearching: true,
+            appData: {
+              nextjsRouter: ROUTER.Pages,
+              nextjsPagePath: '/test',
+              nextjsPageQuery: {},
+              nextjsPageAssetPrefix: '',
+              pageDataSize: 100,
+              pageDataKeys: 2,
+            },
+          },
+          mockDispatch,
+        ]}
+      >
+        <Viewer json={{ alpha: 'one', beta: 'two' }} onCopyJson={jest.fn()} onExport={jest.fn()} />
+      </Context.Provider>
+    );
+
+    await user.keyboard('{Escape}');
+    expect(searchInput).toHaveValue('');
   });
 });

@@ -6,7 +6,17 @@ import { classNames } from '../../../utils/classNames';
 const Input = React.memo(
   React.forwardRef(
     (
-      { value, onChange, onFocus, onBlur, placeholder, contentLeft, contentRight, isFocused },
+      {
+        value,
+        onChange,
+        onFocus,
+        onBlur,
+        onKeyDown,
+        placeholder,
+        contentLeft,
+        contentRight,
+        isFocused,
+      },
       ref
     ) => (
       <div className={classNames(styles.container, isFocused && styles.focused)}>
@@ -19,6 +29,7 @@ const Input = React.memo(
           onChange={onChange}
           onFocus={onFocus}
           onBlur={onBlur}
+          onKeyDown={onKeyDown}
           className={styles.input}
         />
         {contentRight && contentRight}
@@ -34,6 +45,7 @@ Input.propTypes = {
   onChange: PropTypes.func,
   onFocus: PropTypes.func,
   onBlur: PropTypes.func,
+  onKeyDown: PropTypes.func,
   placeholder: PropTypes.string,
   contentLeft: PropTypes.node,
   contentRight: PropTypes.node,

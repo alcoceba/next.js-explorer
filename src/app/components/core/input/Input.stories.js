@@ -26,6 +26,10 @@ export default {
       action: 'blurred',
       description: 'Blur handler',
     },
+    onKeyDown: {
+      action: 'keyDown',
+      description: 'Keydown handler',
+    },
     placeholder: {
       control: 'text',
       description: 'Placeholder text',

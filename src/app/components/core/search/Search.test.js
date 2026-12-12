@@ -155,4 +155,57 @@ describe('Search Component', () => {
     const radioGroup = screen.queryByRole('radiogroup');
     expect(radioGroup).not.toBeInTheDocument();
   });
+
+  it('should render active match position, prev/next buttons, and handle Enter / Shift+Enter', async () => {
+    const user = userEvent.setup();
+    const onNextMatch = jest.fn();
+    const onPrevMatch = jest.fn();
+    const inputRef = React.createRef();
+
+    render(
+      <Search
+        ref={inputRef}
+        value="match"
+        onChange={jest.fn()}
+        totalResults={3}
+        activeMatchIndex={1}
+        onNextMatch={onNextMatch}
+        onPrevMatch={onPrevMatch}
+      />
+    );
+
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+    expect(inputRef.current).toBeInstanceOf(HTMLInputElement);
+
+    await user.click(screen.getByRole('button', { name: /previous match/i }));
+    expect(onPrevMatch).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /next match/i }));
+    expect(onNextMatch).toHaveBeenCalledTimes(1);
+
+    const input = screen.getByPlaceholderText('Search...');
+    await user.click(input);
+    await user.keyboard('{Enter}');
+    expect(onNextMatch).toHaveBeenCalledTimes(2);
+
+    await user.keyboard('{Shift>}{Enter}{/Shift}');
+    expect(onPrevMatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('should show 0 results found and hide navigation buttons when totalResults is 0', () => {
+    render(
+      <Search
+        value="empty"
+        onChange={jest.fn()}
+        totalResults={0}
+        activeMatchIndex={0}
+        onNextMatch={jest.fn()}
+        onPrevMatch={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('0 results found')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /next match/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /previous match/i })).not.toBeInTheDocument();
+  });
 });

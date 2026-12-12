@@ -8,6 +8,9 @@ export default {
     value: { control: 'text' },
     placeholder: { control: 'text' },
     totalResults: { control: 'number' },
+    activeMatchIndex: { control: 'number' },
+    onNextMatch: { action: 'nextMatch' },
+    onPrevMatch: { action: 'prevMatch' },
     isSearching: { control: 'boolean' },
   },
 };
@@ -87,4 +90,32 @@ export const CustomPlaceholder = Template.bind({});
 CustomPlaceholder.args = {
   value: '',
   placeholder: 'Find users by name or email...',
+};
+
+const MatchNavTemplate = (args) => {
+  const [value, setValue] = useState(args.value || 'match');
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0);
+  const total = Math.max(0, args.totalResults ?? 5);
+  return (
+    <Search
+      {...args}
+      value={value}
+      onChange={setValue}
+      totalResults={total}
+      activeMatchIndex={total > 0 ? activeMatchIndex : undefined}
+      onNextMatch={() => {
+        if (total > 0) setActiveMatchIndex((prev) => (prev + 1) % total);
+      }}
+      onPrevMatch={() => {
+        if (total > 0) setActiveMatchIndex((prev) => (prev - 1 + total) % total);
+      }}
+    />
+  );
+};
+
+export const WithMatchNavigation = MatchNavTemplate.bind({});
+WithMatchNavigation.args = {
+  value: 'match',
+  totalResults: 5,
+  placeholder: 'Search keys and values...',
 };

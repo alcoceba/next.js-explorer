@@ -42,6 +42,10 @@ export default {
       control: 'number',
       description: 'Extra rows rendered above and below the visible viewport',
     },
+    activeMatchIndex: {
+      control: 'number',
+      description: 'Zero-based index of the currently focused search match',
+    },
   },
   decorators: [
     (Story) => (
@@ -178,5 +182,16 @@ export const LargeVirtualized = {
     expandedPaths: new Set(['catalog']),
     rowHeight: 22,
     overscan: 15,
+  },
+};
+
+export const SearchAutoExpandAndActiveMatch = {
+  args: {
+    data: sampleData,
+    search: 'john',
+    searchType: 'both',
+    showSizes: false,
+    expandedPaths: new Set(),
+    activeMatchIndex: 1,
   },
 };

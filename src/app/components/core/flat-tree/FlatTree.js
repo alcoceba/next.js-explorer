@@ -25,19 +25,29 @@ function FlatTree({
   copyableTypes = DEFAULT_COPYABLE_TYPES,
   rowHeight = DEFAULT_ROW_HEIGHT,
   overscan = DEFAULT_OVERSCAN,
+  activeMatchIndex = -1,
 }) {
   const containerRef = useRef(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
 
-  const effectivePaths = useMemo(() => expandedPaths, [expandedPaths]);
-
-  const rows = useMemo(() => flattenJson(data, effectivePaths), [data, effectivePaths]);
-
   const computedSearchResult = useMemo(
     () => searchResult || searchJson(data, search, searchType),
     [searchResult, data, search, searchType]
   );
+
+  // Merge search ancestor paths into a derived Set so collapsed matches open during search
+  // without mutating the user's stored expandedPaths.
+  const effectivePaths = useMemo(() => {
+    if (!search || !computedSearchResult?.ancestorPaths?.size) {
+      return expandedPaths;
+    }
+    const merged = new Set(expandedPaths);
+    computedSearchResult.ancestorPaths.forEach((p) => merged.add(p));
+    return merged;
+  }, [expandedPaths, search, computedSearchResult]);
+
+  const rows = useMemo(() => flattenJson(data, effectivePaths), [data, effectivePaths]);
 
   const displayRows = useMemo(() => {
     if (!search) return rows;
@@ -82,6 +92,24 @@ function FlatTree({
     return filtered;
   }, [rows, search, computedSearchResult]);
 
+  const matchingRowIndices = useMemo(() => {
+    if (!search || !computedSearchResult?.matchingPaths?.size) return [];
+    const indices = [];
+    for (let i = 0; i < displayRows.length; i++) {
+      const row = displayRows[i];
+      if (!row.isClosing && computedSearchResult.matchingPaths.has(row.path)) {
+        indices.push(i);
+      }
+    }
+    return indices;
+  }, [displayRows, search, computedSearchResult]);
+
+  const activeMatchRowIndex =
+    search && activeMatchIndex >= 0 && activeMatchIndex < matchingRowIndices.length
+      ? matchingRowIndices[activeMatchIndex]
+      : -1;
+  const activeMatchPath = activeMatchRowIndex >= 0 ? displayRows[activeMatchRowIndex]?.path : null;
+
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return undefined;
@@ -104,18 +132,32 @@ function FlatTree({
     return () => observer.disconnect();
   }, []);
 
-  // Reset scroll to top whenever search term or filter type changes so results start in view
-  useEffect(() => {
-    setScrollTop(0);
-    if (containerRef.current) {
-      containerRef.current.scrollTop = 0;
-    }
-  }, [search, searchType]);
-
   const effectiveViewportHeight = viewportHeight > 0 ? viewportHeight : DEFAULT_VIEWPORT_HEIGHT;
   const totalHeight = displayRows.length * rowHeight;
   const maxScrollTop = Math.max(0, totalHeight - effectiveViewportHeight);
   const effectiveScrollTop = Math.min(scrollTop, maxScrollTop);
+
+  // Scroll to active match when navigating search results, or reset to top when search changes without an active match
+  useEffect(() => {
+    if (search && activeMatchRowIndex >= 0) {
+      const vh = containerRef.current?.clientHeight || DEFAULT_VIEWPORT_HEIGHT;
+      const maxScroll = Math.max(0, displayRows.length * rowHeight - vh);
+      const targetTop = Math.max(
+        0,
+        Math.min(maxScroll, activeMatchRowIndex * rowHeight - Math.floor((vh - rowHeight) / 2))
+      );
+      setScrollTop(targetTop);
+      if (containerRef.current) {
+        containerRef.current.scrollTop = targetTop;
+      }
+      return;
+    }
+
+    setScrollTop(0);
+    if (containerRef.current) {
+      containerRef.current.scrollTop = 0;
+    }
+  }, [search, searchType, activeMatchIndex, activeMatchRowIndex, displayRows.length, rowHeight]);
 
   // Keep DOM scroll position synced when the row list shrinks below the previous scrollTop
   useEffect(() => {
@@ -184,6 +226,7 @@ function FlatTree({
               formatSize={formatSize}
               getSize={getSize}
               copyableTypes={copyableTypes}
+              isActiveMatch={!row.isClosing && row.path === activeMatchPath}
             />
           ))}
         </div>
@@ -211,6 +254,7 @@ FlatTree.propTypes = {
   copyableTypes: PropTypes.arrayOf(PropTypes.string),
   rowHeight: PropTypes.number,
   overscan: PropTypes.number,
+  activeMatchIndex: PropTypes.number,
 };
 
 export default memo(FlatTree);

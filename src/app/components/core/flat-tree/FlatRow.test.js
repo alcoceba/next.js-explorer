@@ -204,4 +204,14 @@ describe('FlatRow Component', () => {
     );
     expect(kbContainer.textContent).toContain('2.5 Kb');
   });
+
+  it('should mark active match row and re-render when isActiveMatch changes', () => {
+    const { container, rerender } = render(
+      <FlatRow lineNumber={1} row={mockRow} search="test" isActiveMatch={false} />
+    );
+    expect(container.firstChild).not.toHaveAttribute('data-active-match');
+
+    rerender(<FlatRow lineNumber={1} row={mockRow} search="test" isActiveMatch={true} />);
+    expect(container.firstChild).toHaveAttribute('data-active-match', 'true');
+  });
 });

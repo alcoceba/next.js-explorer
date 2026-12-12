@@ -237,4 +237,78 @@ describe('FlatTree Component', () => {
       expect(screen.getByText('onlyKey')).toBeInTheDocument();
     });
   });
+
+  describe('search auto-expand and match navigation', () => {
+    it('should auto-expand collapsed ancestors during search and restore collapsed state on clear', () => {
+      const nestedData = {
+        section: {
+          deep: {
+            secret: 'hidden-leaf-value',
+          },
+        },
+        other: 'visible-root',
+      };
+      const collapsed = new Set();
+
+      const { rerender } = render(<FlatTree data={nestedData} expandedPaths={collapsed} />);
+      expect(screen.queryByText('"hidden-leaf-value"')).not.toBeInTheDocument();
+
+      rerender(
+        <FlatTree
+          data={nestedData}
+          expandedPaths={collapsed}
+          search="hidden-leaf-value"
+          activeMatchIndex={0}
+        />
+      );
+      expect(screen.getByText('hidden-leaf-value')).toBeInTheDocument();
+      expect(collapsed.size).toBe(0);
+
+      rerender(<FlatTree data={nestedData} expandedPaths={collapsed} search="" />);
+      expect(screen.queryByText('"hidden-leaf-value"')).not.toBeInTheDocument();
+    });
+
+    it('should highlight active match and scroll virtualized container to active match row', () => {
+      const largeData = {};
+      for (let i = 0; i < 120; i++) {
+        largeData[`row_${i}`] = `needle-match-${i}`;
+      }
+
+      const { container, rerender } = render(
+        <FlatTree
+          data={largeData}
+          expandedPaths={new Set()}
+          search="needle-match"
+          activeMatchIndex={0}
+          rowHeight={22}
+          overscan={5}
+        />
+      );
+
+      const scrollContainer = screen.getByTestId('flat-tree-container');
+      expect(screen.getByText('row_0')).toBeInTheDocument();
+      expect(screen.queryByText('row_110')).not.toBeInTheDocument();
+      let activeRow = container.querySelector('[data-active-match="true"]');
+      expect(activeRow).toBeInTheDocument();
+      expect(activeRow.textContent).toContain('row_0');
+      expect(scrollContainer.scrollTop).toBe(0);
+
+      rerender(
+        <FlatTree
+          data={largeData}
+          expandedPaths={new Set()}
+          search="needle-match"
+          activeMatchIndex={110}
+          rowHeight={22}
+          overscan={5}
+        />
+      );
+
+      expect(scrollContainer.scrollTop).toBeGreaterThan(1000);
+      expect(screen.getByText('row_110')).toBeInTheDocument();
+      activeRow = container.querySelector('[data-active-match="true"]');
+      expect(activeRow).toBeInTheDocument();
+      expect(activeRow.textContent).toContain('row_110');
+    });
+  });
 });
