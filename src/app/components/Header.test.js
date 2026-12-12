@@ -206,4 +206,38 @@ describe('Header Component', () => {
       expect(container.querySelector('h1')).toBeInTheDocument();
     });
   });
+
+  describe('Source Page URL', () => {
+    it('should render a clickable truncated source URL link with full URL in title', () => {
+      const longUrl = 'https://example.com/dashboard/projects/very-long-segment?tab=metrics';
+      const contextWithUrl = {
+        ...mockContextValue,
+        appData: {
+          ...mockContextValue.appData,
+          pageUrl: longUrl,
+          pageTitle: 'Dashboard',
+        },
+      };
+
+      renderWithContext(<Header />, contextWithUrl);
+      const urlLink = screen.getByRole('link', { name: longUrl });
+      expect(urlLink).toHaveAttribute('href', longUrl);
+      expect(urlLink).toHaveAttribute('title', longUrl);
+      expect(urlLink).toHaveAttribute('target', '_blank');
+      expect(urlLink).toHaveAttribute('rel', 'noreferrer');
+    });
+
+    it('should ignore non-http(s) or empty pageUrl gracefully', () => {
+      const contextUnsafe = {
+        ...mockContextValue,
+        appData: {
+          ...mockContextValue.appData,
+          pageUrl: 'javascript:alert(1)',
+        },
+      };
+
+      renderWithContext(<Header />, contextUnsafe);
+      expect(screen.queryByRole('link', { name: /javascript:/i })).not.toBeInTheDocument();
+    });
+  });
 });

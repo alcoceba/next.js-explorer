@@ -8,6 +8,7 @@ const {
   getExplorerUrls,
   waitForExplorerPage,
   openFixtureAndTrigger,
+  reloadExplorerPage,
   waitForText,
   waitForNoText,
   clickByAriaLabel,
@@ -745,6 +746,71 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await clickByAriaLabel(explorerPage, 'Next match');
       await waitForText(explorerPage, '1 / 111');
       await waitForText(explorerPage, 'product_14');
+    });
+
+    it('isolates storage across multiple Explorer tabs and shows inspected page URL and title', async () => {
+      const { page: pageA, previousExplorerUrls: prevA } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(pageA);
+      const explorerA = trackPage(await waitForExplorerPage(browser, prevA));
+      await waitForText(explorerA, 'Welcome to Next.js Pages');
+
+      const expectedUrlA = `${server.baseUrl}/pages-router`;
+      await waitForText(explorerA, expectedUrlA);
+      const linkAttrsA = await explorerA.evaluate((url) => {
+        const link = Array.from(document.querySelectorAll('a')).find((el) => el.href === url);
+        return link
+          ? { href: link.href, title: link.title, target: link.target, rel: link.rel }
+          : null;
+      }, expectedUrlA);
+      expect(linkAttrsA).toEqual({
+        href: expectedUrlA,
+        title: expectedUrlA,
+        target: '_blank',
+        rel: 'noreferrer',
+      });
+      expect(await explorerA.title()).toBe('Next.js Explorer — Next.js Pages Router Fixture');
+
+      const { page: pageB, previousExplorerUrls: prevB } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/app-router-v15'
+      );
+      trackPage(pageB);
+      const explorerB = trackPage(await waitForExplorerPage(browser, prevB));
+      await waitForText(explorerB, 'App Router v15 Page');
+
+      const expectedUrlB = `${server.baseUrl}/app-router-v15`;
+      await waitForText(explorerB, expectedUrlB);
+      expect(await explorerB.title()).toBe('Next.js Explorer — App Router v15 Fixture');
+
+      // Reload Explorer A after inspecting Tab B -> Tab A snapshot must remain intact
+      await reloadExplorerPage(explorerA);
+      await waitForText(explorerA, 'Welcome to Next.js Pages');
+      await waitForText(explorerA, expectedUrlA);
+      expect(await explorerA.title()).toBe('Next.js Explorer — Next.js Pages Router Fixture');
+
+      // Close source Tab A while Explorer A is open -> wait for onRemoved then reload
+      const tabIdA = new URL(explorerA.url()).searchParams.get('id');
+      await pageA.close();
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await reloadExplorerPage(explorerA);
+      await waitForText(explorerA, 'Welcome to Next.js Pages');
+
+      // Close Explorer A as well -> orphaned context_<tabIdA> is pruned from storage
+      await explorerA.close();
+      await explorerB.waitForFunction(
+        async (key) => {
+          const storageApi = globalThis.browser?.storage || globalThis.chrome?.storage;
+          const stored = await storageApi.local.get(key);
+          return !stored || !(key in stored);
+        },
+        { timeout: 5000 },
+        `context_${tabIdA}`
+      );
     });
   });
 });

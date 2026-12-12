@@ -16,6 +16,33 @@ import Viewer from './Viewer';
 
 import * as styles from './App.module.css';
 
+const formatDocumentTitle = (pageTitle, pageUrl) => {
+  const trimmedTitle = typeof pageTitle === 'string' ? pageTitle.trim() : '';
+  if (trimmedTitle) {
+    return `Next.js Explorer — ${trimmedTitle}`;
+  }
+
+  const trimmedUrl = typeof pageUrl === 'string' ? pageUrl.trim() : '';
+  if (trimmedUrl) {
+    try {
+      const parsed = new URL(trimmedUrl);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        const label =
+          parsed.pathname && parsed.pathname !== '/'
+            ? parsed.pathname
+            : parsed.host || parsed.pathname;
+        if (label) {
+          return `Next.js Explorer — ${label}`;
+        }
+      }
+    } catch {
+      // Fall back to default title for non-URL strings
+    }
+  }
+
+  return 'Next.js Explorer';
+};
+
 const ToastHost = React.forwardRef(function ToastHost(_props, ref) {
   const [toastMessage, setToastMessage] = React.useState(null);
   const timeout = React.useRef(null);
@@ -65,6 +92,8 @@ function AppContent() {
           reactVersion: rawAppData?.react?.v,
           pageDataKeys: getObjKeysCount(rawAppData?.next?.data?.props),
           pageDataSize: getObjSize(rawAppData?.next?.data?.props),
+          pageUrl: rawAppData?.page?.url || null,
+          pageTitle: rawAppData?.page?.title || null,
         })
       );
 
@@ -137,6 +166,10 @@ function AppContent() {
 
     load();
   }, [applyRawAppData, dispatch]);
+
+  React.useEffect(() => {
+    document.title = formatDocumentTitle(appData.pageTitle, appData.pageUrl);
+  }, [appData.pageTitle, appData.pageUrl]);
 
   return (
     <>

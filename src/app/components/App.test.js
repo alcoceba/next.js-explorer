@@ -348,4 +348,106 @@ describe('App Component', () => {
     });
     expect(screen.getByText('"Test Page"')).toBeInTheDocument();
   });
+
+  it('should display source page URL in Header and update document.title with page metadata', async () => {
+    helpers.getContext.mockResolvedValueOnce({
+      next: {
+        v: '15.2.0',
+        router: ROUTER.Pages,
+        data: {
+          page: '/dashboard',
+          query: {},
+          assetPrefix: '',
+          props: { pageProps: { title: 'Dashboard Props' } },
+        },
+      },
+      react: { v: '19.0.0' },
+      page: {
+        url: 'https://app.example.com/dashboard',
+        title: 'Acme Dashboard',
+      },
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('link', { name: 'https://app.example.com/dashboard' })
+      ).toBeInTheDocument();
+    });
+    expect(document.title).toBe('Next.js Explorer — Acme Dashboard');
+  });
+
+  it('should fall back to URL pathname or default title when pageTitle is absent', async () => {
+    helpers.getContext.mockResolvedValueOnce({
+      next: {
+        v: '15.2.0',
+        router: ROUTER.Pages,
+        data: {
+          page: '/settings',
+          query: {},
+          assetPrefix: '',
+          props: { pageProps: { ok: true } },
+        },
+      },
+      react: { v: '19.0.0' },
+      page: {
+        url: 'https://app.example.com/settings/profile',
+        title: '',
+      },
+    });
+
+    const { unmount } = render(<App />);
+    await waitFor(() => {
+      expect(document.title).toBe('Next.js Explorer — /settings/profile');
+    });
+    unmount();
+
+    helpers.getContext.mockResolvedValueOnce({
+      next: {
+        v: '15.2.0',
+        router: ROUTER.Pages,
+        data: {
+          page: '/',
+          query: {},
+          assetPrefix: '',
+          props: { pageProps: { ok: true } },
+        },
+      },
+      react: { v: '19.0.0' },
+      page: {
+        url: 'https://app.example.com/',
+        title: '',
+      },
+    });
+
+    const { unmount: unmountHost } = render(<App />);
+    await waitFor(() => {
+      expect(document.title).toBe('Next.js Explorer — app.example.com');
+    });
+    unmountHost();
+
+    helpers.getContext.mockResolvedValueOnce({
+      next: {
+        v: '15.2.0',
+        router: ROUTER.Pages,
+        data: {
+          page: '/',
+          query: {},
+          assetPrefix: '',
+          props: { pageProps: { ok: true } },
+        },
+      },
+      react: { v: '19.0.0' },
+      page: {
+        url: 'javascript:alert(1)',
+        title: '',
+      },
+    });
+
+    render(<App />);
+    await waitFor(() => {
+      expect(document.title).toBe('Next.js Explorer');
+    });
+  });
 });

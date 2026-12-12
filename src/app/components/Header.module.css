@@ -11,6 +11,7 @@
 .header .h1 {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   margin: 0;
   padding: 0 1.5rem 0 0;
   height: 44px;
@@ -31,6 +32,33 @@
   align-items: center;
   gap: 1rem;
   flex-grow: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.labels > :not(.url) {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.url[href] {
+  display: inline-block;
+  min-width: 0;
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--border-radius);
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text);
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.url[href]:hover {
+  color: var(--color-text);
+  text-decoration: underline;
 }
 
 .theme {
@@ -38,6 +66,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
+  flex-shrink: 0;
   width: 44px;
   height: 44px;
   border-left: 1px solid var(--color-bg-secondary);

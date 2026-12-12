@@ -3,9 +3,14 @@ import { DEFAULT_SIZE, ROUTER } from '../helpers/constants';
 import { getObjSize } from './utils/getObjSize';
 import { getCurrentTab, shouldInspectTabUpdate } from './utils/tabs';
 import { injectToast } from './utils/showToast';
-import { createRuntimeMessageListener, handleIconClick, refreshTabData } from './utils/handlers';
+import {
+  createRuntimeMessageListener,
+  handleIconClick,
+  handleTabRemoved,
+  refreshTabData,
+} from './utils/handlers';
 import decode from './utils/decode';
-import { setContext } from '../app/utils/context';
+import { getStoredContextIds, removeContexts, setContext } from '../app/utils/context';
 
 let updateQueue = Promise.resolve();
 
@@ -129,6 +134,8 @@ const getRawData = async (tabId) => {
         isAppRouter: isAppRouter,
         reactVersion: getReactVersion(),
         nextVersion: window?.next?.version,
+        pageUrl: window?.location?.href || '',
+        pageTitle: document?.title || '',
       };
       // eslint-disable-next-line no-unused-vars
     } catch (e) {
@@ -166,6 +173,10 @@ const parseData = (data) => {
       },
       react: {
         v: data?.reactVersion,
+      },
+      page: {
+        url: data?.pageUrl || '',
+        title: data?.pageTitle || '',
       },
     },
   };
@@ -240,6 +251,15 @@ const onTabActivated = (activeInfo) => {
   queueTabInspection(activeInfo?.tabId);
 };
 
+const onTabRemoved = (removedTabId) => {
+  handleTabRemoved(removedTabId, {
+    queryTabs: (query) => browser.tabs.query(query),
+    getExtensionBaseUrl: () => browser.runtime.getURL('index.html'),
+    getStoredContextIds,
+    removeContexts,
+  });
+};
+
 const handleE2eMessage = (message, sender) => {
   if (typeof __E2E__ === 'undefined' || !__E2E__) return undefined;
 
@@ -287,6 +307,7 @@ const init = () => {
   try {
     browser.tabs.onUpdated.addListener(onTabUpdated);
     browser.tabs.onActivated.addListener(onTabActivated);
+    browser.tabs.onRemoved.addListener(onTabRemoved);
     browser.action.onClicked.addListener(handleOnIconClick);
     browser.runtime.onMessage.addListener(
       createRuntimeMessageListener({

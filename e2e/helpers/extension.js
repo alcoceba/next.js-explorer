@@ -211,6 +211,25 @@ async function openFixtureAndTrigger(browser, baseUrl, fixturePath) {
   return { page, actionResult, previousExplorerUrls };
 }
 
+async function reloadExplorerPage(page, timeoutMs = 10000) {
+  await page.evaluate(() => {
+    window.__e2eBeforeReload = true;
+    setTimeout(() => window.location.reload(), 0);
+  });
+
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const reloaded = await page.evaluate(() => !window.__e2eBeforeReload).catch(() => false);
+    if (reloaded) {
+      await page.waitForSelector('h1', { timeout: timeoutMs });
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  throw new Error('Timed out waiting for Explorer page reload');
+}
+
 async function waitForText(page, expectedText, timeoutMs = 5000) {
   await page.waitForFunction(
     (text) => document.body.innerText.includes(text),
@@ -258,6 +277,7 @@ module.exports = {
   getExplorerUrls,
   waitForExplorerPage,
   openFixtureAndTrigger,
+  reloadExplorerPage,
   waitForText,
   waitForNoText,
   clickByAriaLabel,

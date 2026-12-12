@@ -28,7 +28,7 @@ export const handleIconClick = async (
 
   if (model?.data?.next?.data && tabId) {
     try {
-      await saveContext({ [tabId]: model.data });
+      await saveContext(tabId, model.data);
       const created = await createTab({ url: `index.html?id=${tabId}` });
       return buildActionResult({
         icon,
@@ -74,12 +74,57 @@ export const refreshTabData = async (tabId, { getTab, inspectTab, saveContext })
   }
 
   try {
-    await saveContext({ [tabId]: model.data });
+    await saveContext(tabId, model.data);
   } catch {
     // Live Explorer tab can still render the refreshed payload even if storage persistence fails.
   }
 
   return { ok: true, data: model.data };
+};
+
+// Stateless cleanup across MV3 service-worker restarts: only prune stored tab contexts
+// when neither the source tab nor any Explorer tab referencing it remains open.
+export const handleTabRemoved = async (
+  removedTabId,
+  { queryTabs, getExtensionBaseUrl, getStoredContextIds, removeContexts }
+) => {
+  try {
+    // Read stored IDs before querying tabs so contexts written concurrently are never swept.
+    const storedIds = await getStoredContextIds();
+    if (!storedIds.length) return;
+
+    const tabs = await queryTabs({});
+    const remainingTabs = tabs.filter((tab) => tab.id !== removedTabId);
+    const activeTabIds = new Set(remainingTabs.map((tab) => String(tab.id)));
+    const referencedSourceIds = new Set();
+    const baseUrl = getExtensionBaseUrl();
+
+    for (const tab of remainingTabs) {
+      const tabUrl = tab.url || tab.pendingUrl || '';
+      if (
+        tabUrl === baseUrl ||
+        tabUrl.startsWith(`${baseUrl}?`) ||
+        tabUrl.startsWith(`${baseUrl}#`)
+      ) {
+        try {
+          const idParam = new URL(tabUrl).searchParams.get('id');
+          if (idParam) referencedSourceIds.add(idParam);
+        } catch {
+          // Ignore malformed tab URLs
+        }
+      }
+    }
+
+    const orphanedIds = storedIds.filter(
+      (id) => !activeTabIds.has(id) && !referencedSourceIds.has(id)
+    );
+
+    if (orphanedIds.length > 0) {
+      await removeContexts(orphanedIds);
+    }
+  } catch {
+    // Best-effort storage cleanup
+  }
 };
 
 // Keep the outer runtime.onMessage listener synchronous so unrecognized messages return undefined

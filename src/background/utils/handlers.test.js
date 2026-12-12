@@ -2,6 +2,7 @@ import { MESSAGE_TYPE, ROUTER } from '../../helpers/constants';
 import {
   createRuntimeMessageListener,
   handleIconClick,
+  handleTabRemoved,
   isValidTabId,
   refreshTabData,
 } from './handlers';
@@ -50,7 +51,7 @@ describe('background handlers', () => {
       );
 
       expect(inspectTab).toHaveBeenCalledWith(10);
-      expect(saveContext).toHaveBeenCalledWith({ 10: sampleModel.data });
+      expect(saveContext).toHaveBeenCalledWith(10, sampleModel.data);
       expect(createTab).toHaveBeenCalledWith({ url: 'index.html?id=10' });
       expect(showToast).not.toHaveBeenCalled();
       expect(result).toEqual({
@@ -153,7 +154,7 @@ describe('background handlers', () => {
       const result = await refreshTabData(42, deps);
       expect(deps.getTab).toHaveBeenCalledWith(42);
       expect(deps.inspectTab).toHaveBeenCalledWith(42);
-      expect(deps.saveContext).toHaveBeenCalledWith({ 42: sampleModel.data });
+      expect(deps.saveContext).toHaveBeenCalledWith(42, sampleModel.data);
       expect(result).toEqual({ ok: true, data: sampleModel.data });
     });
 
@@ -182,6 +183,69 @@ describe('background handlers', () => {
       expect(typeof refreshPromise?.then).toBe('function');
       await expect(refreshPromise).resolves.toEqual({ ok: true, data: sampleModel.data });
       expect(onRefreshTab).toHaveBeenCalledWith(42);
+    });
+  });
+
+  describe('handleTabRemoved', () => {
+    const extensionBaseUrl = 'chrome-extension://abc123/index.html';
+
+    it('preserves stored context when source tab closes while its Explorer tab is still open', async () => {
+      const removeContexts = jest.fn().mockResolvedValue();
+      await handleTabRemoved(10, {
+        queryTabs: jest.fn().mockResolvedValue([
+          { id: 20, url: `${extensionBaseUrl}?id=10` },
+          { id: 30, url: 'https://example.com' },
+        ]),
+        getExtensionBaseUrl: () => extensionBaseUrl,
+        getStoredContextIds: jest.fn().mockResolvedValue(['10']),
+        removeContexts,
+      });
+
+      expect(removeContexts).not.toHaveBeenCalled();
+    });
+
+    it('removes orphaned stored context when neither source tab nor Explorer tab remains open', async () => {
+      const removeContexts = jest.fn().mockResolvedValue();
+      await handleTabRemoved(20, {
+        queryTabs: jest.fn().mockResolvedValue([
+          { id: 30, url: 'https://example.com' },
+          { id: 40, url: `${extensionBaseUrl}?id=30` },
+        ]),
+        getExtensionBaseUrl: () => extensionBaseUrl,
+        getStoredContextIds: jest.fn().mockResolvedValue(['10', '30']),
+        removeContexts,
+      });
+
+      expect(removeContexts).toHaveBeenCalledWith(['10']);
+    });
+
+    it('preserves context when Explorer tab is navigating via pendingUrl or another Explorer tab remains open', async () => {
+      const removeContexts = jest.fn().mockResolvedValue();
+      await handleTabRemoved(20, {
+        queryTabs: jest.fn().mockResolvedValue([
+          { id: 21, url: '', pendingUrl: `${extensionBaseUrl}?id=10` },
+          { id: 30, url: 'https://example.com' },
+        ]),
+        getExtensionBaseUrl: () => extensionBaseUrl,
+        getStoredContextIds: jest.fn().mockResolvedValue(['10', '30']),
+        removeContexts,
+      });
+
+      expect(removeContexts).not.toHaveBeenCalled();
+    });
+
+    it('exits early without querying tabs when no stored contexts exist', async () => {
+      const queryTabs = jest.fn();
+      const removeContexts = jest.fn();
+      await handleTabRemoved(10, {
+        queryTabs,
+        getExtensionBaseUrl: () => extensionBaseUrl,
+        getStoredContextIds: jest.fn().mockResolvedValue([]),
+        removeContexts,
+      });
+
+      expect(queryTabs).not.toHaveBeenCalled();
+      expect(removeContexts).not.toHaveBeenCalled();
     });
   });
 });

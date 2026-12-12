@@ -16,6 +16,8 @@ const InitialState = {
    * - reactVersion: string - React framework version (e.g., "18.2.0")
    * - pageDataKeys: number - Number of properties in page data
    * - pageDataSize: number - Size in bytes of page data
+   * - pageUrl: string - Full URL of the inspected source page
+   * - pageTitle: string - Document title of the inspected source page
    */
   appData: {
     nextjsVersion: null,
@@ -27,6 +29,8 @@ const InitialState = {
     reactVersion: null,
     pageDataKeys: null,
     pageDataSize: null,
+    pageUrl: null,
+    pageTitle: null,
   },
 
   expandedPaths: new Set(),

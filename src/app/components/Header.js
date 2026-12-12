@@ -9,11 +9,24 @@ import Badge, { Variant as BadgeVariant } from './core/badge/Badge';
 import SunIcon from '../icons/SunIcon';
 import MoonIcon from '../icons/MoonIcon';
 
+const parseSafeHttpUrl = (url) => {
+  if (typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? trimmed : null;
+  } catch {
+    return null;
+  }
+};
+
 function Header() {
   const [{ theme, appData }, dispatch] = React.useContext(Context);
   const router = appData.nextjsRouter;
   const version = appData.nextjsVersion;
   const react = appData.reactVersion;
+  const pageUrl = parseSafeHttpUrl(appData.pageUrl);
 
   const handleOnThemeToggle = () => {
     dispatch(SetTheme(theme === THEME.Light ? THEME.Dark : THEME.Light));
@@ -57,6 +70,11 @@ function Header() {
           >
             v{react}
           </Badge>
+        )}
+        {pageUrl && (
+          <a className={styles.url} href={pageUrl} target="_blank" rel="noreferrer" title={pageUrl}>
+            {pageUrl}
+          </a>
         )}
       </div>
 
