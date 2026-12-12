@@ -9,6 +9,7 @@ import { ROUTER } from '../../helpers/constants';
 jest.mock('../utils/context');
 jest.mock('../utils/object');
 jest.mock('../utils/copy', () => ({
+  ...jest.requireActual('../utils/copy'),
   copyToClipboard: jest.fn().mockResolvedValue(true),
 }));
 jest.mock('../utils/config', () => ({
@@ -117,8 +118,8 @@ describe('App Component', () => {
       expect(screen.getByText('"Test Page"')).toBeInTheDocument();
     });
 
-    const copyButtons = screen.getAllByRole('button', { name: 'Copy value' });
-    await user.click(copyButtons[0]);
+    const titleRow = screen.getByText('"Test Page"').closest('div');
+    await user.click(titleRow.querySelector('[aria-label="Copy value"]'));
 
     await waitFor(() => {
       expect(copyHelper.copyToClipboard).toHaveBeenCalledWith('Test Page');
@@ -449,5 +450,59 @@ describe('App Component', () => {
     await waitFor(() => {
       expect(document.title).toBe('Next.js Explorer');
     });
+  });
+
+  it('should copy numbers, booleans, null, sub-objects, and JSONPath with distinct toasts', async () => {
+    const user = userEvent.setup();
+    helpers.getContext.mockResolvedValueOnce({
+      next: {
+        v: '15.2.0',
+        router: ROUTER.Pages,
+        data: {
+          page: '/copy',
+          query: {},
+          assetPrefix: '',
+          props: {
+            pageProps: {
+              count: 42,
+              active: true,
+              empty: null,
+              nested: { label: 'hello' },
+            },
+          },
+        },
+      },
+      react: { v: '19.0.0' },
+    });
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText('42')).toBeInTheDocument();
+    });
+
+    const getRowButton = (text, label) => {
+      const el = screen.getByText(text);
+      const row = el.closest('div');
+      return row.querySelector(`[aria-label="${label}"]`);
+    };
+
+    await user.click(getRowButton('42', 'Copy value'));
+    expect(copyHelper.copyToClipboard).toHaveBeenCalledWith('42');
+    expect(screen.getByText('Value copied to clipboard!')).toBeInTheDocument();
+
+    await user.click(getRowButton('true', 'Copy value'));
+    expect(copyHelper.copyToClipboard).toHaveBeenCalledWith('true');
+
+    await user.click(getRowButton('null', 'Copy value'));
+    expect(copyHelper.copyToClipboard).toHaveBeenCalledWith('null');
+
+    await user.click(getRowButton('nested', 'Copy value'));
+    expect(copyHelper.copyToClipboard).toHaveBeenCalledWith(
+      JSON.stringify({ label: 'hello' }, null, 2)
+    );
+
+    await user.click(getRowButton('42', 'Copy path'));
+    expect(copyHelper.copyToClipboard).toHaveBeenCalledWith('pageProps.count');
+    expect(screen.getByText('Path copied to clipboard!')).toBeInTheDocument();
   });
 });

@@ -121,9 +121,11 @@
   padding: 0;
   margin-left: 0.5rem;
   display: flex;
+  align-items: center;
   justify-content: center;
   gap: 0.25rem;
   color: var(--color-text);
+  font-family: inherit;
   opacity: 0;
 }
 
@@ -131,12 +133,20 @@
   margin-top: 2px;
 }
 
-.row:hover .copy {
+.row:hover .copy,
+.row:focus-within .copy {
   opacity: 0.7;
 }
 
-.row .copy:hover {
+.row .copy:hover,
+.row .copy:focus-visible {
   opacity: 1;
+}
+
+.row .copy:focus-visible {
+  outline: 1px solid var(--color-accent);
+  outline-offset: 1px;
+  border-radius: 2px;
 }
 
 .sizeInfo {

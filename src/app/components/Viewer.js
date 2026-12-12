@@ -72,6 +72,7 @@ function useDebouncedValue(value, initialDelay, shortDelay, threshold = 3) {
 function Viewer({
   json,
   onCopy,
+  onCopyPath,
   onExport,
   onCopyJson,
   expandedPaths,
@@ -217,6 +218,7 @@ function Viewer({
           <FlatTree
             data={json}
             onCopy={onCopy}
+            onCopyPath={onCopyPath}
             search={debouncedSearchTerm}
             searchType={searchType}
             searchResult={searchResult}
@@ -226,7 +228,6 @@ function Viewer({
             getSizeColor={getSizeColor}
             formatSize={formatSize}
             getSize={getObjSize}
-            copyableTypes={['str']}
             activeMatchIndex={safeActiveMatchIndex}
           />
         </div>
@@ -238,6 +239,7 @@ function Viewer({
 Viewer.propTypes = {
   json: PropTypes.object,
   onCopy: PropTypes.func,
+  onCopyPath: PropTypes.func,
   onExport: PropTypes.func,
   onCopyJson: PropTypes.func,
   expandedPaths: PropTypes.instanceOf(Set),

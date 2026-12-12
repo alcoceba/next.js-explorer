@@ -311,4 +311,26 @@ describe('FlatTree Component', () => {
       expect(activeRow.textContent).toContain('row_110');
     });
   });
+
+  describe('copy path support', () => {
+    it('should invoke onCopyPath with formatted JSONPath for nested array elements', async () => {
+      const user = userEvent.setup();
+      const onCopyPath = jest.fn();
+      const data = { pageProps: { items: [{ title: 'First' }] } };
+
+      render(
+        <FlatTree
+          data={data}
+          expandedPaths={new Set(['pageProps', 'pageProps.items', 'pageProps.items.0'])}
+          onCopyPath={onCopyPath}
+        />
+      );
+
+      const rowEl = screen.getByText('"First"').closest('div');
+      const copyPathBtn = rowEl.querySelector('[aria-label="Copy path"]');
+      await user.click(copyPathBtn);
+
+      expect(onCopyPath).toHaveBeenCalledWith({ path: 'pageProps.items[0].title' });
+    });
+  });
 });

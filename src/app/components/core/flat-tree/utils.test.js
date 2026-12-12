@@ -1,5 +1,6 @@
 import {
   flattenJson,
+  formatJsonPath,
   getAllPaths,
   getFirstLevelPaths,
   getInitialExpandedPaths,
@@ -273,6 +274,66 @@ describe('FlatTree Utils', () => {
         ancestorPaths: new Set(),
         totalResults: 0,
       });
+    });
+  });
+
+  describe('formatJsonPath and pathSegments', () => {
+    it('formats root keys, nested identifiers, array indices, and special-character keys', () => {
+      expect(formatJsonPath([{ key: 'pageProps', isIndex: false }])).toBe('pageProps');
+      expect(
+        formatJsonPath([
+          { key: 'pageProps', isIndex: false },
+          { key: 'user', isIndex: false },
+          { key: 'name', isIndex: false },
+        ])
+      ).toBe('pageProps.user.name');
+      expect(
+        formatJsonPath([
+          { key: 'pageProps', isIndex: false },
+          { key: 'items', isIndex: false },
+          { key: 0, isIndex: true },
+          { key: 'sku', isIndex: false },
+        ])
+      ).toBe('pageProps.items[0].sku');
+      expect(
+        formatJsonPath([
+          { key: 'pageProps', isIndex: false },
+          { key: 'my-key', isIndex: false },
+          { key: 'has space', isIndex: false },
+          { key: 'a.b', isIndex: false },
+          { key: '0numeric', isIndex: false },
+        ])
+      ).toBe('pageProps["my-key"]["has space"]["a.b"]["0numeric"]');
+      expect(
+        formatJsonPath([
+          { key: 'root-hyphen', isIndex: false },
+          { key: 'quote"key', isIndex: false },
+        ])
+      ).toBe('["root-hyphen"]["quote\\"key"]');
+      expect(
+        formatJsonPath([
+          { key: 0, isIndex: true },
+          { key: 'title', isIndex: false },
+        ])
+      ).toBe('[0].title');
+      expect(formatJsonPath([])).toBe('');
+    });
+
+    it('attaches accurate pathSegments on flattenJson rows even when keys contain dots', () => {
+      const data = {
+        'a.b': {
+          items: [{ 'my-prop': 'ok' }],
+        },
+      };
+      const rows = flattenJson(data, getAllPaths(data));
+      const leafRow = rows.find((r) => r.key === 'my-prop');
+      expect(leafRow.pathSegments).toEqual([
+        { key: 'a.b', isIndex: false },
+        { key: 'items', isIndex: false },
+        { key: 0, isIndex: true },
+        { key: 'my-prop', isIndex: false },
+      ]);
+      expect(formatJsonPath(leafRow.pathSegments)).toBe('["a.b"].items[0]["my-prop"]');
     });
   });
 });

@@ -493,6 +493,75 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await waitForText(explorerPage, 'Value copied to clipboard!');
     });
 
+    it('copies primitive values, nested objects without collapsing, and formatted JSONPaths', async () => {
+      const { page, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page);
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'Ada Lovelace');
+
+      await explorerPage.evaluate(() => {
+        window.__copiedTexts = [];
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: (text) => {
+              window.__copiedTexts.push(text);
+              return Promise.resolve();
+            },
+          },
+        });
+      });
+
+      const clickRowAction = (rowNeedle, ariaLabel) =>
+        explorerPage.evaluate(
+          ({ needle, label }) => {
+            const viewport = document.querySelector('[data-testid="flat-tree-viewport"]');
+            const row = Array.from(viewport?.children || []).find((el) =>
+              el.textContent.includes(needle)
+            );
+            const btn = row?.querySelector(`[aria-label="${label}"]`);
+            if (!btn) throw new Error(`Button "${label}" not found on row "${needle}"`);
+            btn.click();
+          },
+          { needle: rowNeedle, label: ariaLabel }
+        );
+
+      // Copy string verbatim, number primitive, and nested object container without collapsing
+      await clickRowAction('"Welcome to Next.js Pages"', 'Copy value');
+      await waitForText(explorerPage, 'Value copied to clipboard!');
+
+      await clickRowAction('count:42', 'Copy value');
+
+      await clickRowAction('user:{', 'Copy value');
+      await explorerPage.waitForFunction(() => window.__copiedTexts.length === 3, {
+        timeout: 5000,
+      });
+      await waitForText(explorerPage, 'Ada Lovelace');
+
+      // Copy nested object path & array element path
+      await clickRowAction('"Ada Lovelace"', 'Copy path');
+      await waitForText(explorerPage, 'Path copied to clipboard!');
+
+      await clickRowAction('"alpha"', 'Copy path');
+      await explorerPage.waitForFunction(() => window.__copiedTexts.length === 5, {
+        timeout: 5000,
+      });
+
+      const copied = await explorerPage.evaluate(() => window.__copiedTexts);
+      expect(copied[0]).toBe('Welcome to Next.js Pages');
+      expect(copied[1]).toBe('42');
+      const parsedUser = JSON.parse(copied[2]);
+      expect(parsedUser).toEqual({ name: 'Ada Lovelace', role: 'admin', active: true });
+      expect(copied[2]).toBe(JSON.stringify(parsedUser, null, 2));
+      expect(copied[2]).toContain('\n  ');
+      expect(copied[3]).toBe('pageProps.user.name');
+      expect(copied[4]).toBe('pageProps.items[0]');
+    });
+
     it('exports raw and formatted JSON blobs with valid content and cleans up temporary anchors', async () => {
       const { page, previousExplorerUrls } = await openFixtureAndTrigger(
         browser,
@@ -594,6 +663,10 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await waitForText(explorerPage, 'deep-nested-leaf');
 
       await clickByAriaLabel(explorerPage, 'Clear search');
+      await explorerPage.waitForFunction(
+        () => document.querySelector('[aria-label="Collapse all"]')?.disabled === false,
+        { timeout: 5000 }
+      );
       await clickByAriaLabel(explorerPage, 'Collapse all');
       await waitForText(explorerPage, 'pageProps');
       await waitForNoText(explorerPage, 'deep-nested-leaf');

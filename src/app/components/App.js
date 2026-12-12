@@ -1,7 +1,7 @@
 import React from 'react';
 import { ROUTER } from '../../helpers/constants';
 import { getContext, refreshTabContext } from '../utils/context';
-import { copyToClipboard } from '../utils/copy';
+import { copyToClipboard, serializeValueForCopy } from '../utils/copy';
 import { exportJson, getObjKeysCount, getObjSize } from '../utils/object';
 import { getAllPaths, getInitialExpandedPaths } from './core/flat-tree';
 import ContextProvider, { Context } from '../context/context';
@@ -105,8 +105,14 @@ function AppContent() {
   );
 
   const handleOnCopy = React.useCallback(async ({ value }) => {
+    const serialized = serializeValueForCopy(value);
     toastRef.current?.show('Value copied to clipboard!');
-    await copyToClipboard(value);
+    await copyToClipboard(serialized);
+  }, []);
+
+  const handleOnCopyPath = React.useCallback(async ({ path }) => {
+    toastRef.current?.show('Path copied to clipboard!');
+    await copyToClipboard(path);
   }, []);
 
   const handleOnCopyJson = React.useCallback(async () => {
@@ -186,6 +192,7 @@ function AppContent() {
           <Viewer
             json={json}
             onCopy={handleOnCopy}
+            onCopyPath={handleOnCopyPath}
             onCopyJson={handleOnCopyJson}
             onExport={handleExport}
             expandedPaths={expandedPaths}

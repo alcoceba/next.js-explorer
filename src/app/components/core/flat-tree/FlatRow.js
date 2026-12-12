@@ -3,6 +3,7 @@ import React, { memo, useCallback, useMemo } from 'react';
 import { classNames } from '../../../utils/classNames';
 import CopyIcon from '../../../icons/CopyIcon';
 import HighlightedText from '../highlighted-text';
+import { DEFAULT_COPYABLE_TYPES, formatJsonPath } from './utils';
 
 import * as styles from './FlatRow.module.css';
 
@@ -58,17 +59,19 @@ function FlatRow({
   row,
   onToggle,
   onCopy,
+  onCopyPath,
   search = '',
   searchType = 'both',
   showSizes = false,
   getSizeColor,
   formatSize = defaultFormatSize,
   getSize,
-  copyableTypes = ['str'],
+  copyableTypes = DEFAULT_COPYABLE_TYPES,
   isActiveMatch = false,
 }) {
   const {
     path,
+    pathSegments,
     key,
     value,
     depth,
@@ -141,6 +144,21 @@ function FlatRow({
     [value, onCopy]
   );
 
+  const handleCopyPathClick = useCallback(
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const formattedPath = Array.isArray(pathSegments) ? formatJsonPath(pathSegments) : path;
+      onCopyPath?.({ path: formattedPath });
+    },
+    [pathSegments, path, onCopyPath]
+  );
+
+  const handleActionDoubleClick = useCallback((e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, []);
+
   // Memoize styles
   const valueClassName = useMemo(
     () => (expandable ? styles.expandable : styles[type] || ''),
@@ -193,9 +211,26 @@ function FlatRow({
           </span>
         )}
         {isCopyable && (
-          <button className={styles.copy} onClick={handleCopyClick} aria-label="Copy value">
+          <button
+            type="button"
+            className={styles.copy}
+            onClick={handleCopyClick}
+            onDoubleClick={handleActionDoubleClick}
+            aria-label="Copy value"
+          >
             <CopyIcon width="12" height="12" className={styles.copyIcon} />
             <span>copy</span>
+          </button>
+        )}
+        {onCopyPath && (
+          <button
+            type="button"
+            className={styles.copy}
+            onClick={handleCopyPathClick}
+            onDoubleClick={handleActionDoubleClick}
+            aria-label="Copy path"
+          >
+            <span>path</span>
           </button>
         )}
       </span>
@@ -207,6 +242,12 @@ FlatRow.propTypes = {
   lineNumber: PropTypes.number.isRequired,
   row: PropTypes.shape({
     path: PropTypes.string.isRequired,
+    pathSegments: PropTypes.arrayOf(
+      PropTypes.shape({
+        key: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+        isIndex: PropTypes.bool.isRequired,
+      })
+    ),
     key: PropTypes.string.isRequired,
     value: PropTypes.any,
     depth: PropTypes.number.isRequired,
@@ -219,6 +260,7 @@ FlatRow.propTypes = {
   }).isRequired,
   onToggle: PropTypes.func,
   onCopy: PropTypes.func,
+  onCopyPath: PropTypes.func,
   search: PropTypes.string,
   searchType: PropTypes.oneOf(['keys', 'values', 'both']),
   showSizes: PropTypes.bool,
@@ -242,6 +284,11 @@ const areEqual = (prevProps, nextProps) => {
 
   // Size display changes
   if (prevProps.showSizes !== nextProps.showSizes) return false;
+
+  // Copy handler/config changes
+  if (prevProps.onCopy !== nextProps.onCopy) return false;
+  if (prevProps.onCopyPath !== nextProps.onCopyPath) return false;
+  if (prevProps.copyableTypes !== nextProps.copyableTypes) return false;
 
   // Callbacks are stable if memoized in parent
   return true;

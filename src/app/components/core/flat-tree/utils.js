@@ -27,6 +27,32 @@ const getChildCount = (value) => {
   return 0;
 };
 
+export const DEFAULT_COPYABLE_TYPES = ['str', 'num', 'bool', 'null', 'object', 'array'];
+
+const IDENTIFIER_REGEX = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+/**
+ * Formats an array of path segments into a valid JavaScript / JSONPath expression.
+ * @param {Array<{ key: string|number, isIndex: boolean }>} pathSegments
+ * @returns {string}
+ */
+export function formatJsonPath(pathSegments) {
+  if (!Array.isArray(pathSegments) || pathSegments.length === 0) return '';
+
+  let result = '';
+  for (let i = 0; i < pathSegments.length; i++) {
+    const { key, isIndex } = pathSegments[i];
+    if (isIndex) {
+      result += `[${key}]`;
+    } else if (IDENTIFIER_REGEX.test(String(key))) {
+      result += i === 0 ? String(key) : `.${key}`;
+    } else {
+      result += `[${JSON.stringify(String(key))}]`;
+    }
+  }
+  return result;
+}
+
 /**
  * Flattens JSON data into an array of row objects
  * @param {object|array} data - The JSON data to flatten
@@ -36,13 +62,18 @@ const getChildCount = (value) => {
 export function flattenJson(data, expandedPaths = new Set()) {
   const rows = [];
 
-  const traverse = (obj, depth = 0, parentPath = '') => {
+  const traverse = (obj, depth = 0, parentPath = '', parentSegments = []) => {
     if (!obj || typeof obj !== 'object') return;
 
-    const entries = Array.isArray(obj) ? obj.map((v, i) => [i, v]) : Object.entries(obj);
+    const isArray = Array.isArray(obj);
+    const entries = isArray ? obj.map((v, i) => [i, v]) : Object.entries(obj);
 
     entries.forEach(([key, value]) => {
       const path = parentPath ? `${parentPath}.${key}` : String(key);
+      const pathSegments = [
+        ...parentSegments,
+        { key: isArray ? key : String(key), isIndex: isArray },
+      ];
       const type = getValueType(value);
       const expandable = isExpandable(value);
       const childCount = getChildCount(value);
@@ -50,6 +81,7 @@ export function flattenJson(data, expandedPaths = new Set()) {
 
       rows.push({
         path,
+        pathSegments,
         key: String(key),
         value,
         depth,
@@ -61,7 +93,7 @@ export function flattenJson(data, expandedPaths = new Set()) {
       });
 
       if (expandable && isExpanded) {
-        traverse(value, depth + 1, path);
+        traverse(value, depth + 1, path, pathSegments);
         rows.push({
           path: `${path}.__closing`,
           key: '',

@@ -3,8 +3,10 @@ export { default as FlatRow } from './FlatRow';
 export { default as HighlightedText } from '../highlighted-text';
 export { default as Search } from '../search';
 export {
+  DEFAULT_COPYABLE_TYPES,
   getAllPaths,
   flattenJson,
+  formatJsonPath,
   getFirstLevelPaths,
   getInitialExpandedPaths,
   searchJson,

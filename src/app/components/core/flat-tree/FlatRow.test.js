@@ -214,4 +214,39 @@ describe('FlatRow Component', () => {
     rerender(<FlatRow lineNumber={1} row={mockRow} search="test" isActiveMatch={true} />);
     expect(container.firstChild).toHaveAttribute('data-active-match', 'true');
   });
+
+  it('should copy value and copy formatted path on container rows without toggling expansion', async () => {
+    const user = userEvent.setup();
+    const mockOnToggle = jest.fn();
+    const mockOnCopy = jest.fn();
+    const mockOnCopyPath = jest.fn();
+
+    const containerRow = {
+      ...mockExpandableRow,
+      path: 'pageProps.my-section',
+      pathSegments: [
+        { key: 'pageProps', isIndex: false },
+        { key: 'my-section', isIndex: false },
+      ],
+    };
+
+    render(
+      <FlatRow
+        lineNumber={1}
+        row={containerRow}
+        onToggle={mockOnToggle}
+        onCopy={mockOnCopy}
+        onCopyPath={mockOnCopyPath}
+        copyableTypes={['str', 'num', 'bool', 'null', 'object', 'array']}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Copy value' }));
+    expect(mockOnCopy).toHaveBeenCalledWith({ value: containerRow.value });
+    expect(mockOnToggle).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Copy path' }));
+    expect(mockOnCopyPath).toHaveBeenCalledWith({ path: 'pageProps["my-section"]' });
+    expect(mockOnToggle).not.toHaveBeenCalled();
+  });
 });

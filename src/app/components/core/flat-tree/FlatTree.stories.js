@@ -32,7 +32,15 @@ export default {
     },
     onCopy: {
       action: 'copied',
-      description: 'Copy handler',
+      description: 'Copy value handler',
+    },
+    onCopyPath: {
+      action: 'copiedPath',
+      description: 'Copy JSONPath handler',
+    },
+    copyableTypes: {
+      control: 'object',
+      description: 'Value types that display the Copy value button',
     },
     rowHeight: {
       control: 'number',

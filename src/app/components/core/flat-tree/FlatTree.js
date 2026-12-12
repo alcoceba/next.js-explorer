@@ -1,11 +1,10 @@
 import PropTypes from 'prop-types';
 import React, { memo, useMemo, useCallback, useState, useRef, useEffect } from 'react';
 import FlatRow from './FlatRow';
-import { flattenJson, searchJson } from './utils';
+import { DEFAULT_COPYABLE_TYPES, flattenJson, searchJson } from './utils';
 
 import * as styles from './FlatTree.module.css';
 
-const DEFAULT_COPYABLE_TYPES = ['str'];
 const DEFAULT_ROW_HEIGHT = 22;
 const DEFAULT_OVERSCAN = 15;
 const DEFAULT_VIEWPORT_HEIGHT = 600;
@@ -13,6 +12,7 @@ const DEFAULT_VIEWPORT_HEIGHT = 600;
 function FlatTree({
   data,
   onCopy,
+  onCopyPath,
   search = '',
   searchType = 'both',
   searchResult,
@@ -198,6 +198,13 @@ function FlatTree({
     [onCopy]
   );
 
+  const handleCopyPath = useCallback(
+    (copyPathData) => {
+      onCopyPath?.(copyPathData);
+    },
+    [onCopyPath]
+  );
+
   return (
     <div
       ref={containerRef}
@@ -218,7 +225,8 @@ function FlatTree({
               lineNumber={startIndex + index + 1}
               row={row}
               onToggle={handleToggle}
-              onCopy={handleCopy}
+              onCopy={onCopy ? handleCopy : undefined}
+              onCopyPath={onCopyPath ? handleCopyPath : undefined}
               search={search}
               searchType={searchType}
               showSizes={showSizes}
@@ -238,6 +246,7 @@ function FlatTree({
 FlatTree.propTypes = {
   data: PropTypes.oneOfType([PropTypes.object, PropTypes.array]),
   onCopy: PropTypes.func,
+  onCopyPath: PropTypes.func,
   search: PropTypes.string,
   searchType: PropTypes.oneOf(['keys', 'values', 'both']),
   searchResult: PropTypes.shape({
