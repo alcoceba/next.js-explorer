@@ -163,4 +163,45 @@ describe('FlatRow Component', () => {
     const mark = container.querySelector('mark');
     expect(mark).not.toBeInTheDocument();
   });
+
+  it('should format boolean, null, empty array, empty object, and unknown types', () => {
+    const cases = [
+      { type: 'bool', value: true, expected: 'true' },
+      { type: 'bool', value: false, expected: 'false' },
+      { type: 'null', value: null, expected: 'null' },
+      { type: 'array', value: [], expected: '[]' },
+      { type: 'object', value: {}, expected: '{}' },
+      { type: 'str', value: '', expected: '""' },
+    ];
+
+    cases.forEach(({ type, value, expected }) => {
+      const { unmount } = render(
+        <FlatRow lineNumber={1} row={{ ...mockRow, type, value, expandable: false }} />
+      );
+      expect(screen.getByText(expected)).toBeInTheDocument();
+      unmount();
+    });
+  });
+
+  it('should call onCopy on double-click of non-expandable row', async () => {
+    const user = userEvent.setup();
+    const mockOnCopy = jest.fn();
+    render(<FlatRow lineNumber={1} row={mockRow} onCopy={mockOnCopy} />);
+
+    await user.dblClick(screen.getByText('"test value"'));
+    expect(mockOnCopy).toHaveBeenCalledWith({ value: 'test value' });
+  });
+
+  it('should format bytes and Kb with defaultFormatSize', () => {
+    const { container, unmount } = render(
+      <FlatRow lineNumber={1} row={mockExpandableRow} showSizes={true} getSize={() => 256} />
+    );
+    expect(container.textContent).toContain('256 bytes');
+    unmount();
+
+    const { container: kbContainer } = render(
+      <FlatRow lineNumber={1} row={mockExpandableRow} showSizes={true} getSize={() => 2500} />
+    );
+    expect(kbContainer.textContent).toContain('2.5 Kb');
+  });
 });

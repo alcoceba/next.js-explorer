@@ -10,12 +10,24 @@ export default [{
   files: ["**/*.{js,mjs,cjs,jsx}"]
 }, {
   languageOptions: {
-    globals: globals.browser
+    globals: {
+      ...globals.browser,
+      __E2E__: 'readonly',
+    }
   }
 }, {
   files: ["**/*.test.js", "**/*.spec.js", "**/setupTests.js", "src/__mocks__/**"],
   languageOptions: {
     globals: {
+      ...globals.browser,
+      ...globals.jest,
+    }
+  },
+}, {
+  files: ["e2e/**/*.js"],
+  languageOptions: {
+    globals: {
+      ...globals.node,
       ...globals.browser,
       ...globals.jest,
     }

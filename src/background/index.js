@@ -6,6 +6,8 @@ import decode from './utils/decode';
 import { setContext } from '../app/utils/context';
 
 let nextModel = null;
+let lastIcon = null;
+let updateQueue = Promise.resolve();
 
 const getIcon = (size, isAppRouter) => {
   if (isAppRouter) return 'app';
@@ -189,9 +191,10 @@ const updateExtensionIcon = async () => {
     const tab = await getCurrentTab();
     const size = getObjSize(nextModel?.data?.next?.data) || 0;
     const icon = getIcon(size, nextModel?.data?.next?.isAppRouter);
+    lastIcon = icon;
 
     try {
-      browser.action.setIcon({
+      await browser.action.setIcon({
         path: {
           16: `./public/images/icon-${icon}-16.png`,
           32: `./public/images/icon-${icon}-32.png`,
@@ -202,6 +205,8 @@ const updateExtensionIcon = async () => {
       });
       // eslint-disable-next-line no-unused-vars,no-empty
     } catch (e) {}
+  } else {
+    lastIcon = null;
   }
 };
 
@@ -210,20 +215,26 @@ const handleOnIconClick = async () => {
     try {
       const tab = await getCurrentTab();
       await setContext({ [tab?.id]: nextModel?.data });
-      browser.tabs.create({ url: `index.html?id=${tab?.id}` });
-      // eslint-disable-next-line no-unused-vars
+      return await browser.tabs.create({ url: `index.html?id=${tab?.id}` });
     } catch (e) {
-      sendMessageToContent('show-message', 'no-next');
+      await sendMessageToContent('show-message', 'no-next');
+      return { error: e?.message || String(e) };
     }
   } else {
-    sendMessageToContent('show-message', 'no-next');
+    await sendMessageToContent('show-message', 'no-next');
+    return null;
   }
 };
 
-const handleOnTabUpdated = async () => {
-  const raw = await getRawData();
-  parseData(raw);
-  updateExtensionIcon();
+const handleOnTabUpdated = () => {
+  updateQueue = updateQueue
+    .catch(() => {})
+    .then(async () => {
+      const raw = await getRawData();
+      parseData(raw);
+      await updateExtensionIcon();
+    });
+  return updateQueue;
 };
 
 const init = () => {
@@ -231,6 +242,55 @@ const init = () => {
     browser.tabs.onUpdated.addListener(handleOnTabUpdated);
     browser.tabs.onActivated.addListener(handleOnTabUpdated);
     browser.action.onClicked.addListener(handleOnIconClick);
+
+    if (typeof __E2E__ !== 'undefined' && __E2E__) {
+      browser.runtime.onMessage.addListener(async (message, sender) => {
+        if (message?.type === 'e2e:get-state') {
+          let state;
+          updateQueue = updateQueue
+            .catch(() => {})
+            .then(async () => {
+              if (sender?.tab?.id) {
+                await browser.tabs.update(sender.tab.id, { active: true });
+              }
+              const raw = await getRawData();
+              parseData(raw);
+              await updateExtensionIcon();
+              state = {
+                icon: lastIcon,
+                hasData: !!nextModel?.data?.next?.data,
+                router: nextModel?.data?.next?.router || null,
+              };
+            });
+          await updateQueue;
+          return state;
+        }
+        if (message?.type === 'e2e:trigger-action') {
+          let result;
+          updateQueue = updateQueue
+            .catch(() => {})
+            .then(async () => {
+              if (sender?.tab?.id) {
+                await browser.tabs.update(sender.tab.id, { active: true });
+              }
+              const raw = await getRawData();
+              parseData(raw);
+              await updateExtensionIcon();
+              const created = await handleOnIconClick();
+              result = {
+                ok: true,
+                icon: lastIcon,
+                hasData: !!nextModel?.data?.next?.data,
+                router: nextModel?.data?.next?.router || null,
+                createdTabId: created?.id ?? null,
+                actionError: created?.error ?? null,
+              };
+            });
+          await updateQueue;
+          return result;
+        }
+      });
+    }
     // eslint-disable-next-line no-unused-vars,no-empty
   } catch (e) {}
 };

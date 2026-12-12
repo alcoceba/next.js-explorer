@@ -1,5 +1,16 @@
 import reducer from './reducer';
-import { SetTheme, SetShowSizes, SetIsCollapsed } from './actions';
+import {
+  SetTheme,
+  SetShowSizes,
+  SetIsCollapsed,
+  SetShowPageInfo,
+  SetIsInit,
+  SetAppData,
+  SetShowMessage,
+  ToggleExpandedPath,
+  SetExpandedPaths,
+  SetIsSearching,
+} from './actions';
 import { THEME } from '../../helpers/constants';
 
 describe('Context Reducer', () => {
@@ -7,117 +18,67 @@ describe('Context Reducer', () => {
     theme: THEME.Dark,
     showSizes: false,
     isCollapsed: false,
+    showPageInfo: false,
+    isInit: false,
+    appData: {},
+    showMessage: {},
+    expandedPaths: new Set(['root']),
+    isSearching: false,
   };
 
   it('should throw error for unknown action', () => {
-    const invalidAction = { type: 'UNKNOWN' };
-    expect(() => {
-      reducer(initialState, invalidAction);
-    }).toThrow('Invalid action');
+    expect(() => reducer(initialState, { type: 'UNKNOWN' })).toThrow('Invalid action');
   });
 
-  it('should handle SET_THEME action', () => {
-    const action = SetTheme(THEME.Light);
-    const newState = reducer(initialState, action);
+  it('should handle SET_THEME action without mutating original state', () => {
+    const original = { ...initialState };
+    const newState = reducer(initialState, SetTheme(THEME.Light));
 
     expect(newState.theme).toBe(THEME.Light);
-    expect(newState.showSizes).toBe(false);
-    expect(newState.isCollapsed).toBe(false);
+    expect(initialState).toEqual(original);
   });
 
-  it('should handle SET_SHOW_SIZES action with true', () => {
-    const action = SetShowSizes(true);
-    const newState = reducer(initialState, action);
-
+  it('should handle SET_SHOW_SIZES action', () => {
+    const newState = reducer(initialState, SetShowSizes(true));
     expect(newState.showSizes).toBe(true);
-    expect(newState.theme).toBe(THEME.Dark);
-    expect(newState.isCollapsed).toBe(false);
-  });
-
-  it('should handle SET_SHOW_SIZES action with false', () => {
-    const state = { ...initialState, showSizes: true };
-    const action = SetShowSizes(false);
-    const newState = reducer(state, action);
-
-    expect(newState.showSizes).toBe(false);
   });
 
   it('should handle SET_IS_COLLAPSED action', () => {
-    const action = SetIsCollapsed(1);
-    const newState = reducer(initialState, action);
-
-    expect(newState.isCollapsed).toBe(1);
-    expect(newState.theme).toBe(THEME.Dark);
-    expect(newState.showSizes).toBe(false);
-  });
-
-  it('should handle SET_IS_COLLAPSED with false (expand all)', () => {
-    const state = { ...initialState, isCollapsed: 2 };
-    const action = SetIsCollapsed(false);
-    const newState = reducer(state, action);
-
-    expect(newState.isCollapsed).toBe(false);
-  });
-
-  it('should preserve other state properties on theme change', () => {
-    const state = {
-      theme: THEME.Dark,
-      showSizes: true,
-      isCollapsed: 2,
-    };
-    const action = SetTheme(THEME.Light);
-    const newState = reducer(state, action);
-
-    expect(newState.theme).toBe(THEME.Light);
-    expect(newState.showSizes).toBe(true);
+    const newState = reducer(initialState, SetIsCollapsed(2));
     expect(newState.isCollapsed).toBe(2);
   });
 
-  it('should preserve other state properties on showSizes change', () => {
-    const state = {
-      theme: THEME.Light,
-      showSizes: false,
-      isCollapsed: 1,
-    };
-    const action = SetShowSizes(true);
-    const newState = reducer(state, action);
+  it('should handle SET_SHOW_PAGE_INFO, SET_IS_INIT, SET_APP_DATA, SET_SHOW_MESSAGE, SET_IS_SEARCHING', () => {
+    let state = reducer(initialState, SetShowPageInfo(true));
+    expect(state.showPageInfo).toBe(true);
 
-    expect(newState.showSizes).toBe(true);
-    expect(newState.theme).toBe(THEME.Light);
-    expect(newState.isCollapsed).toBe(1);
+    state = reducer(state, SetIsInit(true));
+    expect(state.isInit).toBe(true);
+
+    state = reducer(state, SetAppData({ nextjsVersion: '15.0.0' }));
+    expect(state.appData).toEqual({ nextjsVersion: '15.0.0' });
+
+    state = reducer(state, SetShowMessage({ id: 1, text: 'Copied' }));
+    expect(state.showMessage).toEqual({ id: 1, text: 'Copied' });
+
+    state = reducer(state, SetIsSearching(true));
+    expect(state.isSearching).toBe(true);
   });
 
-  it('should not mutate original state on theme change', () => {
-    const originalState = { ...initialState };
-    const action = SetTheme(THEME.Light);
-    reducer(initialState, action);
-
-    expect(initialState).toEqual(originalState);
+  it('should handle SET_EXPANDED_PATHS action', () => {
+    const paths = new Set(['a', 'a.b']);
+    const newState = reducer(initialState, SetExpandedPaths(paths));
+    expect(newState.expandedPaths).toBe(paths);
   });
 
-  it('should handle multiple sequential actions', () => {
-    let state = initialState;
+  it('should toggle paths on TOGGLE_EXPANDED_PATH without mutating existing Set', () => {
+    const addedState = reducer(initialState, ToggleExpandedPath('user.profile'));
+    expect(addedState.expandedPaths.has('user.profile')).toBe(true);
+    expect(addedState.expandedPaths.has('root')).toBe(true);
+    expect(initialState.expandedPaths.has('user.profile')).toBe(false);
 
-    state = reducer(state, SetTheme(THEME.Light));
-    expect(state.theme).toBe(THEME.Light);
-
-    state = reducer(state, SetShowSizes(true));
-    expect(state.showSizes).toBe(true);
-
-    state = reducer(state, SetIsCollapsed(1));
-    expect(state.isCollapsed).toBe(1);
-
-    expect(state).toEqual({
-      theme: THEME.Light,
-      showSizes: true,
-      isCollapsed: 1,
-    });
-  });
-
-  it('should throw error for invalid action type', () => {
-    const invalidAction = { type: 'INVALID_ACTION' };
-    expect(() => {
-      reducer(initialState, invalidAction);
-    }).toThrow('Invalid action');
+    const removedState = reducer(addedState, ToggleExpandedPath('root'));
+    expect(removedState.expandedPaths.has('root')).toBe(false);
+    expect(removedState.expandedPaths.has('user.profile')).toBe(true);
   });
 });

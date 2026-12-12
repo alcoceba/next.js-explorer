@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import FlatTree from './FlatTree';
 
 describe('FlatTree Component', () => {
@@ -55,9 +56,10 @@ describe('FlatTree Component', () => {
     expect(screen.getByText('email')).toBeInTheDocument();
   });
 
-  it('should call onTogglePath when row is toggled', () => {
+  it('should call onTogglePath when an expandable row is clicked', async () => {
+    const user = userEvent.setup();
     const mockOnTogglePath = jest.fn();
-    const { container } = render(
+    render(
       <FlatTree
         data={mockData}
         onTogglePath={mockOnTogglePath}
@@ -66,26 +68,12 @@ describe('FlatTree Component', () => {
       />
     );
 
-    // Find rows that have expandable content (have child count indicators)
-    const rows = container.querySelectorAll('[class*="row"]');
-    let found = false;
-
-    for (const row of rows) {
-      // Look for expandable row (one that has square brackets with count)
-      if (row.textContent.includes('[') || row.textContent.includes('{')) {
-        row.click();
-        found = true;
-        break;
-      }
-    }
-
-    // Only check if we found an expandable row
-    if (found) {
-      expect(mockOnTogglePath).toHaveBeenCalled();
-    }
+    await user.click(screen.getByText('user'));
+    expect(mockOnTogglePath).toHaveBeenCalledWith('user');
   });
 
-  it('should call onCopy when copy button is clicked', () => {
+  it('should call onCopy when copy button is clicked', async () => {
+    const user = userEvent.setup();
     const mockOnCopy = jest.fn();
     render(
       <FlatTree
@@ -98,6 +86,14 @@ describe('FlatTree Component', () => {
 
     const copyButtons = screen.getAllByLabelText('Copy value');
     expect(copyButtons.length).toBeGreaterThan(0);
+    await user.click(copyButtons[0]);
+    expect(mockOnCopy).toHaveBeenCalledWith({ value: 'John' });
+  });
+
+  it('should show descendants when parent key matches search', () => {
+    render(<FlatTree data={mockData} search="user" expandedPaths={new Set(['user'])} />);
+    expect(screen.getByText('user')).toBeInTheDocument();
+    expect(screen.getByText('email')).toBeInTheDocument();
   });
 
   it('should display sizes when showSizes is true', () => {

@@ -1,0 +1,486 @@
+const { startFixtureServer, PAGES_ROUTER_DATA } = require('./fixtures/server');
+const {
+  getBrowserName,
+  launchBrowserWithExtension,
+  waitForExplorerPage,
+  openFixtureAndTrigger,
+  waitForText,
+  waitForNoText,
+  clickByAriaLabel,
+  clickByText,
+} = require('./helpers/extension');
+
+const browserName = getBrowserName();
+
+describe(`Next.js Explorer E2E (${browserName})`, () => {
+  let server;
+  let browser;
+  const openPages = [];
+
+  const trackPage = (page) => {
+    if (page) openPages.push(page);
+    return page;
+  };
+
+  beforeAll(async () => {
+    server = await startFixtureServer();
+    browser = await launchBrowserWithExtension(browserName);
+  });
+
+  afterEach(async () => {
+    while (openPages.length > 0) {
+      const page = openPages.pop();
+      try {
+        if (!page.isClosed()) {
+          await page.close();
+        }
+      } catch {
+        // Ignore already-closed pages
+      }
+    }
+  });
+
+  afterAll(async () => {
+    if (browser) {
+      await browser.close();
+    }
+    if (server) {
+      await server.close();
+    }
+  });
+
+  describe('Detection & Router Modes', () => {
+    it('detects Pages Router, sets ok icon, and renders full Explorer metadata & JSON', async () => {
+      const { page, actionResult, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page);
+
+      expect(actionResult).toMatchObject({
+        ok: true,
+        icon: 'ok',
+        hasData: true,
+        router: 'pages',
+      });
+
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      const explorerUrl = await explorerPage.evaluate(() => window.location.href);
+      expect(explorerUrl).toMatch(
+        browserName === 'chrome'
+          ? /^chrome-extension:\/\/.+\/index\.html\?id=\d+$/
+          : /^moz-extension:\/\/.+\/index\.html\?id=\d+$/
+      );
+
+      await waitForText(explorerPage, 'Welcome to Next.js Pages');
+
+      const headerInfo = await explorerPage.evaluate(() => ({
+        title: document.querySelector('h1')?.textContent,
+        bodyText: document.body.innerText,
+        links: Array.from(document.querySelectorAll('a')).map((a) => ({
+          text: a.textContent.trim(),
+          href: a.getAttribute('href'),
+        })),
+      }));
+
+      expect(headerInfo.title).toContain('Next.js 🚀 Explorer');
+      expect(headerInfo.bodyText).toContain('Pages Router');
+      expect(headerInfo.bodyText).toContain('v15.2.0');
+      expect(headerInfo.bodyText).toContain('v19.1.0');
+      expect(headerInfo.bodyText).toContain('Ada Lovelace');
+      expect(headerInfo.bodyText).toContain('alpha');
+      expect(headerInfo.links).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            href: 'https://nextjs.org/docs/pages',
+          }),
+          expect.objectContaining({
+            href: 'https://github.com/alcoceba/next.js-explorer',
+          }),
+        ])
+      );
+    });
+
+    it('detects oversized Pages Router payload (>128 KB), sets ko icon, and shows red indicator in PageInfo', async () => {
+      const { page, actionResult, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router-large'
+      );
+      trackPage(page);
+
+      expect(actionResult).toMatchObject({
+        ok: true,
+        icon: 'ko',
+        hasData: true,
+        router: 'pages',
+      });
+
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'Heavy Page');
+
+      await clickByAriaLabel(explorerPage, 'Show page details');
+      await waitForText(explorerPage, '/heavy');
+
+      const modalText = await explorerPage.evaluate(() => document.body.innerText);
+      expect(modalText).toContain('🔴');
+      expect(modalText).toContain('{"large":"true"}');
+      expect(modalText).toContain('/heavy-assets');
+    });
+
+    it('detects App Router v15 (window.__next_f), sets app icon, decodes flight chunks, and hides Pages info button', async () => {
+      const { page, actionResult, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/app-router-v15'
+      );
+      trackPage(page);
+
+      expect(actionResult).toMatchObject({
+        ok: true,
+        icon: 'app',
+        hasData: true,
+        router: 'app',
+      });
+
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'App Router v15 Page');
+
+      const state = await explorerPage.evaluate(() => ({
+        bodyText: document.body.innerText,
+        hasPageDetailsButton: !!document.querySelector('[aria-label="Show page details"]'),
+        docsLink: document.querySelector('a[href*="nextjs.org/docs"]')?.getAttribute('href'),
+      }));
+
+      expect(state.bodyText).toContain('APP Router');
+      expect(state.bodyText).toContain('v15.1.0');
+      expect(state.bodyText).toContain('v19.0.0');
+      expect(state.bodyText).toContain('$Sreact.fragment');
+      expect(state.bodyText).toContain('./components/Header.js');
+      expect(state.bodyText).toContain('first-item');
+      expect(state.bodyText).toContain('Legacy text chunk');
+      expect(state.hasPageDetailsButton).toBe(false);
+      expect(state.docsLink).toBe('https://nextjs.org/docs/app');
+    });
+
+    it('detects App Router v16+ script tag pushes including base64 binary chunks and hex-length text', async () => {
+      const { page, actionResult, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/app-router-v16'
+      );
+      trackPage(page);
+
+      expect(actionResult).toMatchObject({
+        ok: true,
+        icon: 'app',
+        hasData: true,
+        router: 'app',
+      });
+
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'Next.js 16 binary payload — català');
+
+      const bodyText = await explorerPage.evaluate(() => document.body.innerText);
+      expect(bodyText).toContain('APP Router');
+      expect(bodyText).toContain('v16.0.0');
+      expect(bodyText).toContain('v19.2.0');
+      expect(bodyText).toContain('$SR19');
+      expect(bodyText).toContain('https://cdn.example.com/font.woff2');
+      expect(bodyText).toContain('./lazy.js');
+      expect(bodyText).toContain('Hello Next16');
+      expect(bodyText).toContain('Next.js 16 binary payload — català');
+    });
+
+    it('shows "No data was found" when App Router has empty flight payload', async () => {
+      const { page, actionResult, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/app-router-empty'
+      );
+      trackPage(page);
+
+      expect(actionResult).toMatchObject({
+        ok: true,
+        icon: 'app',
+        hasData: true,
+        router: 'app',
+      });
+
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'No data was found');
+    });
+
+    it('shows content-script notification popup on non-Next.js pages and allows closing it', async () => {
+      const { page, actionResult } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/non-nextjs'
+      );
+      trackPage(page);
+
+      expect(actionResult).toMatchObject({
+        ok: true,
+        icon: null,
+        hasData: false,
+      });
+
+      await page.waitForSelector('[data-testid="popup-root"]', { timeout: 5000 });
+      const popupText = await page.$eval('[data-testid="popup-root"]', (el) => el.textContent);
+      expect(popupText).toContain("This page doesn't appear to be using Next.js");
+
+      // Dismiss via close button (×)
+      await page.evaluate(() => {
+        const root = document.querySelector('[data-testid="popup-root"]');
+        const closeBtn = root?.querySelector('span');
+        closeBtn?.click();
+      });
+
+      await page.waitForFunction(() => !document.querySelector('[data-testid="popup-root"]'), {
+        timeout: 5000,
+      });
+    });
+  });
+
+  describe('Explorer UI Interactions', () => {
+    it('opens and closes PageInfo modal with green indicator and metadata', async () => {
+      const { page, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page);
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'Welcome to Next.js Pages');
+
+      await clickByAriaLabel(explorerPage, 'Show page details');
+      await waitForText(explorerPage, '/dashboard/[slug]');
+
+      const modalText = await explorerPage.evaluate(() => document.body.innerText);
+      expect(modalText).toContain('🟢');
+      expect(modalText).toContain('/dashboard/[slug]');
+      expect(modalText).toContain('{"slug":"overview","tab":"metrics"}');
+      expect(modalText).toContain('https://cdn.example.com/static');
+
+      await explorerPage.keyboard.press('Escape');
+      await waitForNoText(explorerPage, '/dashboard/[slug]');
+    });
+
+    it('collapses all, toggles individual nodes, and expands all in the JSON tree', async () => {
+      const { page, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page);
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'Ada Lovelace');
+
+      await clickByAriaLabel(explorerPage, 'Collapse all');
+      await waitForNoText(explorerPage, 'Ada Lovelace');
+
+      // Expand pageProps, then expand user individually
+      await clickByText(explorerPage, 'span', 'pageProps');
+      await waitForText(explorerPage, 'Welcome to Next.js Pages');
+      expect(await explorerPage.evaluate(() => document.body.innerText)).not.toContain(
+        'Ada Lovelace'
+      );
+
+      await clickByText(explorerPage, 'span', 'user');
+      await waitForText(explorerPage, 'Ada Lovelace');
+
+      await clickByAriaLabel(explorerPage, 'Collapse all');
+      await waitForNoText(explorerPage, 'Ada Lovelace');
+
+      await clickByAriaLabel(explorerPage, 'Expand all');
+      await waitForText(explorerPage, 'Ada Lovelace');
+    });
+
+    it('searches keys and values, filters by Keys/Values, disables tree buttons while searching, and clears search', async () => {
+      const { page, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page);
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'Ada Lovelace');
+
+      const searchSelector = 'input[placeholder="Search keys and values..."]';
+      await explorerPage.waitForSelector(searchSelector);
+      await explorerPage.type(searchSelector, 'search');
+
+      await waitForText(explorerPage, '2 results found');
+
+      // Collapse & Expand buttons must be disabled during active search
+      await explorerPage.waitForFunction(
+        () =>
+          document.querySelector('[aria-label="Collapse all"]')?.disabled === true &&
+          document.querySelector('[aria-label="Expand all"]')?.disabled === true,
+        { timeout: 5000 }
+      );
+      const highlightCount = await explorerPage.evaluate(
+        () => document.querySelectorAll('mark').length
+      );
+      expect(highlightCount).toBeGreaterThan(0);
+
+      // Filter by Keys only -> matches searchKeyOnly
+      await clickByText(explorerPage, 'label, span, button', 'Keys');
+      await waitForText(explorerPage, '1 result found');
+      let bodyText = await explorerPage.evaluate(() => document.body.innerText);
+      expect(bodyText).toContain('unrelatedValue');
+      expect(bodyText).not.toContain('searchValueOnly');
+
+      // Filter by Values only -> matches searchValueOnly
+      await clickByText(explorerPage, 'label, span, button', 'Values');
+      await waitForText(explorerPage, '1 result found');
+      bodyText = await explorerPage.evaluate(() => document.body.innerText);
+      expect(bodyText).toContain('unrelatedKey');
+      expect(bodyText).not.toContain('unrelatedValue');
+
+      // Non-matching search -> shows "No data was found"
+      await explorerPage.click(searchSelector, { clickCount: 3 });
+      await explorerPage.type(searchSelector, 'doesnotexistxyz');
+      await waitForText(explorerPage, '0 results found');
+      await waitForText(explorerPage, 'No data was found');
+
+      // Clear search -> restores tree and re-enables buttons
+      await clickByAriaLabel(explorerPage, 'Clear search');
+      await waitForText(explorerPage, 'Ada Lovelace');
+      const reenabled = await explorerPage.evaluate(
+        () => document.querySelector('[aria-label="Collapse all"]')?.disabled
+      );
+      expect(reenabled).toBe(false);
+    });
+
+    it('toggles theme and persists preference in browser.storage.local across tabs', async () => {
+      const { page: page1, previousExplorerUrls: prev1 } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page1);
+      const explorer1 = trackPage(await waitForExplorerPage(browser, prev1));
+      await waitForText(explorer1, 'Welcome to Next.js Pages');
+
+      const initialTheme = await explorer1.evaluate(() => document.body.dataset.theme);
+      expect(['dark', 'light']).toContain(initialTheme);
+
+      const expectedNextTheme = initialTheme === 'dark' ? 'light' : 'dark';
+      await clickByAriaLabel(explorer1, 'Toggle theme');
+      await explorer1.waitForFunction(
+        (expected) => document.body.dataset.theme === expected,
+        { timeout: 5000 },
+        expectedNextTheme
+      );
+
+      // Open a second Explorer tab and verify the theme persisted in storage
+      const { page: page2, previousExplorerUrls: prev2 } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page2);
+      const explorer2 = trackPage(await waitForExplorerPage(browser, prev2));
+      await waitForText(explorer2, 'Welcome to Next.js Pages');
+
+      const persistedTheme = await explorer2.evaluate(() => document.body.dataset.theme);
+      expect(persistedTheme).toBe(expectedNextTheme);
+    });
+
+    it('toggles Show/Hide sizes in tree and persists setting in browser.storage.local', async () => {
+      const { page: page1, previousExplorerUrls: prev1 } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page1);
+      const explorer1 = trackPage(await waitForExplorerPage(browser, prev1));
+      await waitForText(explorer1, 'Welcome to Next.js Pages');
+
+      await clickByAriaLabel(explorer1, 'Show sizes');
+      await explorer1.waitForSelector('[aria-label="Hide sizes"]', { timeout: 5000 });
+      await waitForText(explorer1, 'keys /');
+
+      // Open a new Explorer tab and verify sizes remain enabled
+      const { page: page2, previousExplorerUrls: prev2 } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page2);
+      const explorer2 = trackPage(await waitForExplorerPage(browser, prev2));
+      await waitForText(explorer2, 'Welcome to Next.js Pages');
+      await explorer2.waitForSelector('[aria-label="Hide sizes"]', { timeout: 5000 });
+      await waitForText(explorer2, 'keys /');
+
+      // Toggle back off so storage is clean for subsequent tests
+      await clickByAriaLabel(explorer2, 'Hide sizes');
+      await explorer2.waitForSelector('[aria-label="Show sizes"]', { timeout: 5000 });
+      await waitForNoText(explorer2, 'keys /');
+    });
+
+    it('shows toast messages when copying full JSON and individual string values', async () => {
+      const { page, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page);
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'Welcome to Next.js Pages');
+
+      await clickByAriaLabel(explorerPage, 'Copy JSON');
+      await waitForText(explorerPage, 'JSON copied to clipboard!');
+
+      const copyValueButtons = await explorerPage.$$('[aria-label="Copy value"]');
+      expect(copyValueButtons.length).toBeGreaterThan(0);
+      await copyValueButtons[0].click();
+      await waitForText(explorerPage, 'Value copied to clipboard!');
+    });
+
+    it('exports raw and formatted JSON blobs with valid content', async () => {
+      const { page, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page);
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'Welcome to Next.js Pages');
+
+      // Prevent browser download prompts while keeping the created <a download> element inspectable
+      await explorerPage.evaluate(() => {
+        HTMLAnchorElement.prototype.click = function () {};
+      });
+
+      await clickByAriaLabel(explorerPage, 'Export raw');
+      await clickByAriaLabel(explorerPage, 'Export formatted JSON');
+
+      const exports = await explorerPage.evaluate(async () => {
+        const anchors = Array.from(document.querySelectorAll('a[download^="nextPageData_"]'));
+        return Promise.all(
+          anchors.map(async (anchor) => ({
+            filename: anchor.getAttribute('download'),
+            content: await fetch(anchor.href).then((r) => r.text()),
+          }))
+        );
+      });
+
+      expect(exports).toHaveLength(2);
+      expect(exports[0].filename).toMatch(/^nextPageData_\d+\.json$/);
+      expect(exports[1].filename).toMatch(/^nextPageData_\d+\.json$/);
+
+      const rawParsed = JSON.parse(exports[0].content);
+      const formattedParsed = JSON.parse(exports[1].content);
+
+      expect(rawParsed).toEqual(PAGES_ROUTER_DATA.props);
+      expect(formattedParsed).toEqual(PAGES_ROUTER_DATA.props);
+      expect(exports[0].content).toBe(JSON.stringify(rawParsed));
+      expect(exports[0].content).not.toContain('\n');
+      expect(exports[1].content).toBe(JSON.stringify(formattedParsed, null, 2));
+      expect(exports[1].content).toContain('\n  ');
+    });
+  });
+});

@@ -3,23 +3,12 @@ import { renderHook, waitFor } from '@testing-library/react';
 import useTheme from './useTheme';
 import { Context } from '../context/context';
 import { THEME } from '../../helpers/constants';
+import { SetTheme } from '../context/actions';
 import * as configModule from '../utils/config';
 
 jest.mock('../utils/config', () => ({
   getTheme: jest.fn().mockResolvedValue({ theme: 'dark' }),
   setTheme: jest.fn(),
-}));
-
-jest.mock('../../helpers/constants', () => ({
-  THEME: {
-    Dark: 'dark',
-    Light: 'light',
-  },
-  ROUTER: {
-    App: 'app',
-    Pages: 'pages',
-  },
-  DEFAULT_SIZE: 1024,
 }));
 
 describe('useTheme Hook', () => {
@@ -39,126 +28,60 @@ describe('useTheme Hook', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockDispatch.mockClear();
-    Object.defineProperty(document, 'body', {
-      writable: true,
-      configurable: true,
-      value: document.createElement('body'),
+    configModule.getTheme.mockResolvedValue({ theme: THEME.Dark });
+    document.body.removeAttribute('data-theme');
+  });
+
+  it('should load saved theme from config and persist body attribute', async () => {
+    configModule.getTheme.mockResolvedValueOnce({ theme: THEME.Light });
+    const { result } = renderHookWithContext(() => useTheme(), {
+      ...mockContextValue,
+      theme: THEME.Light,
+    });
+
+    expect(result.current).toBe(THEME.Light);
+    await waitFor(() => {
+      expect(mockDispatch).toHaveBeenCalledWith(SetTheme(THEME.Light));
+      expect(document.body.dataset.theme).toBe(THEME.Light);
+      expect(configModule.setTheme).toHaveBeenCalledWith(THEME.Light);
     });
   });
 
-  it('should return current theme', async () => {
-    const { result } = renderHookWithContext(() => useTheme());
+  it('should detect browser dark preference when config is empty', async () => {
+    configModule.getTheme.mockResolvedValueOnce({});
+    window.matchMedia = jest.fn().mockReturnValue({ matches: true });
 
-    await waitFor(
-      () => {
-        expect(result.current).toBeDefined();
-      },
-      { timeout: 3000 }
-    );
-  });
-
-  it('should dispatch SetTheme action on mount', async () => {
-    renderHookWithContext(() => useTheme());
-
-    await waitFor(
-      () => {
-        expect(mockDispatch).toHaveBeenCalled();
-      },
-      { timeout: 3000 }
-    );
-  });
-
-  it('should set theme from config', async () => {
-    renderHookWithContext(() => useTheme());
-
-    await waitFor(
-      () => {
-        expect(mockDispatch).toHaveBeenCalledWith(
-          expect.objectContaining({
-            type: 'SET_THEME',
-          })
-        );
-      },
-      { timeout: 3000 }
-    );
-  });
-
-  it('should set document body theme attribute', async () => {
-    renderHookWithContext(() => useTheme());
-    configModule.getTheme.mockResolvedValueOnce({ theme: THEME.Dark });
-
-    await waitFor(
-      () => {
-        expect(document.body.dataset.theme).toBeDefined();
-      },
-      { timeout: 3000 }
-    );
-  });
-
-  it('should detect browser theme preference', async () => {
-    window.matchMedia = jest.fn().mockImplementation((query) => ({
-      matches: query === '(prefers-color-scheme: dark)',
-      media: query,
-      onchange: null,
-      addListener: jest.fn(),
-      removeListener: jest.fn(),
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn(),
-      dispatchEvent: jest.fn(),
-    }));
-
-    renderHookWithContext(() => useTheme());
-
-    await waitFor(
-      () => {
-        expect(mockDispatch).toHaveBeenCalled();
-      },
-      { timeout: 3000 }
-    );
-  });
-
-  it('should fallback to dark theme when config is not available', async () => {
-    configModule.getTheme.mockResolvedValueOnce(null);
-
-    renderHookWithContext(() => useTheme());
-
-    await waitFor(
-      () => {
-        expect(mockDispatch).toHaveBeenCalled();
-      },
-      { timeout: 3000 }
-    );
-  });
-
-  it('should save theme to config when theme changes', async () => {
     renderHookWithContext(() => useTheme());
 
     await waitFor(() => {
-      expect(mockDispatch).toHaveBeenCalled();
+      expect(mockDispatch).toHaveBeenCalledWith(SetTheme(THEME.Dark));
     });
-
-    await waitFor(() => {}, { timeout: 2000 });
   });
 
-  it('should handle missing browser matchMedia', async () => {
+  it('should detect browser light preference when config is empty', async () => {
+    configModule.getTheme.mockResolvedValueOnce({});
+    window.matchMedia = jest.fn().mockReturnValue({ matches: false });
+
+    renderHookWithContext(() => useTheme());
+
+    await waitFor(() => {
+      expect(mockDispatch).toHaveBeenCalledWith(SetTheme(THEME.Light));
+    });
+  });
+
+  it('should handle missing browser matchMedia gracefully', async () => {
+    configModule.getTheme.mockResolvedValueOnce(null);
     window.matchMedia = undefined;
 
     renderHookWithContext(() => useTheme());
 
-    await waitFor(
-      () => {
-        expect(mockDispatch).toHaveBeenCalled();
-      },
-      { timeout: 3000 }
-    );
+    await waitFor(() => {
+      expect(mockDispatch).toHaveBeenCalledWith(SetTheme(THEME.Light));
+    });
   });
 
-  it('should not save theme before initialization completes', async () => {
-    configModule.setTheme.mockClear();
-
+  it('should not save theme before initialization completes', () => {
     renderHookWithContext(() => useTheme());
-
     expect(configModule.setTheme).not.toHaveBeenCalled();
   });
 });

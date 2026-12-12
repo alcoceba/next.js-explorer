@@ -70,10 +70,12 @@ Always run `npm run lint:fix` and `npm run format` before pushing changes.
 
 ## Testing and Verification
 
-A comprehensive Jest test suite exists for all major components:
+A comprehensive Jest unit test suite and a cross-browser Puppeteer E2E suite (Chrome + Firefox) exist for the extension:
 
-1. **Run tests:** `npm test` (if configured) or unit test files found in `**/*.test.js`
-2. **Manual testing:** Navigate to any Next.js application to verify data extraction
+1. **Run unit tests:** `npm test` (or `npm run test:coverage`)
+2. **Install E2E browsers (one-time):** `npm run test:e2e:install`
+3. **Run E2E tests:** `npm run test:e2e` (or `npm run test:e2e:chrome` / `npm run test:e2e:firefox`)
+4. **Manual testing:** Navigate to any Next.js application to verify data extraction
 
 ---
 

@@ -4,6 +4,7 @@ import App from './App';
 import * as helpers from '../utils/context';
 import * as objectHelpers from '../utils/object';
 import * as copyHelper from '../utils/copy';
+import { ROUTER } from '../../helpers/constants';
 
 jest.mock('../utils/context');
 jest.mock('../utils/object');
@@ -20,8 +21,11 @@ jest.mock('../utils/config', () => ({
 const mockContextData = {
   next: {
     v: '14.0.0',
-    router: 'app',
+    router: ROUTER.Pages,
     data: {
+      page: '/dashboard',
+      query: { tab: 'overview' },
+      assetPrefix: '/cdn',
       props: {
         pageProps: {
           title: 'Test Page',
@@ -39,123 +43,50 @@ describe('App Component', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     helpers.getContext.mockResolvedValue(mockContextData);
-    objectHelpers.getObjKeysCount.mockReturnValue(2);
+    objectHelpers.getObjKeysCount.mockReturnValue(3);
     objectHelpers.getObjSize.mockReturnValue(1000);
     objectHelpers.exportJson.mockImplementation(() => JSON.stringify(mockContextData.next));
 
     delete window.location;
-    window.location = { search: '' };
+    window.location = { search: '?id=123' };
   });
 
-  it('should render loading state initially', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('should render loading state initially and load context by tab id', async () => {
     render(<App />);
     expect(screen.getByText(/loading/i)).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
+    });
+
+    expect(helpers.getContext).toHaveBeenCalledWith('123');
+    expect(objectHelpers.getObjKeysCount).toHaveBeenCalledWith(mockContextData.next.data.props);
+    expect(objectHelpers.getObjSize).toHaveBeenCalledWith(mockContextData.next.data.props);
   });
 
-  it('should render app after loading', async () => {
+  it('should render Header, ControlBar, Viewer, and Footer after loading', async () => {
     render(<App />);
 
-    await waitFor(
-      () => {
-        expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
-      },
-      { timeout: 3000 }
-    );
+    await waitFor(() => {
+      expect(screen.getByText(/Next.js 🚀 Explorer/i)).toBeInTheDocument();
+    });
 
-    expect(helpers.getContext).toHaveBeenCalled();
+    expect(screen.getByText('Pages Router')).toBeInTheDocument();
+    expect(screen.getByText('v14.0.0')).toBeInTheDocument();
+    expect(screen.getByText('v19.0.0')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /show sizes|hide sizes/i })).toBeInTheDocument();
+    expect(screen.getByText('pageProps')).toBeInTheDocument();
+    expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+    expect(screen.getByText(/made with/i)).toBeInTheDocument();
   });
 
-  it('should render Header component with version and router info', async () => {
-    render(<App />);
-
-    await waitFor(
-      () => {
-        expect(screen.getByText(/Next.js 🚀 Explorer/i)).toBeInTheDocument();
-      },
-      { timeout: 3000 }
-    );
-  });
-
-  it('should render ControlBar component', async () => {
-    render(<App />);
-
-    await waitFor(
-      () => {
-        expect(screen.getByRole('button', { name: /show sizes|hide sizes/i })).toBeInTheDocument();
-      },
-      { timeout: 3000 }
-    );
-  });
-
-  it('should render Viewer component with JSON data', async () => {
-    render(<App />);
-
-    await waitFor(
-      () => {
-        expect(screen.getByText('pageProps')).toBeInTheDocument();
-      },
-      { timeout: 3000 }
-    );
-  });
-
-  it('should render Footer component', async () => {
-    render(<App />);
-
-    await waitFor(
-      () => {
-        expect(screen.getByText(/made with/i)).toBeInTheDocument();
-      },
-      { timeout: 3000 }
-    );
-  });
-
-  it('should fetch context data on mount', async () => {
-    render(<App />);
-
-    await waitFor(
-      () => {
-        expect(helpers.getContext).toHaveBeenCalledWith(null);
-      },
-      { timeout: 3000 }
-    );
-  });
-
-  it('should pass version props to Header', async () => {
-    render(<App />);
-
-    await waitFor(
-      () => {
-        expect(screen.getByText(/v14.0.0/)).toBeInTheDocument();
-      },
-      { timeout: 3000 }
-    );
-  });
-
-  it('should handle copy action', async () => {
-    const user = userEvent.setup();
-    render(<App />);
-
-    await waitFor(
-      () => {
-        expect(screen.getByRole('button', { name: /copy JSON/i })).toBeInTheDocument();
-      },
-      { timeout: 3000 }
-    );
-
-    await user.click(screen.getByRole('button', { name: /copy JSON/i }));
-
-    await waitFor(
-      () => {
-        expect(copyHelper.copyToClipboard).toHaveBeenCalled();
-      },
-      { timeout: 3000 }
-    );
-  });
-
-  it('should show message when copy succeeds', async () => {
-    const user = userEvent.setup();
-    copyHelper.copyToClipboard.mockResolvedValueOnce(true);
-
+  it('should copy full JSON and clear notification message after timeout', async () => {
+    jest.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     render(<App />);
 
     await waitFor(() => {
@@ -164,132 +95,92 @@ describe('App Component', () => {
 
     await user.click(screen.getByRole('button', { name: /copy JSON/i }));
 
-    await waitFor(
-      () => {
-        expect(screen.getByText(/copied to clipboard/i)).toBeInTheDocument();
-      },
-      { timeout: 5000 }
-    );
-  });
+    await waitFor(() => {
+      expect(copyHelper.copyToClipboard).toHaveBeenCalledWith(
+        JSON.stringify(mockContextData.next.data.props)
+      );
+      expect(screen.getByText('JSON copied to clipboard!')).toBeInTheDocument();
+    });
 
-  it('should handle search input', async () => {
-    const user = userEvent.setup();
-    render(<App />);
-
-    await waitFor(
-      () => {
-        const searchInput = screen.getByPlaceholderText('Search keys and values...');
-        expect(searchInput).toBeInTheDocument();
-      },
-      { timeout: 3000 }
-    );
-
-    const searchInput = screen.getByPlaceholderText('Search keys and values...');
-    await user.type(searchInput, 'test');
-
-    await waitFor(
-      () => {
-        expect(searchInput).toHaveValue('test');
-      },
-      { timeout: 3000 }
-    );
-  });
-
-  it('should initialize with correct data from context', async () => {
-    render(<App />);
-
-    await waitFor(
-      () => {
-        expect(helpers.getContext).toHaveBeenCalled();
-      },
-      { timeout: 3000 }
-    );
-
-    expect(objectHelpers.getObjKeysCount).toHaveBeenCalled();
-    expect(objectHelpers.getObjSize).toHaveBeenCalled();
-  });
-
-  it('should apply correct CSS classes', async () => {
-    const { container } = render(<App />);
-
-    await waitFor(
-      () => {
-        expect(container).toBeInTheDocument();
-      },
-      { timeout: 2000 }
-    );
-  });
-
-  it('should clear message after timeout', async () => {
-    jest.useFakeTimers();
-    const user = userEvent.setup({ delay: null });
-    copyHelper.copyToClipboard.mockResolvedValueOnce(true);
-
-    render(<App />);
-
-    await waitFor(
-      () => {
-        expect(screen.getByRole('button', { name: /copy JSON/i })).toBeInTheDocument();
-      },
-      { timeout: 2000 }
-    );
-
-    await user.click(screen.getByRole('button', { name: /copy JSON/i }));
-
-    await waitFor(
-      () => {
-        const messageText = screen.queryByText(/copied to clipboard/i);
-        expect(messageText).toBeInTheDocument();
-      },
-      { timeout: 2000 }
-    );
-
-    await act(async () => {
+    act(() => {
       jest.advanceTimersByTime(2100);
     });
 
-    jest.useRealTimers();
+    expect(screen.queryByText('JSON copied to clipboard!')).not.toBeInTheDocument();
   });
 
-  it('should handle export action', async () => {
-    const user = userEvent.setup({ delay: null });
+  it('should copy single string value and show value copied notification', async () => {
+    const user = userEvent.setup();
     render(<App />);
 
-    await waitFor(
-      () => {
-        expect(screen.getByText('export raw')).toBeInTheDocument();
-      },
-      { timeout: 3000 }
-    );
+    await waitFor(() => {
+      expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+    });
 
-    const exportRaw = screen.getByText('export raw');
-    await user.click(exportRaw);
+    const copyButtons = screen.getAllByRole('button', { name: 'Copy value' });
+    await user.click(copyButtons[0]);
 
-    await waitFor(
-      () => {
-        expect(screen.getByText('export formatted')).toBeInTheDocument();
-      },
-      { timeout: 3000 }
-    );
+    await waitFor(() => {
+      expect(copyHelper.copyToClipboard).toHaveBeenCalledWith('Test Page');
+      expect(screen.getByText('Value copied to clipboard!')).toBeInTheDocument();
+    });
+  });
+
+  it('should collapse all, expand all, and toggle individual tree paths', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /collapse all/i }));
+    expect(screen.queryByText('"Test Page"')).not.toBeInTheDocument();
+
+    await user.click(screen.getByText('pageProps'));
+    expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /collapse all/i }));
+    expect(screen.queryByText('"Test Page"')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /expand all/i }));
+    expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+  });
+
+  it('should handle raw and formatted JSON export actions', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('export raw')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByText('export raw'));
+    expect(objectHelpers.exportJson).toHaveBeenCalledWith(mockContextData.next.data.props, 0);
 
     await user.click(screen.getByText('export formatted'));
-
-    await waitFor(
-      () => {
-        expect(objectHelpers.exportJson).toHaveBeenCalled();
-      },
-      { timeout: 3000 }
-    );
+    expect(objectHelpers.exportJson).toHaveBeenCalledWith(mockContextData.next.data.props, 2);
   });
 
-  it('should render notice for App Router', async () => {
+  it('should render unpack error notice for App Router when json data is missing', async () => {
+    helpers.getContext.mockResolvedValueOnce({
+      next: {
+        v: '15.0.0',
+        router: ROUTER.App,
+        data: null,
+      },
+      react: {
+        v: '19.0.0',
+      },
+    });
+
     render(<App />);
 
-    await waitFor(
-      () => {
-        expect(screen.getByPlaceholderText('Search keys and values...')).toBeInTheDocument();
-      },
-      { timeout: 3000 }
-    );
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Sorry, but we have not been able to unpack the bundles/i)
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByPlaceholderText('Search keys and values...')).not.toBeInTheDocument();
   });
 });

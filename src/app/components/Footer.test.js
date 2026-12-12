@@ -82,12 +82,20 @@ describe('Footer Component', () => {
     expect(screen.getByText(/for all developers/)).toBeInTheDocument();
   });
 
-  it('should render GitHub link in footer', () => {
+  it('should render GitHub link in footer and not trigger footer click handler', async () => {
+    const user = userEvent.setup();
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+
     render(<Footer />);
     const githubLink = screen.getByTitle('Next.js Explorer GitHub Repository');
     expect(githubLink).toBeInTheDocument();
     expect(githubLink).toHaveAttribute('href', 'https://github.com/alcoceba/next.js-explorer');
     expect(githubLink).toHaveAttribute('target', '_blank');
     expect(githubLink).toHaveAttribute('rel', 'noreferrer');
+
+    await user.click(githubLink);
+    expect(randomSpy).not.toHaveBeenCalled();
+
+    randomSpy.mockRestore();
   });
 });

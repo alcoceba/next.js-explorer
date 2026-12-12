@@ -6,5 +6,5 @@ export const getContext = async (id) => {
 };
 
 export const setContext = async (context) => {
-  browser.storage.local.set({ context });
+  return browser.storage.local.set({ context });
 };

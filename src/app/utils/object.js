@@ -1,6 +1,6 @@
 export const getObjSize = (obj) => obj && new TextEncoder().encode(JSON.stringify(obj)).length;
 
-export const getObjKeysCount = (obj) => obj && JSON.stringify(obj).match(/[^\\]":/g).length;
+export const getObjKeysCount = (obj) => obj && (JSON.stringify(obj).match(/[^\\]":/g) || []).length;
 
 export const isObjectAndNotEmpty = (v) => {
   if (v === null) return false;

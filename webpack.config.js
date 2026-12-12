@@ -1,9 +1,11 @@
 const path = require("path");
+const webpack = require("webpack");
 const HTMLPlugin = require("html-webpack-plugin");
 const CopyPlugin = require("copy-webpack-plugin");
 
 const Browser = process.env.DIST_BROWSER ?? "chrome";
 const Environment = process.env.NODE_ENV ?? "development";
+const IsE2E = process.env.E2E_TEST === "true";
 
 module.exports = {
   entry: {
@@ -36,6 +38,9 @@ module.exports = {
     ],
   },
   plugins: [
+    new webpack.DefinePlugin({
+      __E2E__: JSON.stringify(IsE2E),
+    }),
     new CopyPlugin({
       patterns: [
         { from: `manifest.${Browser}.json`, to: "manifest.json" },

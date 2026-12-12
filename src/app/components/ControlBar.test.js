@@ -1,7 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ControlBar from './ControlBar';
 import { Context } from '../context/context';
+import { ROUTER } from '../../helpers/constants';
+import { SetShowSizes } from '../context/actions';
+import { getShowSizes, setShowSizes } from '../utils/config';
 
 jest.mock('../utils/config', () => ({
   getShowSizes: jest.fn().mockResolvedValue({ sizes: true }),
@@ -15,7 +18,7 @@ describe('ControlBar Component', () => {
     showSizes: false,
     isCollapsed: false,
     appData: {
-      nextjsRouter: 'app',
+      nextjsRouter: ROUTER.App,
       nextjsVersion: '16.0.0',
       reactVersion: '18.0.0',
       nextjsPagePath: '/test',
@@ -34,97 +37,110 @@ describe('ControlBar Component', () => {
   };
 
   beforeEach(() => {
-    mockDispatch.mockClear();
     jest.clearAllMocks();
+    getShowSizes.mockResolvedValue({ sizes: false });
   });
 
-  it('should render actions container', () => {
-    renderWithContext(<ControlBar />);
-    const showSizesButton = screen.getByRole('button', { name: /show sizes|hide sizes/i });
-    expect(showSizesButton).toBeInTheDocument();
+  it('should render actions container and load initial showSizes config', async () => {
+    getShowSizes.mockResolvedValueOnce({ sizes: true });
+    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} />);
+
+    expect(screen.getByRole('button', { name: /show sizes|hide sizes/i })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockDispatch).toHaveBeenCalledWith(SetShowSizes(true));
+    });
   });
 
-  it('should render show sizes button', () => {
-    renderWithContext(<ControlBar />);
+  it('should render show sizes button when showSizes is false', () => {
+    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} />);
     expect(screen.getByRole('button', { name: /show sizes/i })).toBeInTheDocument();
   });
 
   it('should render hide sizes button when showSizes is true', () => {
     const contextValue = { ...mockContextValue, showSizes: true };
-    renderWithContext(<ControlBar />, contextValue);
+    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} />, contextValue);
     expect(screen.getByRole('button', { name: /hide sizes/i })).toBeInTheDocument();
   });
 
-  it('should render collapse button', () => {
-    renderWithContext(<ControlBar />);
-    expect(screen.getByRole('button', { name: /collapse all/i })).toBeInTheDocument();
+  it('should only render page details button for Pages Router', async () => {
+    const onShowInfo = jest.fn();
+    const user = userEvent.setup();
+
+    const { rerender } = renderWithContext(
+      <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onShowInfo={onShowInfo} />
+    );
+    expect(screen.queryByRole('button', { name: /show page details/i })).not.toBeInTheDocument();
+
+    const pagesContext = {
+      ...mockContextValue,
+      appData: { ...mockContextValue.appData, nextjsRouter: ROUTER.Pages },
+    };
+    rerender(
+      <Context.Provider value={[pagesContext, mockDispatch]}>
+        <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onShowInfo={onShowInfo} />
+      </Context.Provider>
+    );
+
+    const infoButton = screen.getByRole('button', { name: /show page details/i });
+    expect(infoButton).toBeInTheDocument();
+    await user.click(infoButton);
+    expect(onShowInfo).toHaveBeenCalledTimes(1);
   });
 
-  it('should render expand button', () => {
-    renderWithContext(<ControlBar />);
-    expect(screen.getByRole('button', { name: /expand all/i })).toBeInTheDocument();
+  it('should call onCollapseAll when collapse is clicked', async () => {
+    const onCollapseAll = jest.fn();
+    const user = userEvent.setup();
+    renderWithContext(
+      <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onCollapseAll={onCollapseAll} />
+    );
+
+    await user.click(screen.getByRole('button', { name: /collapse all/i }));
+    expect(onCollapseAll).toHaveBeenCalledTimes(1);
   });
 
-  it('should render copy JSON button', () => {
-    renderWithContext(<ControlBar />);
-    expect(screen.getByRole('button', { name: /copy JSON/i })).toBeInTheDocument();
+  it('should call onExpandAll when expand is clicked', async () => {
+    const onExpandAll = jest.fn();
+    const user = userEvent.setup();
+    renderWithContext(
+      <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onExpandAll={onExpandAll} />
+    );
+
+    await user.click(screen.getByRole('button', { name: /expand all/i }));
+    expect(onExpandAll).toHaveBeenCalledTimes(1);
   });
 
-  it('should render export menu', () => {
-    renderWithContext(<ControlBar onExport={jest.fn()} />);
-    expect(screen.getByText('export raw')).toBeInTheDocument();
-    expect(screen.getByText('export formatted')).toBeInTheDocument();
+  it('should disable collapse and expand buttons while searching', () => {
+    const searchingContext = { ...mockContextValue, isSearching: true };
+    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} />, searchingContext);
+
+    expect(screen.getByRole('button', { name: /collapse all/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /expand all/i })).toBeDisabled();
   });
 
-  it('should render export raw option', () => {
-    renderWithContext(<ControlBar />);
-    expect(screen.getByText('export raw')).toBeInTheDocument();
-  });
+  it('should persist and dispatch SetShowSizes when show sizes is clicked', async () => {
+    const user = userEvent.setup();
+    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} />);
 
-  it('should render export formatted option', () => {
-    renderWithContext(<ControlBar />);
-    expect(screen.getByText('export formatted')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /show sizes/i }));
+    expect(setShowSizes).toHaveBeenCalledWith(true);
+    expect(mockDispatch).toHaveBeenCalledWith(SetShowSizes(true));
   });
 
   it('should call onCopy when copy JSON is clicked', async () => {
     const handleCopy = jest.fn();
     const user = userEvent.setup();
 
-    renderWithContext(<ControlBar onCopy={handleCopy} />);
+    renderWithContext(<ControlBar onCopy={handleCopy} onExport={jest.fn()} />);
 
     await user.click(screen.getByRole('button', { name: /copy JSON/i }));
     expect(handleCopy).toHaveBeenCalledTimes(1);
-  });
-
-  it('should dispatch SetIsCollapsed when collapse is clicked', async () => {
-    const user = userEvent.setup();
-    renderWithContext(<ControlBar />);
-
-    await user.click(screen.getByRole('button', { name: /collapse all/i }));
-    expect(mockDispatch).toHaveBeenCalled();
-  });
-
-  it('should dispatch SetIsCollapsed when expand is clicked', async () => {
-    const user = userEvent.setup();
-    renderWithContext(<ControlBar />);
-
-    await user.click(screen.getByRole('button', { name: /expand all/i }));
-    expect(mockDispatch).toHaveBeenCalled();
-  });
-
-  it('should dispatch SetShowSizes when show sizes is clicked', async () => {
-    const user = userEvent.setup();
-    renderWithContext(<ControlBar />);
-
-    await user.click(screen.getByRole('button', { name: /show sizes/i }));
-    expect(mockDispatch).toHaveBeenCalled();
   });
 
   it('should call onExport with 0 when export raw is clicked', async () => {
     const handleExport = jest.fn();
     const user = userEvent.setup();
 
-    renderWithContext(<ControlBar onExport={handleExport} />);
+    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={handleExport} />);
 
     await user.click(screen.getByText('export raw'));
     expect(handleExport).toHaveBeenCalledWith(0);
@@ -134,32 +150,9 @@ describe('ControlBar Component', () => {
     const handleExport = jest.fn();
     const user = userEvent.setup();
 
-    renderWithContext(<ControlBar onExport={handleExport} />);
+    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={handleExport} />);
 
     await user.click(screen.getByText('export formatted'));
     expect(handleExport).toHaveBeenCalledWith(2);
-  });
-
-  it('should handle undefined onCopy gracefully', async () => {
-    const user = userEvent.setup();
-    renderWithContext(<ControlBar />);
-
-    await user.click(screen.getByRole('button', { name: /copy JSON/i }));
-    expect(screen.getByRole('button', { name: /copy JSON/i })).toBeInTheDocument();
-  });
-
-  it('should handle undefined onExport gracefully', async () => {
-    const user = userEvent.setup();
-    renderWithContext(<ControlBar />);
-
-    await user.click(screen.getByText('export raw'));
-    expect(screen.getByText('export raw')).toBeInTheDocument();
-  });
-
-  it('should have show sizes button highlighted', () => {
-    const contextValue = { ...mockContextValue, showSizes: true };
-    renderWithContext(<ControlBar />, contextValue);
-    const hideSizesButton = screen.getByRole('button', { name: /hide sizes/i });
-    expect(hideSizesButton).toBeInTheDocument();
   });
 });

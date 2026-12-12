@@ -6,18 +6,46 @@ on:
   pull_request:
     branches: [ main ]
 
+env:
+  PUPPETEER_SKIP_DOWNLOAD: 'true'
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Use Node.js 20
+      - name: Use Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - run: npm install
+          node-version: 24
+          cache: 'npm'
+      - run: npm ci
       - run: npm run format:check
       - run: npm run lint
       - run: npm test -- --ci --coverage
       - run: npm run build:chrome
       - run: npm run build:firefox
+
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+      - run: npm ci
+      - name: Cache Puppeteer browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/puppeteer
+          key: puppeteer-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Puppeteer ${{ matrix.browser }}
+        run: npx puppeteer browsers install ${{ matrix.browser }}
+      - name: Run ${{ matrix.browser }} E2E tests
+        run: npm run test:e2e:${{ matrix.browser }}

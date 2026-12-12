@@ -99,15 +99,20 @@ npm run stylelint:fix   # Fix CSS issues automatically
 
 #### Testing
 
-A comprehensive test suite using Jest and React Testing Library covers all components:
+A comprehensive test suite using Jest and React Testing Library covers all components, and an end-to-end (E2E) suite using Puppeteer tests the built extension in both Chrome and Firefox:
 
 ```bash
-npm test                # Run all tests once
-npm test:watch          # Run tests in watch mode during development
-npm test:coverage       # Generate coverage reports
+npm test                # Run all unit tests once
+npm run test:watch      # Run unit tests in watch mode during development
+npm run test:coverage   # Generate unit test coverage reports
+
+npm run test:e2e:install # Download Puppeteer Chrome & Firefox binaries (one-time)
+npm run test:e2e         # Run E2E tests on both Chrome and Firefox
+npm run test:e2e:chrome  # Run E2E tests on Chrome only
+npm run test:e2e:firefox # Run E2E tests on Firefox only
 ```
 
-All tests are located alongside their corresponding components with the `.test.js` suffix.
+Unit tests are located alongside their corresponding components with the `.test.js` suffix, and E2E tests live in `e2e/`.
 
 #### Component Documentation (Storybook)
 

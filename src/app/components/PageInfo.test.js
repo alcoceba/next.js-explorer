@@ -1,234 +1,58 @@
 import { render, screen } from '@testing-library/react';
 import PageInfo from './PageInfo';
 import { Context } from '../context/context';
+import { DEFAULT_SIZE } from '../../helpers/constants';
 
 describe('PageInfo Component', () => {
-  const mockDispatch = jest.fn();
-  const mockContextValue = [
-    {
-      appData: {
-        pageDataSize: 5000,
-        pageDataKeys: 10,
-        nextjsPagePath: '/home',
-        nextjsPageQuery: {},
-        nextjsPageAssetPrefix: '/',
-      },
-    },
-    mockDispatch,
-  ];
+  const renderPageInfo = (appData) =>
+    render(
+      <Context.Provider value={[{ appData }, jest.fn()]}>
+        <PageInfo />
+      </Context.Provider>
+    );
 
-  const renderWithContext = (component) => {
-    return render(<Context.Provider value={mockContextValue}>{component}</Context.Provider>);
-  };
+  it('should render green indicator and page metadata when size is within threshold', () => {
+    renderPageInfo({
+      pageDataSize: 5000,
+      pageDataKeys: 10,
+      nextjsPagePath: '/home',
+      nextjsPageQuery: { id: '123' },
+      nextjsPageAssetPrefix: '/_next/',
+    });
 
-  it('should render page info container', () => {
-    renderWithContext(<PageInfo />);
-    const container = screen.getByText('Page').closest('tr');
-    expect(container).toBeInTheDocument();
-  });
-
-  it('should render page label and value', () => {
-    renderWithContext(<PageInfo />);
-    expect(screen.getByText('Page')).toBeInTheDocument();
+    expect(screen.getByText(/🟢/)).toBeInTheDocument();
+    expect(screen.getByText(/5 Kb \/ 10 keys/)).toBeInTheDocument();
     expect(screen.getByText('/home')).toBeInTheDocument();
+    expect(screen.getByText('{"id":"123"}')).toBeInTheDocument();
+    expect(screen.getByText('/_next/')).toBeInTheDocument();
   });
 
-  it('should render query label and value', () => {
-    const contextValue = [
-      {
-        appData: {
-          pageDataSize: 5000,
-          pageDataKeys: 10,
-          nextjsPagePath: '/home',
-          nextjsPageQuery: { id: '123' },
-          nextjsPageAssetPrefix: '/',
-        },
-      },
-      mockDispatch,
-    ];
-    render(
-      <Context.Provider value={contextValue}>
-        <PageInfo />
-      </Context.Provider>
-    );
-    expect(screen.getByText('Query')).toBeInTheDocument();
+  it('should render red indicator when size exceeds DEFAULT_SIZE threshold', () => {
+    const largeSize = DEFAULT_SIZE + 1000;
+    renderPageInfo({
+      pageDataSize: largeSize,
+      pageDataKeys: 50,
+      nextjsPagePath: '/heavy',
+      nextjsPageQuery: {},
+      nextjsPageAssetPrefix: '',
+    });
+
+    expect(screen.getByText(/🔴/)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`${largeSize / 1000} Kb / 50 keys`))).toBeInTheDocument();
   });
 
-  it('should render assets prefix label and value', () => {
-    const contextValue = [
-      {
-        appData: {
-          pageDataSize: 5000,
-          pageDataKeys: 10,
-          nextjsPagePath: '/home',
-          nextjsPageQuery: {},
-          nextjsPageAssetPrefix: '/_next/',
-        },
-      },
-      mockDispatch,
-    ];
-    render(
-      <Context.Provider value={contextValue}>
-        <PageInfo />
-      </Context.Provider>
-    );
-    expect(screen.getByText('Assets')).toBeInTheDocument();
-  });
+  it('should handle null metadata values gracefully', () => {
+    renderPageInfo({
+      pageDataSize: 0,
+      pageDataKeys: 0,
+      nextjsPagePath: null,
+      nextjsPageQuery: null,
+      nextjsPageAssetPrefix: null,
+    });
 
-  it('should handle null page prop', () => {
-    const contextValue = [
-      {
-        appData: {
-          pageDataSize: 5000,
-          pageDataKeys: 10,
-          nextjsPagePath: null,
-          nextjsPageQuery: {},
-          nextjsPageAssetPrefix: '/',
-        },
-      },
-      mockDispatch,
-    ];
-    render(
-      <Context.Provider value={contextValue}>
-        <PageInfo />
-      </Context.Provider>
-    );
-    expect(screen.getByText('Page')).toBeInTheDocument();
-  });
-
-  it('should handle null query prop', () => {
-    const contextValue = [
-      {
-        appData: {
-          pageDataSize: 5000,
-          pageDataKeys: 10,
-          nextjsPagePath: '/home',
-          nextjsPageQuery: null,
-          nextjsPageAssetPrefix: '/',
-        },
-      },
-      mockDispatch,
-    ];
-    render(
-      <Context.Provider value={contextValue}>
-        <PageInfo />
-      </Context.Provider>
-    );
-    expect(screen.getByText('Query')).toBeInTheDocument();
-  });
-
-  it('should handle null asset prefix prop', () => {
-    const contextValue = [
-      {
-        appData: {
-          pageDataSize: 5000,
-          pageDataKeys: 10,
-          nextjsPagePath: '/home',
-          nextjsPageQuery: {},
-          nextjsPageAssetPrefix: null,
-        },
-      },
-      mockDispatch,
-    ];
-    render(
-      <Context.Provider value={contextValue}>
-        <PageInfo />
-      </Context.Provider>
-    );
-    expect(screen.getByText('Assets')).toBeInTheDocument();
-  });
-
-  it('should display all three sections with pipe separators', () => {
-    const contextValue = [
-      {
-        appData: {
-          pageDataSize: 5000,
-          pageDataKeys: 10,
-          nextjsPagePath: '/home',
-          nextjsPageQuery: { id: '123' },
-          nextjsPageAssetPrefix: '/_next/',
-        },
-      },
-      mockDispatch,
-    ];
-    const { container } = render(
-      <Context.Provider value={contextValue}>
-        <PageInfo />
-      </Context.Provider>
-    );
-    const text = container.textContent;
-
-    expect(text).toContain('Page');
-    expect(text).toContain('Query');
-    expect(text).toContain('Assets');
-  });
-
-  it('should stringify query object', () => {
-    const contextValue = [
-      {
-        appData: {
-          pageDataSize: 5000,
-          pageDataKeys: 10,
-          nextjsPagePath: '/home',
-          nextjsPageQuery: { key: 'value' },
-          nextjsPageAssetPrefix: '/',
-        },
-      },
-      mockDispatch,
-    ];
-    render(
-      <Context.Provider value={contextValue}>
-        <PageInfo />
-      </Context.Provider>
-    );
-    expect(screen.getByText('Query')).toBeInTheDocument();
-  });
-
-  it('should render with empty string values', () => {
-    const contextValue = [
-      {
-        appData: {
-          pageDataSize: 5000,
-          pageDataKeys: 10,
-          nextjsPagePath: '',
-          nextjsPageQuery: {},
-          nextjsPageAssetPrefix: '',
-        },
-      },
-      mockDispatch,
-    ];
-    render(
-      <Context.Provider value={contextValue}>
-        <PageInfo />
-      </Context.Provider>
-    );
+    expect(screen.getByText('Size')).toBeInTheDocument();
     expect(screen.getByText('Page')).toBeInTheDocument();
     expect(screen.getByText('Query')).toBeInTheDocument();
     expect(screen.getByText('Assets')).toBeInTheDocument();
-  });
-
-  it('should render TruncatedText components for each field', () => {
-    const contextValue = [
-      {
-        appData: {
-          pageDataSize: 5000,
-          pageDataKeys: 10,
-          nextjsPagePath: '/very/long/page/path',
-          nextjsPageQuery: {},
-          nextjsPageAssetPrefix: '/',
-        },
-      },
-      mockDispatch,
-    ];
-    const { container } = render(
-      <Context.Provider value={contextValue}>
-        <PageInfo />
-      </Context.Provider>
-    );
-    const table = container.querySelector('table');
-    expect(table).toBeInTheDocument();
-
-    const rows = container.querySelectorAll('tr');
-    expect(rows.length).toBeGreaterThan(0);
   });
 });
