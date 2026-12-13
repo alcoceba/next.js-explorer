@@ -1,17 +1,17 @@
 import React, { useMemo, memo, useState, useCallback, useContext, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import Button, { Variant } from './core/button/Button';
+import Button from './core/button/Button';
 import Drawer from './core/drawer/Drawer';
 import FlightHelp from './FlightHelp';
 import PageInfo from './PageInfo';
 import ControlBar from './ControlBar';
 import { FlatTree, searchJson } from './core/flat-tree';
-import Popover from './core/popover/Popover';
 import RadioGroup from './core/radio-group/RadioGroup';
 import Search from './core/search';
-import HelpCircleIcon from '../icons/HelpCircleIcon';
+import BookOpenIcon from '../icons/BookOpenIcon';
 import { Context } from '../context/context';
 import { SetIsSearching } from '../context/actions';
+import { classNames } from '../utils/classNames';
 import {
   DEFAULT_AI_COPY_BUDGET,
   DEFAULT_INSPECTOR_WIDTH,
@@ -115,13 +115,17 @@ function Viewer({
   const [useRegex, setUseRegex] = useState(false);
   const [filterMatches, setFilterMatches] = useState(false);
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
-  const [flightHelpOpen, setFlightHelpOpen] = useState(false);
+  const [inspectorTab, setInspectorTab] = useState('inspector');
+  const [guideSection, setGuideSection] = useState(null);
+  const [guideSectionNonce, setGuideSectionNonce] = useState(0);
   const [inspectorWidth, setInspectorWidthState] = useState(DEFAULT_INSPECTOR_WIDTH);
   const [aiCopyBudget, setAiCopyBudgetState] = useState(DEFAULT_AI_COPY_BUDGET);
   const [aiCopyFocusContext, setAiCopyFocusContext] = useState(false);
   const [jumpTarget, setJumpTarget] = useState(null);
   const jumpNonceRef = useRef(0);
   const searchInputRef = useRef(null);
+  const inspectorTabRef = useRef(null);
+  const guideTabRef = useRef(null);
   const hasUserResizedInspectorRef = useRef(false);
   const hasUserModifiedRegexRef = useRef(false);
   const hasUserModifiedAiBudgetRef = useRef(false);
@@ -380,8 +384,43 @@ function Viewer({
     setInspectorWidth(sanitized);
   }, []);
 
-  const handleCloseFlightHelp = useCallback(() => {
-    setFlightHelpOpen(false);
+  const handleOpenGuide = useCallback((sectionId = null) => {
+    setInspectorTab('guide');
+    setGuideSection(sectionId);
+    setGuideSectionNonce((prev) => prev + 1);
+  }, []);
+
+  const handleSelectInspectorTab = useCallback(() => {
+    setInspectorTab('inspector');
+    setGuideSection(null);
+  }, []);
+
+  const handleSelectGuideTab = useCallback(() => {
+    setInspectorTab('guide');
+    setGuideSection(null);
+  }, []);
+
+  const handleTabListKeyDown = useCallback((event) => {
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      event.preventDefault();
+      setInspectorTab((prev) => {
+        const next = prev === 'inspector' ? 'guide' : 'inspector';
+        setGuideSection(null);
+        const targetRef = next === 'inspector' ? inspectorTabRef : guideTabRef;
+        targetRef.current?.focus();
+        return next;
+      });
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      setInspectorTab('inspector');
+      setGuideSection(null);
+      inspectorTabRef.current?.focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      setInspectorTab('guide');
+      setGuideSection(null);
+      guideTabRef.current?.focus();
+    }
   }, []);
 
   const handleNextMatch = useCallback(() => {
@@ -462,26 +501,6 @@ function Viewer({
                   onChange={onFlightViewModeChange}
                   ariaLabel="Flight view mode"
                 />
-                <Popover
-                  open={flightHelpOpen}
-                  onClose={handleCloseFlightHelp}
-                  role="dialog"
-                  align="right"
-                  ariaLabel="Understanding RSC Flight Views"
-                  trigger={
-                    <Button
-                      onClick={() => setFlightHelpOpen((prev) => !prev)}
-                      ariaLabel="About Raw Flight and Resolved views"
-                      title="About Raw Flight and Resolved views"
-                      variant={flightHelpOpen ? Variant.ACCENT : Variant.DEFAULT}
-                      className={styles.help}
-                    >
-                      <HelpCircleIcon width="16" height="16" />
-                    </Button>
-                  }
-                >
-                  <FlightHelp />
-                </Popover>
               </div>
             )}
             <ControlBar
@@ -510,7 +529,7 @@ function Viewer({
             </div>
           </div>
         ) : (
-          <div className={styles.treeWrapper}>
+          <div className={styles.treewrapper}>
             <FlatTree
               data={json}
               onCopy={onCopy}
@@ -538,6 +557,45 @@ function Viewer({
           <Drawer
             open
             title={inspectorTitle}
+            headerContent={
+              <div
+                role="tablist"
+                aria-label="Inspector views"
+                className={styles.tablist}
+                onKeyDown={handleTabListKeyDown}
+              >
+                <button
+                  ref={inspectorTabRef}
+                  type="button"
+                  role="tab"
+                  id="inspector-tab"
+                  aria-selected={inspectorTab === 'inspector'}
+                  aria-controls="inspector-tabpanel"
+                  tabIndex={inspectorTab === 'inspector' ? 0 : -1}
+                  className={classNames(
+                    styles.tab,
+                    inspectorTab === 'inspector' && styles.tabactive
+                  )}
+                  onClick={handleSelectInspectorTab}
+                >
+                  Inspector
+                </button>
+                <button
+                  ref={guideTabRef}
+                  type="button"
+                  role="tab"
+                  id="guide-tab"
+                  aria-selected={inspectorTab === 'guide'}
+                  aria-controls="inspector-tabpanel"
+                  tabIndex={inspectorTab === 'guide' ? 0 : -1}
+                  className={classNames(styles.tab, inspectorTab === 'guide' && styles.tabactive)}
+                  onClick={handleSelectGuideTab}
+                >
+                  <BookOpenIcon width="13" height="13" />
+                  <span>Guide</span>
+                </button>
+              </div>
+            }
             resizable
             width={inspectorWidth}
             minWidth={MIN_INSPECTOR_WIDTH}
@@ -546,17 +604,34 @@ function Viewer({
             onWidthChange={handleInspectorWidthChange}
             onWidthCommit={handleInspectorWidthCommit}
           >
-            <PageInfo
-              onSelectHotspot={handleSelectHotspot}
-              onCopy={onCopy}
-              onCopyAiSummary={onCopyAiSummary ? handleCopyAiSummary : undefined}
-              aiCopyBudget={aiCopyBudget}
-              onAiCopyBudgetChange={handleAiCopyBudgetChange}
-              aiCopyFocusContext={aiCopyFocusContext}
-              onAiCopyFocusContextChange={setAiCopyFocusContext}
-              aiEstimatedTokens={aiSummaryPreview?.estimatedTokens ?? null}
-              hasActiveSearch={hasActiveSearch}
-            />
+            <div
+              role="tabpanel"
+              id="inspector-tabpanel"
+              aria-label={inspectorTab === 'guide' ? 'Guide' : inspectorTitle}
+              className={styles.tabpanel}
+            >
+              {inspectorTab === 'guide' ? (
+                <FlightHelp
+                  compact
+                  isAppRouter={isAppRouter}
+                  activeSection={guideSection}
+                  scrollNonce={guideSectionNonce}
+                />
+              ) : (
+                <PageInfo
+                  onSelectHotspot={handleSelectHotspot}
+                  onCopy={onCopy}
+                  onOpenGuide={handleOpenGuide}
+                  onCopyAiSummary={onCopyAiSummary ? handleCopyAiSummary : undefined}
+                  aiCopyBudget={aiCopyBudget}
+                  onAiCopyBudgetChange={handleAiCopyBudgetChange}
+                  aiCopyFocusContext={aiCopyFocusContext}
+                  onAiCopyFocusContextChange={setAiCopyFocusContext}
+                  aiEstimatedTokens={aiSummaryPreview?.estimatedTokens ?? null}
+                  hasActiveSearch={hasActiveSearch}
+                />
+              )}
+            </div>
           </Drawer>
         )}
       </div>

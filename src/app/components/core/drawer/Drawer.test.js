@@ -279,4 +279,38 @@ describe('Drawer Component', () => {
     expect(document.body.style.userSelect).toBe('');
     expect(document.body.style.cursor).toBe('');
   });
+
+  it('renders custom headerContent instead of title heading while preserving aside aria-label and close button', async () => {
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+
+    render(
+      <Drawer
+        open
+        onClose={onClose}
+        title="RSC Inspector"
+        headerContent={
+          <div role="tablist" aria-label="Inspector views">
+            <button type="button" role="tab" aria-selected="true">
+              Inspector
+            </button>
+            <button type="button" role="tab" aria-selected="false">
+              Guide
+            </button>
+          </div>
+        }
+      >
+        <div>Panel content</div>
+      </Drawer>
+    );
+
+    expect(screen.getByRole('complementary', { name: 'RSC Inspector' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'RSC Inspector' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tablist', { name: 'Inspector views' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Inspector' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Guide' })).toHaveAttribute('aria-selected', 'false');
+
+    await user.click(screen.getByRole('button', { name: /close inspector/i }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

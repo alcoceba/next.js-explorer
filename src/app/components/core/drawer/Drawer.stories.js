@@ -96,3 +96,56 @@ export const PermanentResizable = {
   },
   render: (args) => <PermanentResizableDemo {...args} />,
 };
+
+function CustomHeaderTabsDemo(args) {
+  const [tab, setTab] = React.useState('inspector');
+  return (
+    <div
+      style={{
+        position: 'relative',
+        display: 'flex',
+        height: '420px',
+        background: 'var(--color-bg-editor)',
+      }}
+    >
+      <div style={{ flex: 1, padding: '1rem', color: 'var(--color-text)' }}>
+        <p>Drawer with custom headerContent rendering accessible tabs.</p>
+      </div>
+      <Drawer
+        {...args}
+        open
+        headerContent={
+          <div role="tablist" aria-label="Inspector views" style={{ display: 'flex', gap: '8px' }}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'inspector'}
+              onClick={() => setTab('inspector')}
+            >
+              Inspector
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'guide'}
+              onClick={() => setTab('guide')}
+            >
+              Guide
+            </button>
+          </div>
+        }
+      >
+        {tab === 'inspector' ? <p>Payload: 148.2 KB</p> : <p>Built-in Next.js Explorer Guide</p>}
+      </Drawer>
+    </div>
+  );
+}
+
+export const WithHeaderContent = {
+  args: {
+    open: true,
+    title: 'RSC Inspector',
+    width: 340,
+  },
+  render: (args) => <CustomHeaderTabsDemo {...args} />,
+};

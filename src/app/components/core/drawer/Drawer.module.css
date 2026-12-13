@@ -64,6 +64,14 @@
   background-color: var(--color-bg-secondary);
 }
 
+.headercontent {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
 .title {
   margin: 0;
   font-size: 13px;

@@ -92,9 +92,7 @@ describe('PageInfo Component', () => {
     expect(screen.getByText("'use client' boundaries hydrated in the browser")).toBeInTheDocument();
     expect(screen.getByText('./components/Header.js')).toBeInTheDocument();
     expect(screen.getByText('./lazy.js')).toBeInTheDocument();
-    expect(screen.getByText('Flight, Chunks & Client Modules Guide')).toBeInTheDocument();
-    expect(screen.getByText('Flight Token Legend')).toBeInTheDocument();
-    expect(screen.getByText('Chunk Types')).toBeInTheDocument();
+    expect(screen.queryByText('Flight, Chunks & Client Modules Guide')).not.toBeInTheDocument();
   });
 
   it('should render graceful fallback when App Router payload has no client modules or chunks', () => {
@@ -217,10 +215,24 @@ describe('PageInfo Component', () => {
     expect(screen.getByText('prod-build-42')).toBeInTheDocument();
     expect(screen.getByText('ca')).toBeInTheDocument();
     expect(screen.getByText('en')).toBeInTheDocument();
-    expect(screen.getByText('next/image · 3')).toBeInTheDocument();
-    expect(screen.getByText('next/font · 2')).toBeInTheDocument();
-    expect(screen.getByText('next/script · 1')).toBeInTheDocument();
+    const imageChip = screen.getByText('next/image · 3');
+    const fontChip = screen.getByText('next/font · 2');
+    const scriptChip = screen.getByText('next/script · 1');
+    expect(imageChip).toHaveAttribute(
+      'title',
+      'next/image: 3 Next.js optimized images detected on this page'
+    );
+    expect(imageChip).not.toHaveAttribute('data-inactive');
+    expect(fontChip).toHaveAttribute(
+      'title',
+      'next/font: 2 Next.js managed fonts detected on this page'
+    );
+    expect(scriptChip).toHaveAttribute(
+      'title',
+      'next/script: 1 Next.js managed script detected on this page'
+    );
     expect(screen.getByText('Server Timing')).toBeInTheDocument();
+    expect(screen.queryByText('None reported')).not.toBeInTheDocument();
     expect(screen.getByText('db')).toBeInTheDocument();
     expect(screen.getByText('14.2 ms')).toBeInTheDocument();
 
@@ -313,9 +325,24 @@ describe('PageInfo Component', () => {
     expect(screen.getByText('Build & Features')).toBeInTheDocument();
     expect(screen.getByText('Production')).toBeInTheDocument();
     expect(screen.getByText('app-build-99')).toBeInTheDocument();
-    expect(screen.getByText('next/image · 2')).toBeInTheDocument();
-    expect(screen.queryByText(/next\/font/)).not.toBeInTheDocument();
-    expect(screen.getByText('next/script · 1')).toBeInTheDocument();
+    const imageChip = screen.getByText('next/image · 2');
+    const fontChip = screen.getByText('next/font · 0');
+    const scriptChip = screen.getByText('next/script · 1');
+    expect(imageChip).not.toHaveAttribute('data-inactive');
+    expect(fontChip).toHaveAttribute('data-inactive', 'true');
+    expect(fontChip).toHaveAttribute(
+      'title',
+      'next/font: 0 detected on this page (checks Next.js font preloads and generated font classes)'
+    );
+    expect(scriptChip).not.toHaveAttribute('data-inactive');
+
+    expect(screen.getByText('Server Timing')).toBeInTheDocument();
+    const noneReported = screen.getByText('None reported');
+    expect(noneReported).toBeInTheDocument();
+    expect(noneReported.closest('[title]')).toHaveAttribute(
+      'title',
+      'Reads HTTP Server-Timing response headers from server, CDN, or middleware'
+    );
 
     expect(screen.getByText('Largest Chunks')).toBeInTheDocument();
     const chunkButton = screen.getByRole('button', { name: /Chunk #big \(Data\)/i });
@@ -476,5 +503,48 @@ describe('PageInfo Component', () => {
 
     const searchCheckbox = screen.getByRole('checkbox', { name: 'Only search matches' });
     expect(searchCheckbox).toBeChecked();
+  });
+
+  it('should render contextual guide help buttons when onOpenGuide is provided and invoke it with section IDs', async () => {
+    const user = userEvent.setup();
+    const onOpenGuide = jest.fn();
+
+    render(
+      <Context.Provider
+        value={[
+          {
+            appData: {
+              nextjsRouter: ROUTER.App,
+              insights: {
+                env: 'production',
+                buildId: 'app-build-1',
+                features: { images: 0, fonts: 0, scripts: 0 },
+                serverTiming: [],
+              },
+              nextjsPageData: [{ type: 'Data', key: '0', content: { hello: 'world' } }],
+            },
+          },
+          jest.fn(),
+        ]}
+      >
+        <PageInfo onOpenGuide={onOpenGuide} />
+      </Context.Provider>
+    );
+
+    expect(screen.getByText('next/image · 0')).toHaveAttribute('data-inactive', 'true');
+    expect(screen.getByText('next/font · 0')).toHaveAttribute('data-inactive', 'true');
+    expect(screen.getByText('next/script · 0')).toHaveAttribute('data-inactive', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Learn about Build & Features' }));
+    expect(onOpenGuide).toHaveBeenLastCalledWith('guide-features');
+
+    await user.click(screen.getByRole('button', { name: 'Learn about Server Timing' }));
+    expect(onOpenGuide).toHaveBeenLastCalledWith('guide-timing');
+
+    await user.click(screen.getByRole('button', { name: 'Learn about Chunk Breakdown' }));
+    expect(onOpenGuide).toHaveBeenLastCalledWith('guide-chunks');
+
+    await user.click(screen.getByRole('button', { name: 'Learn about Client Modules' }));
+    expect(onOpenGuide).toHaveBeenLastCalledWith('guide-modules');
   });
 });
