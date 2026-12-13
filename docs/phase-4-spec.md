@@ -17,11 +17,12 @@ flowchart TD
   T1 --> T3["4.3 p4-minor-polish\nFooter Contribute + Badge docs + Guia Flight + Tools sense pins export"]
   T1 --> T5["4.5 p4-copy-for-ai\nResum Markdown per LLMs"]
   T4 --> T5
+  T3 --> T7["4.7 p4-resizable-inspector\nInspector sempre obert (sense botó) + resize horitzontal persistit"]
+  T5 --> T7
 
-  T2 --> REL["4.7 release-packaging\nBump versions + QA + Chrome/Firefox zips"]
-  T3 --> REL
-  T5 --> REL
+  T2 --> REL["4.8 release-packaging\nBump versions + QA + Chrome/Firefox zips"]
   T6 --> REL
+  T7 --> REL
 ```
 
 - **Wave 1 (en paral·lel, worktrees separats):** `4.1`, `4.2`, `4.4`, `4.6`.
@@ -261,7 +262,33 @@ Funció `buildAiSummary({ appData, json, flightViewMode })` que genera un resum 
 
 ---
 
-## Tasca 4.7 — Empaquetat i Checklist de Release (Final Fase 4)
+## Tasca 4.7 — Inspector Sempre Obert (Sense Botó) + Resize Horitzontal (Drag & Drop)
+
+**Worktree / branca:** `p4-resizable-inspector` *(reemplaça el toggle obrir/tancar de 4.4)*
+
+### 1. Inspector sempre obert i eliminació del botó `Inspector`
+- A `src/app/components/ControlBar.js`: eliminar el botó `Inspector` de la toolbar (netejant `onShowInfo` i `showPageInfo` de la barra).
+- A `src/app/components/core/drawer/Drawer.js` i `Drawer.module.css`:
+  - Fer `onClose` opcional: quan no es passa `onClose`, el panell és permanentment obert (sense botó `✕`, sense tancar amb `Escape`, sense backdrop bloquejant).
+  - En pantalles estretes (`< 768px`) en mode permanent, apilar el panell netament sota l'arbre en lloc de tapar-lo amb un overlay.
+- A `src/app/components/Viewer.js`: renderitzar `<Drawer open title={inspectorTitle} resizable ...>` sempre visible quan hi ha dades, i fer que `Escape` netegi directament el camp de cerca.
+
+### 2. Redimensionament horitzontal (Drag & Drop + Teclat + Persistència)
+- Afegir un tirador vertical (*resize handle*) al marge esquerre del `Drawer` (`cursor: col-resize`, ressaltat subtil al hover/drag amb `--color-accent`, doble clic per restaurar l'amplada per defecte de `340px`).
+- Suport suau de drag amb pointer events (`pointerdown` + `pointermove` / `pointerup` globals, prevenint selecció de text durant el drag), acotat a `[240px, min(640px, 60vw)]`.
+- Accessibilitat de teclat al tirador: `role="separator"`, `aria-orientation="vertical"`, `aria-label="Resize inspector panel"`, `aria-valuenow`/`valuemin`/`valuemax`, `ArrowLeft`/`ArrowRight` (±16px) i `Home` per restaurar `340px`.
+- Persistir l'amplada triada a `browser.storage.local` via `getInspectorWidth()` / `setInspectorWidth(width)` a `src/app/utils/config.js` (substituint `getShowInspector`/`setShowInspector`).
+
+### Criteris d'acceptació (4.7)
+- [ ] El botó `Inspector` desapareix de la toolbar; el panell Inspector sempre és visible quan hi ha dades i no té botó `✕`.
+- [ ] Arrossegar el marge esquerre del panell redimensiona horitzontalment l'Inspector de manera fluida dins els límits `[240px, 640px]` i doble clic restaura `340px`.
+- [ ] L'amplada personalitzada es persisteix i restaura des de `browser.storage.local`.
+- [ ] `Escape` continua netejant el camp de cerca sense intentar tancar l'Inspector.
+- [ ] Tests unitaris (`Drawer.test.js`, `ControlBar.test.js`, `Viewer.test.js`, `App.test.js`, `config.test.js`), Storybook (`Drawer.stories.js`) i `e2e/extension.e2e.test.js` actualitzats.
+
+---
+
+## Tasca 4.8 — Empaquetat i Checklist de Release (Final Fase 4)
 
 - [ ] Unificar/actualitzar versions a `manifest.chrome.json`, `manifest.firefox.json` i `package.json`.
 - [ ] Executar `npm audit`, `npm run lint`, `npm run format:check`, `npm test -- --ci --coverage`, `npm run test:e2e`, `npm run build`, `npm run build-storybook`.
