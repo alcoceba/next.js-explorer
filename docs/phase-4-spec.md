@@ -20,11 +20,13 @@ flowchart TD
   T3 --> T7["4.7 p4-resizable-inspector\nInspector sempre obert (sense botó) + resize horitzontal persistit"]
   T5 --> T7
   T5 --> T8["4.8 p4-refresh-stale-indicator\nAvís visual i mini tooltip al Refresh quan hi ha dades noves"]
+  T5 --> T9["4.9 p4-ai-copy-budgets\nCopy for AI amb presets de tokens, esquema/arbre podat i filtre de context"]
 
-  T2 --> REL["4.9 release-packaging\nBump versions + QA + Chrome/Firefox zips"]
+  T2 --> REL["4.10 release-packaging\nBump versions + QA + Chrome/Firefox zips"]
   T6 --> REL
   T7 --> REL
   T8 --> REL
+  T9 --> REL
 ```
 
 - **Wave 1 (en paral·lel, worktrees separats):** `4.1`, `4.2`, `4.4`, `4.6`.
@@ -324,7 +326,36 @@ Funció `buildAiSummary({ appData, json, flightViewMode })` que genera un resum 
 
 ---
 
-## Tasca 4.9 — Empaquetat i Checklist de Release (Final Fase 4)
+## Tasca 4.9 — Millora de "Copy for AI": Pressupost de Tokens, Arbre Podat i Context Actiu
+
+**Worktree / branca:** `p4-ai-copy-budgets` *(amplia 4.5)*
+
+### 1. Motor de poda i estimació de tokens (`src/app/utils/aiSummary.js`)
+- Exportar constants `AI_COPY_BUDGETS` (`compact`, `balanced`, `detailed`) i `estimateTokens(text)` (`Math.ceil(text.length / 4)`):
+  - **`compact` (~500 tokens / ~2.000 chars):** Metadades + Top 5 hotspots + **esquema compacte tipat de l'arbre** (`buildSchemaSummary`: claus, tipus, llargades d'arrays i pes de strings llargs, p. ex. `products: Array(48) [{ id: string, title: string, html: string(4.2 Kb) }]`).
+  - **`balanced` (~2k tokens / ~8.000 chars, per defecte):** Metadades + hotspots + **extracte real de l'arbre JSON intel·ligentment podat** (`pruneJsonForBudget`: 2–3 primers elements per array amb `"... (+N more items)"`, strings > 120 chars truncats amb el pes real, tallat netament dins el pressupost).
+  - **`detailed` (~8k tokens / ~32.000 chars):** Extracte profund de l'arbre amb més elements, previews de strings més llargs i llista completa de mòduls/hotspots.
+- Suport d'opció **`focusContext`** (`boolean`, per defecte `false`):
+  - Si hi ha una cerca activa (`matchingPaths` + `ancestorPaths`), inclou només les branques coincidents.
+  - Si no hi ha cerca activa, respecta només els nodes expandits (`expandedPaths`), resumint les branques col·lapsades amb el seu tipus/mida.
+- Retornar `{ markdown, estimatedTokens, truncated }` (o mantenir `buildAiSummary(...)` retornant string + `buildAiSummaryResult(...)` retornant l'objecte complet per retrocompatibilitat).
+
+### 2. Persistència i UI Split-Button (`config.js`, `PageInfo.js`, `App.js`, `Viewer.js`)
+- Persistir el preset triat (`compact` | `balanced` | `detailed`) a `browser.storage.local` via `getAiCopyBudget()` / `setAiCopyBudget(budget)` a `src/app/utils/config.js`.
+- A `PageInfo.js`: evolucionar el botó `Copy AI summary (.md)` en un **split-button** net:
+  - Part principal (1 clic): `✨ Copy AI context (~1.8k tok)` (mostra estimació en directe del preset actual).
+  - Fletxeta `▾`: obre un `Popover` (`role="dialog"` o `menu`) per triar el preset (`Compact ~500`, `Balanced ~2k`, `Detailed ~8k`) + checkbox `"Only expanded / search matches"`.
+- Toast en copiar amb els tokens reals: `AI context copied (~1.8k tokens)!`.
+
+### Criteris d'acceptació (4.9)
+- [ ] Els 3 presets (`compact`, `balanced`, `detailed`) generen sortida útil d'esquema/arbre dins els respectius límits de caràcters/tokens.
+- [ ] El filtre de context (`focusContext`) retalla a matches de cerca o nodes expandits sense errors.
+- [ ] El preset es persisteix a `browser.storage.local` i el toast mostra els tokens estimats.
+- [ ] Tests unitaris complets a `aiSummary.test.js`, `config.test.js`, `PageInfo.test.js`, `Viewer.test.js`, `App.test.js`.
+
+---
+
+## Tasca 4.10 — Empaquetat i Checklist de Release (Final Fase 4)
 
 - [ ] Unificar/actualitzar versions a `manifest.chrome.json`, `manifest.firefox.json` i `package.json`.
 - [ ] Executar `npm audit`, `npm run lint`, `npm run format:check`, `npm test -- --ci --coverage`, `npm run test:e2e`, `npm run build`, `npm run build-storybook`.
