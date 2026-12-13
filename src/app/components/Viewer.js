@@ -11,12 +11,16 @@ import RadioGroup from './core/radio-group/RadioGroup';
 import Search from './core/search';
 import HelpCircleIcon from '../icons/HelpCircleIcon';
 import { Context } from '../context/context';
-import { SetShowPageInfo, SetIsSearching } from '../context/actions';
+import { SetIsSearching } from '../context/actions';
 import {
+  DEFAULT_INSPECTOR_WIDTH,
+  MAX_INSPECTOR_WIDTH,
+  MIN_INSPECTOR_WIDTH,
+  getInspectorWidth,
   getSearchRegex,
-  getShowInspector,
+  sanitizeInspectorWidth,
+  setInspectorWidth,
   setSearchRegex,
-  setShowInspector,
 } from '../utils/config';
 import { formatSize, getValueByteSize } from '../utils/object';
 import { ROUTER, SORT_MODE, THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
@@ -42,14 +46,6 @@ const getSizeColor = (size) => {
   if (size > THRESHOLD_MODEL_SIZE.WARN) return styles.warn;
   return '';
 };
-
-const NARROW_VIEWPORT_BREAKPOINT = 900;
-
-const isNarrowViewport = () =>
-  typeof window !== 'undefined' &&
-  typeof window.innerWidth === 'number' &&
-  window.innerWidth > 0 &&
-  window.innerWidth < NARROW_VIEWPORT_BREAKPOINT;
 
 const isEditableElement = (target) => {
   if (!target || typeof target !== 'object') return false;
@@ -114,11 +110,11 @@ function Viewer({
   const [filterMatches, setFilterMatches] = useState(false);
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const [flightHelpOpen, setFlightHelpOpen] = useState(false);
+  const [inspectorWidth, setInspectorWidthState] = useState(DEFAULT_INSPECTOR_WIDTH);
   const searchInputRef = useRef(null);
-  const hasUserToggledInspectorRef = useRef(false);
+  const hasUserResizedInspectorRef = useRef(false);
   const hasUserModifiedRegexRef = useRef(false);
-  const [{ showPageInfo, showSizes, appData, sortMode = SORT_MODE.ORIGINAL }, dispatch] =
-    useContext(Context);
+  const [{ showSizes, appData, sortMode = SORT_MODE.ORIGINAL }, dispatch] = useContext(Context);
   const isAppRouter = appData?.nextjsRouter === ROUTER.App;
   const showFlightViewToggle = isAppRouter && Boolean(onFlightViewModeChange);
   const inspectorTitle = isAppRouter ? 'RSC Inspector' : 'Page Inspector';
@@ -195,29 +191,30 @@ function Viewer({
 
   useEffect(() => {
     let mounted = true;
-    const loadInspectorPreference = async () => {
+    const loadInspectorWidth = async () => {
       try {
-        const stored = await getShowInspector();
-        if (!mounted || hasUserToggledInspectorRef.current) return;
-        if (typeof stored?.showInspector === 'boolean') {
-          dispatch(SetShowPageInfo(stored.showInspector));
+        const stored = await getInspectorWidth();
+        if (
+          mounted &&
+          !hasUserResizedInspectorRef.current &&
+          typeof stored?.inspectorWidth === 'number' &&
+          Number.isFinite(stored.inspectorWidth)
+        ) {
+          setInspectorWidthState(sanitizeInspectorWidth(stored.inspectorWidth));
         }
       } catch {
-        // Keep default inspector state if storage is unavailable
+        // Keep default inspector width if storage is unavailable
       }
     };
 
-    loadInspectorPreference();
+    loadInspectorWidth();
     return () => {
       mounted = false;
     };
-  }, [dispatch]);
+  }, []);
 
   const handleSelectHotspot = useCallback(
     (hotspot) => {
-      if (isNarrowViewport()) {
-        dispatch(SetShowPageInfo(false));
-      }
       if (typeof hotspot?.key === 'string' && hotspot.key.length > 0) {
         const lowerKey = hotspot.key.toLowerCase();
         // Temporarily disable regex mode without overwriting persisted preference
@@ -231,21 +228,20 @@ function Viewer({
         searchInputRef.current?.focus();
       }
     },
-    [dispatch, setDebouncedSearchTerm, isAppRouter, flightViewMode]
+    [setDebouncedSearchTerm, isAppRouter, flightViewMode]
   );
 
-  const handleToggleInspector = useCallback(() => {
-    hasUserToggledInspectorRef.current = true;
-    const nextValue = !showPageInfo;
-    setShowInspector(nextValue);
-    dispatch(SetShowPageInfo(nextValue));
-  }, [dispatch, showPageInfo]);
+  const handleInspectorWidthChange = useCallback((nextWidth) => {
+    hasUserResizedInspectorRef.current = true;
+    setInspectorWidthState(sanitizeInspectorWidth(nextWidth));
+  }, []);
 
-  const handleCloseInspector = useCallback(() => {
-    hasUserToggledInspectorRef.current = true;
-    setShowInspector(false);
-    dispatch(SetShowPageInfo(false));
-  }, [dispatch]);
+  const handleInspectorWidthCommit = useCallback((nextWidth) => {
+    hasUserResizedInspectorRef.current = true;
+    const sanitized = sanitizeInspectorWidth(nextWidth);
+    setInspectorWidthState(sanitized);
+    setInspectorWidth(sanitized);
+  }, []);
 
   const handleCloseFlightHelp = useCallback(() => {
     setFlightHelpOpen(false);
@@ -285,7 +281,7 @@ function Viewer({
         return;
       }
 
-      if (e.key === 'Escape' && !e.isComposing && !showPageInfo && hasSearchTerm) {
+      if (e.key === 'Escape' && !e.isComposing && hasSearchTerm) {
         e.preventDefault();
         setSearchTerm('');
       }
@@ -293,7 +289,7 @@ function Viewer({
 
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [isEmpty, showPageInfo, hasSearchTerm]);
+  }, [isEmpty, hasSearchTerm]);
 
   return (
     <div className={styles.viewer}>
@@ -355,7 +351,6 @@ function Viewer({
               onExport={onExport}
               onCopy={onCopyJson}
               onCopyAiSummary={onCopyAiSummary}
-              onShowInfo={handleToggleInspector}
               onExpandAll={onExpandAll}
               onCollapseAll={onCollapseAll}
               onRefresh={onRefresh}
@@ -401,7 +396,17 @@ function Viewer({
         )}
 
         {!isEmpty && (
-          <Drawer open={!!showPageInfo} onClose={handleCloseInspector} title={inspectorTitle}>
+          <Drawer
+            open
+            title={inspectorTitle}
+            resizable
+            width={inspectorWidth}
+            minWidth={MIN_INSPECTOR_WIDTH}
+            maxWidth={MAX_INSPECTOR_WIDTH}
+            defaultWidth={DEFAULT_INSPECTOR_WIDTH}
+            onWidthChange={handleInspectorWidthChange}
+            onWidthCommit={handleInspectorWidthCommit}
+          >
             <PageInfo
               onSelectHotspot={handleSelectHotspot}
               onCopy={onCopy}

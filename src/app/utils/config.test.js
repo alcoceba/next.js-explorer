@@ -33,15 +33,37 @@ describe('config utils', () => {
     expect(config.setShowSizes(true)).toBeInstanceOf(Promise);
   });
 
-  it('getShowInspector reads showInspector from browser.storage.local', async () => {
-    browser.storage.local.get.mockResolvedValueOnce({ showInspector: false });
-    await expect(config.getShowInspector()).resolves.toEqual({ showInspector: false });
-    expect(browser.storage.local.get).toHaveBeenCalledWith('showInspector');
+  it('sanitizeInspectorWidth clamps valid finite numbers and falls back to default for invalid inputs', () => {
+    expect(config.DEFAULT_INSPECTOR_WIDTH).toBe(340);
+    expect(config.MIN_INSPECTOR_WIDTH).toBe(240);
+    expect(config.MAX_INSPECTOR_WIDTH).toBe(640);
+
+    expect(config.sanitizeInspectorWidth(420)).toBe(420);
+    expect(config.sanitizeInspectorWidth(420.6)).toBe(421);
+    expect(config.sanitizeInspectorWidth(100)).toBe(240);
+    expect(config.sanitizeInspectorWidth(900)).toBe(640);
+    expect(config.sanitizeInspectorWidth(undefined)).toBe(340);
+    expect(config.sanitizeInspectorWidth(null)).toBe(340);
+    expect(config.sanitizeInspectorWidth('400')).toBe(340);
+    expect(config.sanitizeInspectorWidth(Number.NaN)).toBe(340);
+    expect(config.sanitizeInspectorWidth(Number.POSITIVE_INFINITY)).toBe(340);
   });
 
-  it('setShowInspector persists showInspector to browser.storage.local', async () => {
-    await config.setShowInspector(false);
-    expect(browser.storage.local.set).toHaveBeenCalledWith({ showInspector: false });
+  it('getInspectorWidth reads inspectorWidth from browser.storage.local', async () => {
+    browser.storage.local.get.mockResolvedValueOnce({ inspectorWidth: 420 });
+    await expect(config.getInspectorWidth()).resolves.toEqual({ inspectorWidth: 420 });
+    expect(browser.storage.local.get).toHaveBeenCalledWith('inspectorWidth');
+  });
+
+  it('setInspectorWidth persists sanitized inspectorWidth to browser.storage.local', async () => {
+    await config.setInspectorWidth(480);
+    expect(browser.storage.local.set).toHaveBeenCalledWith({ inspectorWidth: 480 });
+
+    await config.setInspectorWidth(120);
+    expect(browser.storage.local.set).toHaveBeenCalledWith({ inspectorWidth: 240 });
+
+    await config.setInspectorWidth(999);
+    expect(browser.storage.local.set).toHaveBeenCalledWith({ inspectorWidth: 640 });
   });
 
   it('getSearchRegex reads searchRegex from browser.storage.local', async () => {

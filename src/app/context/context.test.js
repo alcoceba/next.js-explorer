@@ -71,23 +71,6 @@ describe('Context Provider', () => {
     expect(state.showSizes).toBe(false);
   });
 
-  it('should provide initial state with showPageInfo true by default', () => {
-    let state;
-
-    const TestComponent = () => {
-      [state] = React.useContext(Context);
-      return <div>{state.showPageInfo.toString()}</div>;
-    };
-
-    render(
-      <ContextProvider>
-        <TestComponent />
-      </ContextProvider>
-    );
-
-    expect(state.showPageInfo).toBe(true);
-  });
-
   it('should provide initial state with isCollapsed false', () => {
     let state;
 

@@ -56,7 +56,6 @@ const InitialState = {
   theme: THEME.System,
 
   showSizes: false,
-  showPageInfo: true,
   sortMode: SORT_MODE.ORIGINAL,
 
   isCollapsed: false,
