@@ -22,6 +22,7 @@ function FlatTree({
   onCopyPath,
   search = '',
   searchType = 'both',
+  useRegex = false,
   searchResult,
   filterMatches = false,
   expandedPaths = new Set(),
@@ -45,8 +46,8 @@ function FlatTree({
   const [focusedPath, setFocusedPath] = useState(null);
 
   const computedSearchResult = useMemo(
-    () => searchResult || searchJson(data, search, searchType),
-    [searchResult, data, search, searchType]
+    () => searchResult || searchJson(data, search, searchType, { useRegex }),
+    [searchResult, data, search, searchType, useRegex]
   );
 
   // Merge search ancestor paths into a derived Set so collapsed matches open during search
@@ -66,7 +67,7 @@ function FlatTree({
   );
 
   const displayRows = useMemo(() => {
-    if (!search || !filterMatches) return rows;
+    if (!search || !filterMatches || computedSearchResult?.error) return rows;
 
     const { matchingPaths, ancestorPaths } = computedSearchResult;
     const filtered = [];
@@ -225,14 +226,14 @@ function FlatTree({
     [rowHeight]
   );
 
-  // Reset scroll to top when search query, scope, or sort mode changes (unless jumping to an active match)
+  // Reset scroll to top when search query, scope, regex mode, or sort mode changes (unless jumping to an active match)
   useEffect(() => {
     if (search && activeMatchRowIndex >= 0) return;
     setScrollTop(0);
     if (containerRef.current) {
       containerRef.current.scrollTop = 0;
     }
-  }, [search, searchType, sortMode, activeMatchRowIndex]);
+  }, [search, searchType, useRegex, sortMode, activeMatchRowIndex]);
 
   // Scroll to active match when navigating search results
   useEffect(() => {
@@ -391,6 +392,7 @@ function FlatTree({
                 onFocusRow={handleFocusRow}
                 search={search}
                 searchType={searchType}
+                useRegex={useRegex}
                 showSizes={showSizes}
                 getSizeColor={getSizeColor}
                 formatSize={formatSize}
@@ -412,10 +414,12 @@ FlatTree.propTypes = {
   onCopyPath: PropTypes.func,
   search: PropTypes.string,
   searchType: PropTypes.oneOf(['keys', 'values', 'both']),
+  useRegex: PropTypes.bool,
   searchResult: PropTypes.shape({
     matchingPaths: PropTypes.instanceOf(Set),
     ancestorPaths: PropTypes.instanceOf(Set),
     totalResults: PropTypes.number,
+    error: PropTypes.string,
   }),
   filterMatches: PropTypes.bool,
   expandedPaths: PropTypes.instanceOf(Set),

@@ -12,6 +12,8 @@ export default {
     onNextMatch: { action: 'nextMatch' },
     onPrevMatch: { action: 'prevMatch' },
     filterMatches: { control: 'boolean' },
+    useRegex: { control: 'boolean' },
+    searchError: { control: 'text' },
     isSearching: { control: 'boolean' },
   },
 };
@@ -65,6 +67,7 @@ const FilterTemplate = (args) => {
   const [value, setValue] = useState(args.value || '');
   const [filterValue, setFilterValue] = useState(args.filterValue || 'both');
   const [filterMatches, setFilterMatches] = useState(args.filterMatches || false);
+  const [useRegex, setUseRegex] = useState(args.useRegex || false);
   return (
     <Search
       {...args}
@@ -74,6 +77,8 @@ const FilterTemplate = (args) => {
       onFilterChange={setFilterValue}
       filterMatches={filterMatches}
       onFilterMatchesChange={setFilterMatches}
+      useRegex={useRegex}
+      onUseRegexChange={setUseRegex}
     />
   );
 };
@@ -124,4 +129,34 @@ WithMatchNavigation.args = {
   value: 'match',
   totalResults: 5,
   placeholder: 'Search keys and values...',
+};
+
+export const RegexActive = FilterTemplate.bind({});
+RegexActive.args = {
+  value: '^user_\\d+$',
+  totalResults: 4,
+  activeMatchIndex: 0,
+  filterOptions: [
+    { value: 'both', label: 'All', tooltip: 'Search keys and values' },
+    { value: 'keys', label: 'Keys', tooltip: 'Search keys only' },
+    { value: 'values', label: 'Values', tooltip: 'Search values only' },
+  ],
+  filterValue: 'both',
+  filterMatches: false,
+  useRegex: true,
+};
+
+export const InvalidRegexError = FilterTemplate.bind({});
+InvalidRegexError.args = {
+  value: '[unclosed',
+  totalResults: 0,
+  filterOptions: [
+    { value: 'both', label: 'All', tooltip: 'Search keys and values' },
+    { value: 'keys', label: 'Keys', tooltip: 'Search keys only' },
+    { value: 'values', label: 'Values', tooltip: 'Search values only' },
+  ],
+  filterValue: 'both',
+  filterMatches: false,
+  useRegex: true,
+  searchError: 'Invalid regular expression: /[unclosed/i: Unterminated character class',
 };

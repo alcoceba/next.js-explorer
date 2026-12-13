@@ -62,6 +62,7 @@ function FlatDataRow({
   onFocusRow,
   search = '',
   searchType = 'both',
+  useRegex = false,
   showSizes = false,
   getSizeColor,
   formatSize = defaultFormatSize,
@@ -207,7 +208,11 @@ function FlatDataRow({
           </span>
         )}
         <span className={keyClassName}>
-          <HighlightedText text={key} search={shouldHighlightKey ? search : ''} />
+          <HighlightedText
+            text={key}
+            search={shouldHighlightKey ? search : ''}
+            useRegex={useRegex}
+          />
         </span>
         <span className={styles.colon}>:</span>
         <span className={classNames(styles.value, valueClassName)}>
@@ -222,12 +227,20 @@ function FlatDataRow({
                 onClick={handleLinkClick}
                 onDoubleClick={handleActionDoubleClick}
               >
-                <HighlightedText text={safeUrl} search={shouldHighlightValue ? search : ''} />
+                <HighlightedText
+                  text={safeUrl}
+                  search={shouldHighlightValue ? search : ''}
+                  useRegex={useRegex}
+                />
               </a>
               &quot;
             </>
           ) : (
-            <HighlightedText text={formattedValue} search={shouldHighlightValue ? search : ''} />
+            <HighlightedText
+              text={formattedValue}
+              search={shouldHighlightValue ? search : ''}
+              useRegex={useRegex}
+            />
           )}
         </span>
         {collapsedPreview && <span className={styles.preview}>{collapsedPreview}</span>}
@@ -305,6 +318,7 @@ const flatRowPropTypes = {
   onFocusRow: PropTypes.func,
   search: PropTypes.string,
   searchType: PropTypes.oneOf(['keys', 'values', 'both']),
+  useRegex: PropTypes.bool,
   showSizes: PropTypes.bool,
   getSizeColor: PropTypes.func,
   formatSize: PropTypes.func,

@@ -564,4 +564,32 @@ describe('FlatTree Component', () => {
       expect(nav).not.toHaveTextContent('a');
     });
   });
+
+  describe('regex search support', () => {
+    it('should match and highlight rows using regular expressions when useRegex is true', () => {
+      const data = {
+        user_1: 'alpha',
+        user_22: 'beta',
+        admin: 'gamma',
+      };
+
+      const { container } = render(
+        <FlatTree
+          data={data}
+          search={'^user_\\d+$'}
+          searchType="keys"
+          useRegex
+          filterMatches
+          expandedPaths={new Set()}
+        />
+      );
+
+      const viewport = screen.getByTestId('flat-tree-viewport');
+      expect(within(viewport).getByText('user_1')).toBeInTheDocument();
+      expect(within(viewport).getByText('user_22')).toBeInTheDocument();
+      expect(within(viewport).queryByText('admin')).not.toBeInTheDocument();
+      const marks = Array.from(container.querySelectorAll('mark')).map((el) => el.textContent);
+      expect(marks).toEqual(['user_1', 'user_22']);
+    });
+  });
 });

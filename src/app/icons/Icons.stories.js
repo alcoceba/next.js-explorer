@@ -10,6 +10,7 @@ import MoonIcon from './MoonIcon';
 import PanelRightIcon from './PanelRightIcon';
 import PinIcon from './PinIcon';
 import RefreshIcon from './RefreshIcon';
+import RegexIcon from './RegexIcon';
 import SearchIcon from './SearchIcon';
 import SizesIcon from './SizesIcon';
 import SortIcon from './SortIcon';
@@ -29,6 +30,7 @@ const icons = [
   { name: 'PanelRightIcon', component: PanelRightIcon, description: 'Inspector drawer panel' },
   { name: 'PinIcon', component: PinIcon, description: 'Pin action to toolbar' },
   { name: 'RefreshIcon', component: RefreshIcon, description: 'Refresh page data' },
+  { name: 'RegexIcon', component: RegexIcon, description: 'Use regular expression' },
   { name: 'SearchIcon', component: SearchIcon, description: 'Search' },
   { name: 'SizesIcon', component: SizesIcon, description: 'Show sizes' },
   { name: 'SortIcon', component: SortIcon, description: 'Sort options' },

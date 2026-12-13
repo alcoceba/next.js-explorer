@@ -285,21 +285,52 @@ const isSearchablePrimitive = (value) =>
   typeof value === 'boolean';
 
 /**
- * Single-pass search over JSON data returning matching paths, their ancestor paths, and match count.
+ * Safely compiles a regular expression pattern for search/highlighting without throwing.
+ * @param {string} pattern - Regular expression pattern string
+ * @param {{ global?: boolean }} [options] - Compilation flags
+ * @returns {{ regex: RegExp|null, error: string|null }}
+ */
+export function compileSearchRegex(pattern, { global = false } = {}) {
+  if (!pattern || typeof pattern !== 'string') {
+    return { regex: null, error: null };
+  }
+  try {
+    return { regex: new RegExp(pattern, global ? 'gi' : 'i'), error: null };
+  } catch (err) {
+    return { regex: null, error: err?.message || 'Invalid regular expression' };
+  }
+}
+
+/**
+ * Single-pass search over JSON data returning matching paths, their ancestor paths, match count, and any regex error.
  * Value matching only inspects primitive leaf values to avoid false positives on stringified objects/arrays.
  * @param {object|array} data - The JSON data
- * @param {string} search - Search term
+ * @param {string} search - Search term or regular expression pattern
  * @param {string} searchType - 'keys', 'values', or 'both'
- * @returns {{ matchingPaths: Set<string>, ancestorPaths: Set<string>, totalResults: number }}
+ * @param {{ useRegex?: boolean }} [options] - Optional search configuration
+ * @returns {{ matchingPaths: Set<string>, ancestorPaths: Set<string>, totalResults: number, error: string|null }}
  */
-export function searchJson(data, search, searchType = 'both') {
+export function searchJson(data, search, searchType = 'both', options = {}) {
   const matchingPaths = new Set();
   const ancestorPaths = new Set();
   if (!search || !data || typeof data !== 'object') {
-    return { matchingPaths, ancestorPaths, totalResults: 0 };
+    return { matchingPaths, ancestorPaths, totalResults: 0, error: null };
   }
 
-  const searchLower = search.toLowerCase();
+  const { useRegex = false } = options || {};
+  let matchFn;
+
+  if (useRegex) {
+    const { regex, error } = compileSearchRegex(search, { global: false });
+    if (error || !regex) {
+      return { matchingPaths, ancestorPaths, totalResults: 0, error };
+    }
+    matchFn = (candidate) => regex.test(candidate);
+  } else {
+    const searchLower = search.toLowerCase();
+    matchFn = (candidate) => candidate.toLowerCase().includes(searchLower);
+  }
+
   const checkKeys = searchType === 'keys' || searchType === 'both';
   const checkValues = searchType === 'values' || searchType === 'both';
   const ancestors = [];
@@ -312,15 +343,10 @@ export function searchJson(data, search, searchType = 'both') {
       const path = parentPath ? `${parentPath}.${key}` : String(key);
 
       let matches = false;
-      if (checkKeys && String(key).toLowerCase().includes(searchLower)) {
+      if (checkKeys && matchFn(String(key))) {
         matches = true;
       }
-      if (
-        !matches &&
-        checkValues &&
-        isSearchablePrimitive(value) &&
-        String(value).toLowerCase().includes(searchLower)
-      ) {
+      if (!matches && checkValues && isSearchablePrimitive(value) && matchFn(String(value))) {
         matches = true;
       }
 
@@ -340,5 +366,5 @@ export function searchJson(data, search, searchType = 'both') {
   };
 
   traverse(data);
-  return { matchingPaths, ancestorPaths, totalResults: matchingPaths.size };
+  return { matchingPaths, ancestorPaths, totalResults: matchingPaths.size, error: null };
 }

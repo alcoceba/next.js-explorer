@@ -167,4 +167,54 @@ describe('Search Component', () => {
     await user.keyboard('{Shift>}{Enter}{/Shift}');
     expect(onPrevMatch).toHaveBeenCalledTimes(2);
   });
+
+  it('should render regex toggle button with accessible state and toggle callback', async () => {
+    const user = userEvent.setup();
+    const onUseRegexChange = jest.fn();
+
+    const { rerender } = render(
+      <Search
+        value="foo"
+        onChange={jest.fn()}
+        useRegex={false}
+        onUseRegexChange={onUseRegexChange}
+      />
+    );
+
+    const regexBtn = screen.getByRole('button', { name: 'Use regular expression' });
+    expect(regexBtn).toHaveAttribute('aria-pressed', 'false');
+    await user.click(regexBtn);
+    expect(onUseRegexChange).toHaveBeenCalledWith(true);
+
+    rerender(
+      <Search
+        value="foo"
+        onChange={jest.fn()}
+        useRegex={true}
+        onUseRegexChange={onUseRegexChange}
+      />
+    );
+    const activeRegexBtn = screen.getByRole('button', { name: 'Use regular expression' });
+    expect(activeRegexBtn).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('should show Invalid regex alert badge and error input state instead of 0 / 0 when searchError is set', () => {
+    const errorMsg = 'Invalid regular expression: /[unclosed/i: Unterminated character class';
+    render(
+      <Search
+        value="[unclosed"
+        onChange={jest.fn()}
+        totalResults={0}
+        useRegex={true}
+        onUseRegexChange={jest.fn()}
+        searchError={errorMsg}
+      />
+    );
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Invalid regex');
+    expect(alert).toHaveAttribute('title', errorMsg);
+    expect(screen.queryByText('0 / 0')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search...')).toHaveAttribute('aria-invalid', 'true');
+  });
 });

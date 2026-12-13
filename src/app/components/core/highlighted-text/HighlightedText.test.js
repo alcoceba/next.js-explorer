@@ -104,4 +104,67 @@ describe('HighlightedText Component', () => {
     const mark = container.querySelector('mark');
     expect(mark).toBeInTheDocument();
   });
+
+  describe('useRegex mode', () => {
+    it('should highlight multiple regex matches case-insensitively', () => {
+      const { container } = render(
+        <HighlightedText text="Item 12, ITEM 345, item 6" search={'item \\d+'} useRegex />
+      );
+      const marks = Array.from(container.querySelectorAll('mark')).map((el) => el.textContent);
+      expect(marks).toEqual(['Item 12', 'ITEM 345', 'item 6']);
+      expect(container.textContent).toBe('Item 12, ITEM 345, item 6');
+    });
+
+    it('should preserve uppercase shorthand classes such as \\D', () => {
+      const { container } = render(<HighlightedText text="123abc456" search={'\\D+'} useRegex />);
+      const marks = Array.from(container.querySelectorAll('mark')).map((el) => el.textContent);
+      expect(marks).toEqual(['abc']);
+    });
+
+    it('should return plain text without throwing on invalid regex', () => {
+      const { container } = render(
+        <HighlightedText text="hello world" search="[unclosed" useRegex />
+      );
+      expect(container.textContent).toBe('hello world');
+      expect(container.querySelectorAll('mark')).toHaveLength(0);
+    });
+
+    it('should return plain text when regex does not match', () => {
+      const { container } = render(<HighlightedText text="hello world" search={'\\d+'} useRegex />);
+      expect(container.textContent).toBe('hello world');
+      expect(container.querySelectorAll('mark')).toHaveLength(0);
+    });
+
+    it('should safely handle zero-length patterns (^, $, .*, a*) without infinite loops or empty marks', () => {
+      const startAnchor = render(<HighlightedText text="hello" search="^" useRegex />);
+      expect(startAnchor.container.textContent).toBe('hello');
+      expect(startAnchor.container.querySelectorAll('mark')).toHaveLength(0);
+      startAnchor.unmount();
+
+      const endAnchor = render(<HighlightedText text="hello" search="$" useRegex />);
+      expect(endAnchor.container.textContent).toBe('hello');
+      expect(endAnchor.container.querySelectorAll('mark')).toHaveLength(0);
+      endAnchor.unmount();
+
+      const dotStar = render(<HighlightedText text="hello" search=".*" useRegex />);
+      const dotStarMarks = Array.from(dotStar.container.querySelectorAll('mark')).map(
+        (el) => el.textContent
+      );
+      expect(dotStarMarks).toEqual(['hello']);
+      dotStar.unmount();
+
+      const aStarNoA = render(<HighlightedText text="hello" search="a*" useRegex />);
+      expect(aStarNoA.container.textContent).toBe('hello');
+      expect(aStarNoA.container.querySelectorAll('mark')).toHaveLength(0);
+      aStarNoA.unmount();
+
+      const aStarWithA = render(<HighlightedText text="baaab" search="a*" useRegex />);
+      const aStarMarks = Array.from(aStarWithA.container.querySelectorAll('mark')).map(
+        (el) => el.textContent
+      );
+      expect(aStarMarks).toEqual(['aaa']);
+      expect(aStarWithA.container.textContent).toBe('baaab');
+      aStarWithA.unmount();
+    });
+  });
 });

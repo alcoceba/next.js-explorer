@@ -90,4 +90,15 @@ describe('Input', () => {
     const input = screen.getByPlaceholderText('Test');
     expect(input).toHaveValue('hello');
   });
+
+  it('sets aria-invalid when hasError is true', () => {
+    const { rerender } = render(
+      <Input placeholder="Test" value="[bad" onChange={() => {}} hasError={true} />
+    );
+    const input = screen.getByPlaceholderText('Test');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+
+    rerender(<Input placeholder="Test" value="ok" onChange={() => {}} hasError={false} />);
+    expect(input).not.toHaveAttribute('aria-invalid');
+  });
 });

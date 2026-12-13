@@ -4,6 +4,7 @@ import Viewer from './Viewer';
 import { Context } from '../context/context';
 import { ROUTER } from '../../helpers/constants';
 import { SetShowPageInfo, SetIsSearching } from '../context/actions';
+import { getSearchRegex, setSearchRegex } from '../utils/config';
 
 jest.mock('../utils/config', () => {
   const actual = jest.requireActual('../utils/config');
@@ -13,6 +14,8 @@ jest.mock('../utils/config', () => {
     setShowSizes: jest.fn(),
     getPinnedTools: jest.fn().mockResolvedValue(['refresh', 'sort', 'sizes']),
     setPinnedTools: jest.fn(),
+    getSearchRegex: jest.fn().mockResolvedValue({ searchRegex: false }),
+    setSearchRegex: jest.fn().mockResolvedValue(),
   };
 });
 
@@ -45,6 +48,11 @@ const renderWithContext = (component, contextValue = {}, mockDispatch = jest.fn(
 };
 
 describe('Viewer Component', () => {
+  beforeEach(() => {
+    getSearchRegex.mockResolvedValue({ searchRegex: false });
+    setSearchRegex.mockClear();
+  });
+
   it('should render tree structure when json is provided', () => {
     const mockJson = {
       prop1: 'value1',
@@ -208,7 +216,7 @@ describe('Viewer Component', () => {
 
     const searchInput = screen.getByPlaceholderText('Search keys and values...');
     await user.type(searchInput, 'KEYNAME');
-    expect(searchInput).toHaveValue('keyname');
+    expect(searchInput).toHaveValue('KEYNAME');
 
     await waitFor(
       () => {
@@ -644,5 +652,86 @@ describe('Viewer Component', () => {
     await waitFor(() => {
       expect(onRowCountChange).toHaveBeenLastCalledWith(0);
     });
+  });
+
+  it('should preserve pattern case for regex classes like \\D, show alert on invalid regex, and persist toggle', async () => {
+    const user = userEvent.setup();
+    const mockJson = {
+      digitsOnly: '12345',
+      lettersOnly: 'hello',
+      mixed: 'abc123',
+    };
+    renderWithContext(<Viewer json={mockJson} onCopyJson={jest.fn()} onExport={jest.fn()} />);
+
+    const regexBtn = screen.getByRole('button', { name: 'Use regular expression' });
+    expect(regexBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(regexBtn);
+    expect(regexBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(setSearchRegex).toHaveBeenCalledWith(true);
+
+    // Switch scope to Values and search with uppercase \D+ class
+    await user.click(screen.getByRole('button', { name: /search scope: all/i }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Values' }));
+
+    const searchInput = screen.getByPlaceholderText('Search keys and values...');
+    await user.type(searchInput, '^\\D+$');
+    expect(searchInput).toHaveValue('^\\D+$');
+
+    await waitFor(
+      () => {
+        expect(screen.getByText('1 / 1')).toBeInTheDocument();
+      },
+      { timeout: 1500 }
+    );
+
+    // Invalid regex displays alert badge instead of 0 / 0 without crashing
+    await user.clear(searchInput);
+    await user.type(searchInput, '[[unclosed');
+
+    await waitFor(
+      () => {
+        expect(screen.getByRole('alert')).toHaveTextContent('Invalid regex');
+      },
+      { timeout: 1500 }
+    );
+    expect(screen.queryByText('0 / 0')).not.toBeInTheDocument();
+    expect(searchInput).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('should load persisted regex preference on mount and disable regex temporarily when clicking a hotspot with metacharacters', async () => {
+    const user = userEvent.setup();
+    getSearchRegex.mockResolvedValueOnce({ searchRegex: true });
+
+    const pageJson = {
+      pageProps: {
+        '$meta.key': 'x'.repeat(2000),
+        other: 'small',
+      },
+    };
+
+    renderWithContext(<Viewer json={pageJson} onCopyJson={jest.fn()} onExport={jest.fn()} />, {
+      showPageInfo: true,
+      appData: {
+        nextjsRouter: ROUTER.Pages,
+        nextjsPagePath: '/special',
+        nextjsPageQuery: {},
+        nextjsPageAssetPrefix: '',
+        pageDataSize: 2100,
+        pageDataKeys: 3,
+        nextjsPageData: pageJson,
+      },
+    });
+
+    const regexBtn = screen.getByRole('button', { name: 'Use regular expression' });
+    await waitFor(() => {
+      expect(regexBtn).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    await user.click(screen.getByRole('button', { name: /\$meta\.key/i }));
+    expect(regexBtn).toHaveAttribute('aria-pressed', 'false');
+    // Should not overwrite persisted preference
+    expect(setSearchRegex).not.toHaveBeenCalled();
+    expect(screen.getByText('1 / 1')).toBeInTheDocument();
   });
 });

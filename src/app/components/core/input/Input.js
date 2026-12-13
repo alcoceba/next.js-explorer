@@ -16,10 +16,17 @@ const Input = React.memo(
         contentLeft,
         contentRight,
         isFocused,
+        hasError = false,
       },
       ref
     ) => (
-      <div className={classNames(styles.container, isFocused && styles.focused)}>
+      <div
+        className={classNames(
+          styles.container,
+          isFocused && styles.focused,
+          hasError && styles.error
+        )}
+      >
         {contentLeft && contentLeft}
         <input
           ref={ref}
@@ -30,6 +37,7 @@ const Input = React.memo(
           onFocus={onFocus}
           onBlur={onBlur}
           onKeyDown={onKeyDown}
+          aria-invalid={hasError ? 'true' : undefined}
           className={styles.input}
         />
         {contentRight && contentRight}
@@ -50,6 +58,7 @@ Input.propTypes = {
   contentLeft: PropTypes.node,
   contentRight: PropTypes.node,
   isFocused: PropTypes.bool,
+  hasError: PropTypes.bool,
 };
 
 export default Input;

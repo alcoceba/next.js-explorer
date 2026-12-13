@@ -46,6 +46,10 @@ export default {
       control: 'boolean',
       description: 'Focus state styling',
     },
+    hasError: {
+      control: 'boolean',
+      description: 'Error state styling',
+    },
   },
 };
 
@@ -95,5 +99,14 @@ export const WithBothContent = {
     placeholder: 'Search files...',
     contentLeft: <SearchIcon />,
     contentRight: <span style={{ cursor: 'pointer' }}>✕</span>,
+  },
+};
+
+export const WithError = {
+  args: {
+    value: '[unclosed',
+    placeholder: 'Search...',
+    hasError: true,
+    isFocused: true,
   },
 };

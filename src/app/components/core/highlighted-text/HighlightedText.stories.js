@@ -6,6 +6,7 @@ export default {
   argTypes: {
     text: { control: 'text' },
     search: { control: 'text' },
+    useRegex: { control: 'boolean' },
   },
 };
 
@@ -51,4 +52,18 @@ export const LongText = Template.bind({});
 LongText.args = {
   text: 'The quick brown fox jumps over the lazy dog. The fox is quick and clever.',
   search: 'quick',
+};
+
+export const RegexMatches = Template.bind({});
+RegexMatches.args = {
+  text: 'Order #1234 shipped to Zip 90210',
+  search: '\\d+',
+  useRegex: true,
+};
+
+export const InvalidRegexFallback = Template.bind({});
+InvalidRegexFallback.args = {
+  text: 'Unchanged text when regex is invalid',
+  search: '[unclosed',
+  useRegex: true,
 };

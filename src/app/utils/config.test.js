@@ -33,6 +33,20 @@ describe('config utils', () => {
     expect(config.setShowSizes(true)).toBeInstanceOf(Promise);
   });
 
+  it('getSearchRegex reads searchRegex from browser.storage.local', async () => {
+    browser.storage.local.get.mockResolvedValueOnce({ searchRegex: true });
+    await expect(config.getSearchRegex()).resolves.toEqual({ searchRegex: true });
+    expect(browser.storage.local.get).toHaveBeenCalledWith('searchRegex');
+  });
+
+  it('setSearchRegex persists boolean searchRegex to browser.storage.local', async () => {
+    await config.setSearchRegex(true);
+    expect(browser.storage.local.set).toHaveBeenCalledWith({ searchRegex: true });
+
+    await config.setSearchRegex(0);
+    expect(browser.storage.local.set).toHaveBeenCalledWith({ searchRegex: false });
+  });
+
   it('sanitizePinnedTools falls back to defaults for non-arrays and filters/orders valid IDs', () => {
     expect(config.sanitizePinnedTools(undefined)).toEqual(config.DEFAULT_PINNED_TOOLS);
     expect(config.sanitizePinnedTools(null)).toEqual(config.DEFAULT_PINNED_TOOLS);
