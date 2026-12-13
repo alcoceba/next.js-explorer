@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Viewer from './Viewer';
 import { Context } from '../context/context';
@@ -123,14 +123,15 @@ describe('Viewer Component', () => {
     );
 
     // Default non-destructive mode keeps sibling rows visible and does not lock expand/collapse
-    expect(screen.getByText('name')).toBeInTheDocument();
-    expect(screen.getByText('age')).toBeInTheDocument();
+    const viewport = screen.getByTestId('flat-tree-viewport');
+    expect(within(viewport).getByText('name')).toBeInTheDocument();
+    expect(within(viewport).getByText('age')).toBeInTheDocument();
     expect(mockDispatch).toHaveBeenLastCalledWith(SetIsSearching(false));
 
     // Enabling funnel filter hides non-matching branches
     await user.click(screen.getByRole('button', { name: /filter tree to matches only/i }));
-    expect(screen.getByText('name')).toBeInTheDocument();
-    expect(screen.queryByText('age')).not.toBeInTheDocument();
+    expect(within(viewport).getByText('name')).toBeInTheDocument();
+    expect(within(viewport).queryByText('age')).not.toBeInTheDocument();
     expect(mockDispatch).toHaveBeenLastCalledWith(SetIsSearching(true));
   });
 
@@ -192,8 +193,9 @@ describe('Viewer Component', () => {
     await user.click(screen.getByRole('button', { name: /search scope: keys/i }));
     await user.click(screen.getByRole('menuitemradio', { name: 'Values' }));
     expect(screen.getByText('1 / 1')).toBeInTheDocument();
-    expect(screen.getByText('otherKey')).toBeInTheDocument();
-    expect(screen.queryByText('"alpha"')).not.toBeInTheDocument();
+    const viewport = screen.getByTestId('flat-tree-viewport');
+    expect(within(viewport).getByText('otherKey')).toBeInTheDocument();
+    expect(within(viewport).queryByText('"alpha"')).not.toBeInTheDocument();
   });
 
   it('should search case-insensitively and restore all rows when cleared', async () => {

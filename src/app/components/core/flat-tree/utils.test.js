@@ -4,6 +4,7 @@ import {
   getAllPaths,
   getFirstLevelPaths,
   getInitialExpandedPaths,
+  parseSafeHttpUrl,
   searchJson,
 } from './utils';
 
@@ -370,6 +371,38 @@ describe('FlatTree Utils', () => {
       expect(topAlphaKeys).toEqual(['alpha', 'Beta', 'items', 'zebra']);
 
       expect(Object.keys(data)).toEqual(originalKeys);
+    });
+  });
+
+  describe('parseSafeHttpUrl', () => {
+    it('accepts valid standalone http and https URLs', () => {
+      expect(parseSafeHttpUrl('https://nextjs.org/docs/app')).toBe('https://nextjs.org/docs/app');
+      expect(parseSafeHttpUrl('http://localhost:3000/api?foo=bar#hash')).toBe(
+        'http://localhost:3000/api?foo=bar#hash'
+      );
+      expect(parseSafeHttpUrl('https://cdn.example.com/font.woff2')).toBe(
+        'https://cdn.example.com/font.woff2'
+      );
+    });
+
+    it('rejects unsafe schemes, schemeless-authority strings, control chars, whitespace, and non-strings', () => {
+      expect(parseSafeHttpUrl('javascript:alert(1)')).toBeNull();
+      expect(parseSafeHttpUrl('data:text/html,<script>alert(1)</script>')).toBeNull();
+      expect(parseSafeHttpUrl('file:///etc/passwd')).toBeNull();
+      expect(parseSafeHttpUrl('mailto:test@example.com')).toBeNull();
+      expect(parseSafeHttpUrl('http:timeout')).toBeNull();
+      expect(parseSafeHttpUrl('http:8080')).toBeNull();
+      expect(parseSafeHttpUrl('https:error')).toBeNull();
+      expect(parseSafeHttpUrl('http:///foo')).toBeNull();
+      expect(parseSafeHttpUrl('https:\\\\example.com')).toBeNull();
+      expect(parseSafeHttpUrl('\u0001https://example.com')).toBeNull();
+      expect(parseSafeHttpUrl('https://example.com\u0000')).toBeNull();
+      expect(parseSafeHttpUrl('https://example.com/path with spaces')).toBeNull();
+      expect(parseSafeHttpUrl(' https://example.com')).toBeNull();
+      expect(parseSafeHttpUrl('not a url')).toBeNull();
+      expect(parseSafeHttpUrl('')).toBeNull();
+      expect(parseSafeHttpUrl(null)).toBeNull();
+      expect(parseSafeHttpUrl(123)).toBeNull();
     });
   });
 });

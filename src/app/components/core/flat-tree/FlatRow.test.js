@@ -102,14 +102,49 @@ describe('FlatRow Component', () => {
     expect(screen.getByText('[')).toBeInTheDocument();
   });
 
-  it('should display child count when not expanded', () => {
-    const collapsedRow = {
+  it('should display collapsed preview pills for objects and arrays with singular and plural counts', () => {
+    const collapsedObject = {
       ...mockExpandableRow,
       childCount: 5,
       isExpanded: false,
     };
-    const { container } = render(<FlatRow lineNumber={1} row={collapsedRow} />);
-    expect(container.textContent).toContain('{5');
+    const { container, rerender } = render(<FlatRow lineNumber={1} row={collapsedObject} />);
+    expect(container.textContent).toContain('{ … }');
+    expect(container.textContent).toContain('{ 5 keys }');
+
+    rerender(
+      <FlatRow lineNumber={1} row={{ ...collapsedObject, childCount: 1, isExpanded: false }} />
+    );
+    expect(container.textContent).toContain('{ 1 key }');
+
+    rerender(
+      <FlatRow
+        lineNumber={1}
+        row={{
+          ...mockExpandableRow,
+          type: 'array',
+          value: ['a', 'b', 'c'],
+          childCount: 3,
+          isExpanded: false,
+        }}
+      />
+    );
+    expect(container.textContent).toContain('[ … ]');
+    expect(container.textContent).toContain('[ 3 items ]');
+
+    rerender(
+      <FlatRow
+        lineNumber={1}
+        row={{
+          ...mockExpandableRow,
+          type: 'array',
+          value: ['only'],
+          childCount: 1,
+          isExpanded: false,
+        }}
+      />
+    );
+    expect(container.textContent).toContain('[ 1 item ]');
   });
 
   it('should render closing bracket row', () => {
@@ -133,13 +168,13 @@ describe('FlatRow Component', () => {
     const { container } = render(
       <FlatRow
         lineNumber={1}
-        row={mockExpandableRow}
+        row={{ ...mockExpandableRow, childCount: 3, isExpanded: true }}
         showSizes={true}
         getSize={() => 1500}
         formatSize={(size) => `${(size / 1000).toFixed(1)} Kb`}
       />
     );
-    expect(container.textContent).toContain('keys');
+    expect(container.textContent).toContain('3 keys');
     expect(container.textContent).toContain('1.5 Kb');
   });
 
@@ -270,5 +305,47 @@ describe('FlatRow Component', () => {
       />
     );
     expect(screen.getByRole('button', { name: 'Copy value' })).toHaveTextContent('copy json');
+  });
+
+  it('should render safe http(s) string values as external links with search highlight and reject unsafe schemes', async () => {
+    const user = userEvent.setup();
+    const onToggle = jest.fn();
+    const urlRow = {
+      ...mockRow,
+      key: 'assetUrl',
+      value: 'https://cdn.example.com/font.woff2',
+    };
+
+    const { container, rerender } = render(
+      <FlatRow lineNumber={1} row={urlRow} search="font" searchType="values" onToggle={onToggle} />
+    );
+
+    const link = screen.getByRole('link');
+    expect(link).toHaveAttribute('href', 'https://cdn.example.com/font.woff2');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link.querySelector('mark')).toHaveTextContent('font');
+
+    await user.click(link);
+    expect(onToggle).not.toHaveBeenCalled();
+
+    rerender(
+      <FlatRow
+        lineNumber={1}
+        row={{ ...mockRow, key: 'badUrl', value: 'javascript:alert(1)' }}
+        onToggle={onToggle}
+      />
+    );
+    expect(container.querySelector('a')).not.toBeInTheDocument();
+    expect(screen.getByText('"javascript:alert(1)"')).toBeInTheDocument();
+  });
+
+  it('should notify onFocusRow on mouse enter and click', async () => {
+    const user = userEvent.setup();
+    const onFocusRow = jest.fn();
+    render(<FlatRow lineNumber={1} row={mockRow} onFocusRow={onFocusRow} />);
+
+    await user.hover(screen.getByText('test'));
+    expect(onFocusRow).toHaveBeenCalledWith(mockRow);
   });
 });

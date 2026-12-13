@@ -31,6 +31,34 @@ export const DEFAULT_COPYABLE_TYPES = ['str', 'num', 'bool', 'null', 'object', '
 
 const IDENTIFIER_REGEX = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
+const SAFE_HTTP_URL_PREFIX_REGEX = /^https?:\/\/[^/\s\\]/i;
+// eslint-disable-next-line no-control-regex
+const UNSAFE_URL_CHAR_REGEX = /[\s\u0000-\u001f\u007f]/;
+
+/**
+ * Validates whether a string value is a safe standalone http(s) URL suitable for rendering as a link.
+ * @param {*} value
+ * @returns {string|null}
+ */
+export function parseSafeHttpUrl(value) {
+  if (
+    typeof value !== 'string' ||
+    !SAFE_HTTP_URL_PREFIX_REGEX.test(value) ||
+    UNSAFE_URL_CHAR_REGEX.test(value)
+  ) {
+    return null;
+  }
+  try {
+    const parsed = new URL(value);
+    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname) {
+      return value;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Formats an array of path segments into a valid JavaScript / JSONPath expression.
  * @param {Array<{ key: string|number, isIndex: boolean }>} pathSegments

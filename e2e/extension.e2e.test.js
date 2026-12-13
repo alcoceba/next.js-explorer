@@ -254,6 +254,22 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(bodyText).toContain('Hello Next16');
       expect(bodyText).toContain('Next.js 16 binary payload — català');
 
+      const fontLink = await explorerPage.evaluate(() => {
+        const anchor = document.querySelector('a[href="https://cdn.example.com/font.woff2"]');
+        return anchor
+          ? {
+              href: anchor.getAttribute('href'),
+              target: anchor.getAttribute('target'),
+              rel: anchor.getAttribute('rel'),
+            }
+          : null;
+      });
+      expect(fontLink).toEqual({
+        href: 'https://cdn.example.com/font.woff2',
+        target: '_blank',
+        rel: 'noopener noreferrer',
+      });
+
       await clickByAriaLabel(explorerPage, 'Toggle inspector');
       await waitForText(explorerPage, 'Payload Size');
       const drawerText = await explorerPage.evaluate(() => document.body.innerText);
@@ -529,7 +545,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
 
       await clickByAriaLabel(explorer1, 'Show sizes');
       await explorer1.waitForSelector('[aria-label="Hide sizes"]', { timeout: 5000 });
-      await waitForText(explorer1, 'keys /');
+      await waitForText(explorer1, '6 keys');
 
       // Open a new Explorer tab and verify sizes remain enabled
       const { page: page2, previousExplorerUrls: prev2 } = await openFixtureAndTrigger(
@@ -541,12 +557,12 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       const explorer2 = trackPage(await waitForExplorerPage(browser, prev2));
       await waitForText(explorer2, 'Welcome to Next.js Pages');
       await explorer2.waitForSelector('[aria-label="Hide sizes"]', { timeout: 5000 });
-      await waitForText(explorer2, 'keys /');
+      await waitForText(explorer2, '6 keys');
 
       // Toggle back off so storage is clean for subsequent tests
       await clickByAriaLabel(explorer2, 'Hide sizes');
       await explorer2.waitForSelector('[aria-label="Show sizes"]', { timeout: 5000 });
-      await waitForNoText(explorer2, 'keys /');
+      await waitForNoText(explorer2, '6 keys');
     });
 
     it('shows toast messages when copying full JSON and individual string values', async () => {
@@ -1162,6 +1178,55 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await clickByAriaLabel(explorerPage, 'Unpin Copy full JSON from toolbar');
       await clickByAriaLabel(explorerPage, 'Pin Show byte sizes to toolbar');
       await explorerPage.keyboard.press('Escape');
+    });
+
+    it('updates sticky JSONPath breadcrumb and renders collapsed preview pills', async () => {
+      const { page, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page);
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'Ada Lovelace');
+
+      // Click a nested leaf value to focus it in the sticky breadcrumb
+      await clickByText(explorerPage, 'span', '"Ada Lovelace"');
+      await explorerPage.waitForFunction(() => {
+        const nav = document.querySelector('nav[aria-label="JSON path breadcrumb"]');
+        return nav && nav.textContent.includes('pageProps') && nav.textContent.includes('name');
+      });
+
+      const breadcrumbState = await explorerPage.evaluate(() => {
+        const nav = document.querySelector('nav[aria-label="JSON path breadcrumb"]');
+        return {
+          segments: Array.from(nav.querySelectorAll('button')).map((b) => b.textContent.trim()),
+          hasCopyBtn: !!document.querySelector('button[aria-label="Copy breadcrumb path"]'),
+        };
+      });
+      expect(breadcrumbState.segments).toEqual(['$', 'pageProps', 'user', 'name']);
+      expect(breadcrumbState.hasCopyBtn).toBe(true);
+
+      // Clicking an ancestor segment jumps the breadcrumb to that ancestor
+      await explorerPage.evaluate(() => {
+        const nav = document.querySelector('nav[aria-label="JSON path breadcrumb"]');
+        const userBtn = Array.from(nav.querySelectorAll('button')).find(
+          (b) => b.textContent.trim() === 'user'
+        );
+        userBtn?.click();
+      });
+      await explorerPage.waitForFunction(() => {
+        const nav = document.querySelector('nav[aria-label="JSON path breadcrumb"]');
+        return nav && nav.textContent.includes('user') && !nav.textContent.includes('name');
+      });
+
+      // Collapse all -> pageProps shows { 6 keys }; expand pageProps -> user shows { 3 keys } and items shows [ 3 items ]
+      await clickToolAction(explorerPage, 'Collapse all');
+      await waitForText(explorerPage, '{ 6 keys }');
+
+      await clickByText(explorerPage, 'span', 'pageProps');
+      await waitForText(explorerPage, '{ 3 keys }');
+      await waitForText(explorerPage, '[ 3 items ]');
     });
   });
 });

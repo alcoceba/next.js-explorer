@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import FlatTree from './FlatTree';
 
@@ -302,8 +302,9 @@ describe('FlatTree Component', () => {
       );
 
       const scrollContainer = screen.getByTestId('flat-tree-container');
-      expect(screen.getByText('row_0')).toBeInTheDocument();
-      expect(screen.queryByText('row_110')).not.toBeInTheDocument();
+      const viewport = screen.getByTestId('flat-tree-viewport');
+      expect(within(viewport).getByText('row_0')).toBeInTheDocument();
+      expect(within(viewport).queryByText('row_110')).not.toBeInTheDocument();
       let activeRow = container.querySelector('[data-active-match="true"]');
       expect(activeRow).toBeInTheDocument();
       expect(activeRow.textContent).toContain('row_0');
@@ -321,7 +322,7 @@ describe('FlatTree Component', () => {
       );
 
       expect(scrollContainer.scrollTop).toBeGreaterThan(1000);
-      expect(screen.getByText('row_110')).toBeInTheDocument();
+      expect(within(viewport).getByText('row_110')).toBeInTheDocument();
       activeRow = container.querySelector('[data-active-match="true"]');
       expect(activeRow).toBeInTheDocument();
       expect(activeRow.textContent).toContain('row_110');
@@ -403,6 +404,135 @@ describe('FlatTree Component', () => {
         />
       );
       expect(onRowCountChange).toHaveBeenLastCalledWith(4);
+    });
+  });
+
+  describe('sticky JSONPath breadcrumb', () => {
+    it('updates on row hover/click, copies formatted path, and scrolls to clicked ancestor segments', async () => {
+      const user = userEvent.setup();
+      const onCopyPath = jest.fn();
+      const largeNestedData = {
+        section: {
+          items: Array.from({ length: 60 }, (_, i) => ({
+            title: `Entry ${i}`,
+          })),
+        },
+      };
+      const expandedPaths = new Set(['section', 'section.items', 'section.items.0']);
+
+      render(
+        <FlatTree
+          data={largeNestedData}
+          expandedPaths={expandedPaths}
+          onCopyPath={onCopyPath}
+          rowHeight={22}
+          overscan={5}
+        />
+      );
+
+      const nav = screen.getByRole('navigation', { name: 'JSON path breadcrumb' });
+      expect(nav).toHaveTextContent('$');
+      expect(
+        screen.queryByRole('button', { name: 'Copy breadcrumb path' })
+      ).not.toBeInTheDocument();
+
+      await user.hover(screen.getByText('"Entry 0"'));
+
+      expect(nav).toHaveTextContent('section');
+      expect(nav).toHaveTextContent('items');
+      expect(nav).toHaveTextContent('[0]');
+      expect(nav).toHaveTextContent('title');
+
+      const copyBreadcrumbBtn = screen.getByRole('button', { name: 'Copy breadcrumb path' });
+      await user.click(copyBreadcrumbBtn);
+      expect(onCopyPath).toHaveBeenCalledWith({ path: 'section.items[0].title' });
+
+      // Scroll down far, then click the root "section" ancestor segment to jump back up
+      const scrollContainer = screen.getByTestId('flat-tree-container');
+      fireEvent.scroll(scrollContainer, { target: { scrollTop: 500 } });
+      expect(scrollContainer.scrollTop).toBe(500);
+
+      const sectionSegment = Array.from(nav.querySelectorAll('button')).find(
+        (btn) => btn.textContent === 'section'
+      );
+      await user.click(sectionSegment);
+      expect(scrollContainer.scrollTop).toBe(0);
+      expect(nav).toHaveTextContent('$');
+      expect(nav).not.toHaveTextContent('title');
+    });
+
+    it('defaults breadcrumb to the active search match path', () => {
+      const data = {
+        user: {
+          profile: {
+            bio: 'Frontend Engineer',
+          },
+        },
+      };
+
+      render(
+        <FlatTree
+          data={data}
+          expandedPaths={new Set(['user', 'user.profile'])}
+          search="Frontend"
+          activeMatchIndex={0}
+        />
+      );
+
+      const nav = screen.getByRole('navigation', { name: 'JSON path breadcrumb' });
+      expect(nav).toHaveTextContent('user');
+      expect(nav).toHaveTextContent('profile');
+      expect(nav).toHaveTextContent('bio');
+    });
+
+    it('preserves scroll position when expanding a node and resolves dot-containing keys unambiguously', async () => {
+      const user = userEvent.setup();
+      const data = {
+        'a.b': 'root-dotted-key',
+        spacer: Array.from({ length: 50 }, (_, i) => `val_${i}`),
+        a: {
+          b: {
+            c: 'nested-leaf',
+          },
+        },
+      };
+      const initialExpanded = new Set(['spacer', 'a', 'a.b']);
+
+      const { rerender } = render(
+        <FlatTree data={data} expandedPaths={initialExpanded} rowHeight={22} overscan={5} />
+      );
+
+      const scrollContainer = screen.getByTestId('flat-tree-container');
+      fireEvent.scroll(scrollContainer, { target: { scrollTop: 500 } });
+      expect(scrollContainer.scrollTop).toBe(500);
+
+      // Expanding or collapsing another path must NOT reset scrollTop to 0
+      const updatedExpanded = new Set(['spacer', 'a']);
+      rerender(
+        <FlatTree data={data} expandedPaths={updatedExpanded} rowHeight={22} overscan={5} />
+      );
+      expect(scrollContainer.scrollTop).toBe(500);
+
+      // Re-expand a.b, focus nested leaf c, and verify clicking ancestor "b" does not collide with root "a.b"
+      rerender(
+        <FlatTree data={data} expandedPaths={initialExpanded} rowHeight={22} overscan={5} />
+      );
+      fireEvent.scroll(scrollContainer, { target: { scrollTop: 650 } });
+      await user.hover(screen.getByText('"nested-leaf"'));
+
+      const nav = screen.getByRole('navigation', { name: 'JSON path breadcrumb' });
+      const bSegment = Array.from(nav.querySelectorAll('button')).find(
+        (btn) => btn.textContent === 'b'
+      );
+      await user.click(bSegment);
+      // Should stay near the nested a.b row (around row 54), NOT jump to top row 0 ("a.b")
+      expect(scrollContainer.scrollTop).toBeGreaterThan(300);
+
+      // Clicking "$" resets breadcrumb to root and scrolls to top
+      const rootBtn = screen.getByRole('button', { name: 'Root (scroll to top)' });
+      await user.click(rootBtn);
+      expect(scrollContainer.scrollTop).toBe(0);
+      expect(nav).not.toHaveTextContent('a');
     });
   });
 });

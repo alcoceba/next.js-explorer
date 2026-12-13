@@ -3,7 +3,7 @@ import React, { memo, useCallback, useMemo } from 'react';
 import { classNames } from '../../../utils/classNames';
 import CopyIcon from '../../../icons/CopyIcon';
 import HighlightedText from '../highlighted-text';
-import { DEFAULT_COPYABLE_TYPES, formatJsonPath } from './utils';
+import { DEFAULT_COPYABLE_TYPES, formatJsonPath, parseSafeHttpUrl } from './utils';
 
 import * as styles from './FlatRow.module.css';
 
@@ -31,7 +31,6 @@ const formatValue = (value, type) => {
 const defaultFormatSize = (size) =>
   size < 1000 ? `${size} bytes` : `${(size / 1000).toFixed(1)} Kb`;
 
-// Memoized closing bracket row - very simple, rarely changes
 const ClosingRow = memo(function ClosingRow({ lineNumber, depth, closingBracket }) {
   const guides = useMemo(
     () => Array.from({ length: depth }, (_, i) => <span key={i} className={styles.guide} />),
@@ -54,12 +53,13 @@ ClosingRow.propTypes = {
   closingBracket: PropTypes.string.isRequired,
 };
 
-function FlatRow({
+function FlatDataRow({
   lineNumber,
   row,
   onToggle,
   onCopy,
   onCopyPath,
+  onFocusRow,
   search = '',
   searchType = 'both',
   showSizes = false,
@@ -69,26 +69,8 @@ function FlatRow({
   copyableTypes = DEFAULT_COPYABLE_TYPES,
   isActiveMatch = false,
 }) {
-  const {
-    path,
-    pathSegments,
-    key,
-    value,
-    depth,
-    type,
-    expandable,
-    childCount,
-    isExpanded,
-    isClosing,
-    closingBracket,
-  } = row;
+  const { path, pathSegments, key, value, depth, type, expandable, childCount, isExpanded } = row;
 
-  // Early return for closing brackets - use simpler component
-  if (isClosing) {
-    return <ClosingRow lineNumber={lineNumber} depth={depth} closingBracket={closingBracket} />;
-  }
-
-  // Memoize computed values
   const shouldHighlightKey = useMemo(
     () => search && (searchType === 'both' || searchType === 'keys'),
     [search, searchType]
@@ -98,31 +80,48 @@ function FlatRow({
     [search, searchType]
   );
 
-  // Memoize size calculation - expensive for large objects
   const sizeInfo = useMemo(() => {
     if (!expandable || !showSizes || !getSize) return null;
     const size = getSize(value);
     if (!size) return null;
     const sizeText = formatSize(size);
     const sizeColor = getSizeColor ? getSizeColor(size) : '';
-    return { size, sizeText, sizeColor, childCount };
-  }, [expandable, showSizes, getSize, value, formatSize, getSizeColor, childCount]);
+    const unit =
+      type === 'array' ? (childCount === 1 ? 'item' : 'items') : childCount === 1 ? 'key' : 'keys';
+    return { size, sizeText, sizeColor, childCount, unit };
+  }, [expandable, showSizes, getSize, value, formatSize, getSizeColor, childCount, type]);
 
-  // Memoize formatted value
+  const safeUrl = useMemo(() => (type === 'str' ? parseSafeHttpUrl(value) : null), [type, value]);
+
   const formattedValue = useMemo(() => {
+    if (safeUrl) return '';
     if (expandable) {
-      const bracket = type === 'array' ? '[' : '{';
-      return isExpanded ? bracket : `${bracket}${childCount}${type === 'array' ? ']' : '}'}`;
+      if (isExpanded) {
+        return type === 'array' ? '[' : '{';
+      }
+      return type === 'array' ? '[ … ]' : '{ … }';
     }
     return formatValue(value, type);
-  }, [expandable, type, isExpanded, childCount, value]);
+  }, [safeUrl, expandable, type, isExpanded, value]);
 
-  // Stable callback references
+  const collapsedPreview = useMemo(() => {
+    if (!expandable || isExpanded || childCount <= 0) return null;
+    if (type === 'array') {
+      return `[ ${childCount} ${childCount === 1 ? 'item' : 'items'} ]`;
+    }
+    return `{ ${childCount} ${childCount === 1 ? 'key' : 'keys'} }`;
+  }, [expandable, isExpanded, childCount, type]);
+
   const handleClick = useCallback(() => {
+    onFocusRow?.(row);
     if (expandable && onToggle) {
       onToggle(path);
     }
-  }, [expandable, onToggle, path]);
+  }, [expandable, onToggle, path, onFocusRow, row]);
+
+  const handleFocus = useCallback(() => {
+    onFocusRow?.(row);
+  }, [onFocusRow, row]);
 
   const handleDoubleClick = useCallback(
     (e) => {
@@ -154,12 +153,15 @@ function FlatRow({
     [pathSegments, path, onCopyPath]
   );
 
+  const handleLinkClick = useCallback((e) => {
+    e.stopPropagation();
+  }, []);
+
   const handleActionDoubleClick = useCallback((e) => {
     e.preventDefault();
     e.stopPropagation();
   }, []);
 
-  // Memoize styles
   const valueClassName = useMemo(
     () => (expandable ? styles.expandable : styles[type] || ''),
     [expandable, type]
@@ -178,7 +180,6 @@ function FlatRow({
     [isExpanded]
   );
 
-  // Create indentation guides
   const guides = useMemo(
     () => Array.from({ length: depth }, (_, i) => <span key={i} className={styles.guide} />),
     [depth]
@@ -193,22 +194,55 @@ function FlatRow({
       className={rowClassName}
       data-active-match={isActiveMatch ? 'true' : undefined}
       onClick={handleClick}
+      onMouseEnter={handleFocus}
+      onFocus={handleFocus}
       onDoubleClick={handleDoubleClick}
     >
       <span className={styles.lineNumber}>{lineNumber}</span>
       <span className={styles.content}>
         {guides}
-        {expandable && <span className={arrowClassName}>▶</span>}
+        {expandable && (
+          <span className={arrowClassName} aria-hidden="true">
+            ▶
+          </span>
+        )}
         <span className={keyClassName}>
           <HighlightedText text={key} search={shouldHighlightKey ? search : ''} />
         </span>
         <span className={styles.colon}>:</span>
         <span className={classNames(styles.value, valueClassName)}>
-          <HighlightedText text={formattedValue} search={shouldHighlightValue ? search : ''} />
+          {safeUrl ? (
+            <>
+              &quot;
+              <a
+                className={styles.link}
+                href={safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={handleLinkClick}
+                onDoubleClick={handleActionDoubleClick}
+              >
+                <HighlightedText text={safeUrl} search={shouldHighlightValue ? search : ''} />
+              </a>
+              &quot;
+            </>
+          ) : (
+            <HighlightedText text={formattedValue} search={shouldHighlightValue ? search : ''} />
+          )}
         </span>
+        {collapsedPreview && <span className={styles.preview}>{collapsedPreview}</span>}
         {sizeInfo && (
           <span className={styles.sizeInfo}>
-            {sizeInfo.childCount} keys /{' '}
+            {!collapsedPreview && (
+              <>
+                <span>
+                  {sizeInfo.childCount} {sizeInfo.unit}
+                </span>
+                <span className={styles.separator} aria-hidden="true">
+                  ·
+                </span>
+              </>
+            )}
             <span className={sizeInfo.sizeColor}>{sizeInfo.sizeText}</span>
           </span>
         )}
@@ -245,7 +279,7 @@ function FlatRow({
   );
 }
 
-FlatRow.propTypes = {
+const flatRowPropTypes = {
   lineNumber: PropTypes.number.isRequired,
   row: PropTypes.shape({
     path: PropTypes.string.isRequired,
@@ -268,6 +302,7 @@ FlatRow.propTypes = {
   onToggle: PropTypes.func,
   onCopy: PropTypes.func,
   onCopyPath: PropTypes.func,
+  onFocusRow: PropTypes.func,
   search: PropTypes.string,
   searchType: PropTypes.oneOf(['keys', 'values', 'both']),
   showSizes: PropTypes.bool,
@@ -278,27 +313,18 @@ FlatRow.propTypes = {
   isActiveMatch: PropTypes.bool,
 };
 
-// Custom comparison for memo - only re-render when relevant props change
-const areEqual = (prevProps, nextProps) => {
-  // Always re-render if row data changed
-  if (prevProps.row !== nextProps.row) return false;
-  if (prevProps.lineNumber !== nextProps.lineNumber) return false;
+FlatDataRow.propTypes = flatRowPropTypes;
 
-  // Search-related changes
-  if (prevProps.search !== nextProps.search) return false;
-  if (prevProps.searchType !== nextProps.searchType) return false;
-  if (prevProps.isActiveMatch !== nextProps.isActiveMatch) return false;
+function FlatRow(props) {
+  const { lineNumber, row } = props;
+  if (row.isClosing) {
+    return (
+      <ClosingRow lineNumber={lineNumber} depth={row.depth} closingBracket={row.closingBracket} />
+    );
+  }
+  return <FlatDataRow {...props} />;
+}
 
-  // Size display changes
-  if (prevProps.showSizes !== nextProps.showSizes) return false;
+FlatRow.propTypes = flatRowPropTypes;
 
-  // Copy handler/config changes
-  if (prevProps.onCopy !== nextProps.onCopy) return false;
-  if (prevProps.onCopyPath !== nextProps.onCopyPath) return false;
-  if (prevProps.copyableTypes !== nextProps.copyableTypes) return false;
-
-  // Callbacks are stable if memoized in parent
-  return true;
-};
-
-export default memo(FlatRow, areEqual);
+export default memo(FlatRow);

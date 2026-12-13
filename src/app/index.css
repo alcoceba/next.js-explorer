@@ -17,6 +17,9 @@
   --color-accent: #f59e0b;
   --color-accent-soft: rgb(245 158 11 / 16%);
   --color-accent-border: rgb(245 158 11 / 35%);
+  --color-match-bg: rgb(245 158 11 / 28%);
+  --color-active-row-bg: rgb(245 158 11 / 12%);
+  --color-active-mark-text: #0a0a0a;
   --color-pre-key: #e4e4e7;
   --color-pre-key-leaf: #93c5fd;
   --color-pre-str: #34d399;
@@ -47,6 +50,9 @@
   --color-accent: #b45309;
   --color-accent-soft: rgb(217 119 6 / 14%);
   --color-accent-border: rgb(217 119 6 / 30%);
+  --color-match-bg: #fef08a;
+  --color-active-row-bg: rgb(217 119 6 / 8%);
+  --color-active-mark-text: #fff;
   --color-pre-key: #0f172a;
   --color-pre-key-leaf: #1d4ed8;
   --color-pre-str: #047857;

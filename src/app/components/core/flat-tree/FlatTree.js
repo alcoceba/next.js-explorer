@@ -1,13 +1,20 @@
 import PropTypes from 'prop-types';
 import React, { memo, useMemo, useCallback, useState, useRef, useEffect } from 'react';
+import CopyIcon from '../../../icons/CopyIcon';
+import { classNames } from '../../../utils/classNames';
 import FlatRow from './FlatRow';
-import { DEFAULT_COPYABLE_TYPES, flattenJson, searchJson } from './utils';
+import { DEFAULT_COPYABLE_TYPES, flattenJson, formatJsonPath, searchJson } from './utils';
 
 import * as styles from './FlatTree.module.css';
 
 const DEFAULT_ROW_HEIGHT = 22;
 const DEFAULT_OVERSCAN = 15;
 const DEFAULT_VIEWPORT_HEIGHT = 600;
+
+const getCanonicalPath = (row) => {
+  if (!row) return '';
+  return Array.isArray(row.pathSegments) ? formatJsonPath(row.pathSegments) : row.path;
+};
 
 function FlatTree({
   data,
@@ -31,8 +38,11 @@ function FlatTree({
   onRowCountChange,
 }) {
   const containerRef = useRef(null);
+  const trailRef = useRef(null);
+  const rowCountRef = useRef(0);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
+  const [focusedPath, setFocusedPath] = useState(null);
 
   const computedSearchResult = useMemo(
     () => searchResult || searchJson(data, search, searchType),
@@ -98,6 +108,19 @@ function FlatTree({
     return filtered;
   }, [rows, search, filterMatches, computedSearchResult]);
 
+  rowCountRef.current = displayRows.length;
+
+  const rowIndexByPath = useMemo(() => {
+    const map = new Map();
+    for (let i = 0; i < displayRows.length; i++) {
+      const row = displayRows[i];
+      if (!row.isClosing) {
+        map.set(getCanonicalPath(row), i);
+      }
+    }
+    return map;
+  }, [displayRows]);
+
   useEffect(() => {
     onRowCountChange?.(displayRows.length);
   }, [displayRows.length, onRowCountChange]);
@@ -118,7 +141,46 @@ function FlatTree({
     search && activeMatchIndex >= 0 && activeMatchIndex < matchingRowIndices.length
       ? matchingRowIndices[activeMatchIndex]
       : -1;
-  const activeMatchPath = activeMatchRowIndex >= 0 ? displayRows[activeMatchRowIndex]?.path : null;
+  const activeMatchRow = activeMatchRowIndex >= 0 ? displayRows[activeMatchRowIndex] : null;
+  const activeMatchPath = activeMatchRow?.path || null;
+  const activeMatchCanonicalPath = activeMatchRow ? getCanonicalPath(activeMatchRow) : null;
+
+  useEffect(() => {
+    setFocusedPath(activeMatchCanonicalPath || null);
+  }, [activeMatchCanonicalPath, activeMatchIndex, search]);
+
+  useEffect(() => {
+    setFocusedPath(null);
+  }, [data]);
+
+  const breadcrumbRow = useMemo(() => {
+    if (focusedPath) {
+      const focusedIndex = rowIndexByPath.get(focusedPath);
+      if (typeof focusedIndex === 'number') {
+        return displayRows[focusedIndex];
+      }
+    }
+    if (activeMatchRow) {
+      return activeMatchRow;
+    }
+    return null;
+  }, [focusedPath, rowIndexByPath, displayRows, activeMatchRow]);
+
+  const breadcrumbSegments = useMemo(
+    () => (Array.isArray(breadcrumbRow?.pathSegments) ? breadcrumbRow.pathSegments : []),
+    [breadcrumbRow]
+  );
+
+  const breadcrumbFormattedPath = useMemo(
+    () => (breadcrumbSegments.length > 0 ? formatJsonPath(breadcrumbSegments) : ''),
+    [breadcrumbSegments]
+  );
+
+  useEffect(() => {
+    if (trailRef.current) {
+      trailRef.current.scrollLeft = trailRef.current.scrollWidth;
+    }
+  }, [breadcrumbFormattedPath]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -147,35 +209,37 @@ function FlatTree({
   const maxScrollTop = Math.max(0, totalHeight - effectiveViewportHeight);
   const effectiveScrollTop = Math.min(scrollTop, maxScrollTop);
 
-  // Scroll to active match when navigating search results, or reset to top when search changes without an active match
-  useEffect(() => {
-    if (search && activeMatchRowIndex >= 0) {
+  const scrollToRowIndex = useCallback(
+    (rowIndex) => {
       const vh = containerRef.current?.clientHeight || DEFAULT_VIEWPORT_HEIGHT;
-      const maxScroll = Math.max(0, displayRows.length * rowHeight - vh);
+      const maxScroll = Math.max(0, rowCountRef.current * rowHeight - vh);
       const targetTop = Math.max(
         0,
-        Math.min(maxScroll, activeMatchRowIndex * rowHeight - Math.floor((vh - rowHeight) / 2))
+        Math.min(maxScroll, rowIndex * rowHeight - Math.floor((vh - rowHeight) / 2))
       );
       setScrollTop(targetTop);
       if (containerRef.current) {
         containerRef.current.scrollTop = targetTop;
       }
-      return;
-    }
+    },
+    [rowHeight]
+  );
 
+  // Reset scroll to top when search query, scope, or sort mode changes (unless jumping to an active match)
+  useEffect(() => {
+    if (search && activeMatchRowIndex >= 0) return;
     setScrollTop(0);
     if (containerRef.current) {
       containerRef.current.scrollTop = 0;
     }
-  }, [
-    search,
-    searchType,
-    sortMode,
-    activeMatchIndex,
-    activeMatchRowIndex,
-    displayRows.length,
-    rowHeight,
-  ]);
+  }, [search, searchType, sortMode, activeMatchRowIndex]);
+
+  // Scroll to active match when navigating search results
+  useEffect(() => {
+    if (search && activeMatchRowIndex >= 0) {
+      scrollToRowIndex(activeMatchRowIndex);
+    }
+  }, [search, activeMatchIndex, activeMatchRowIndex, scrollToRowIndex]);
 
   // Keep DOM scroll position synced when the row list shrinks below the previous scrollTop
   useEffect(() => {
@@ -223,38 +287,119 @@ function FlatTree({
     [onCopyPath]
   );
 
+  const handleFocusRow = useCallback((row) => {
+    const canonicalPath = getCanonicalPath(row);
+    setFocusedPath((prev) => (prev === canonicalPath ? prev : canonicalPath));
+  }, []);
+
+  const handleScrollToRoot = useCallback(() => {
+    setFocusedPath(null);
+    setScrollTop(0);
+    if (containerRef.current) {
+      containerRef.current.scrollTop = 0;
+    }
+  }, []);
+
+  const handleBreadcrumbSegmentClick = useCallback(
+    (segmentIndex) => {
+      const targetPath = formatJsonPath(breadcrumbSegments.slice(0, segmentIndex + 1));
+      const targetIndex = rowIndexByPath.get(targetPath);
+      if (typeof targetIndex === 'number') {
+        scrollToRowIndex(targetIndex);
+        setFocusedPath(targetPath);
+      }
+    },
+    [breadcrumbSegments, rowIndexByPath, scrollToRowIndex]
+  );
+
+  const handleCopyBreadcrumbPath = useCallback(() => {
+    if (breadcrumbFormattedPath) {
+      onCopyPath?.({ path: breadcrumbFormattedPath });
+    }
+  }, [breadcrumbFormattedPath, onCopyPath]);
+
   return (
-    <div
-      ref={containerRef}
-      className={styles.container}
-      style={{ '--flat-row-height': `${rowHeight}px` }}
-      data-testid="flat-tree-container"
-      onScroll={handleScroll}
-    >
-      <div className={styles.spacer} style={{ height: totalHeight }}>
-        <div
-          className={styles.viewport}
-          data-testid="flat-tree-viewport"
-          style={{ transform: `translateY(${offsetTop}px)` }}
-        >
-          {visibleRows.map((row, index) => (
-            <FlatRow
-              key={row.path}
-              lineNumber={startIndex + index + 1}
-              row={row}
-              onToggle={handleToggle}
-              onCopy={onCopy ? handleCopy : undefined}
-              onCopyPath={onCopyPath ? handleCopyPath : undefined}
-              search={search}
-              searchType={searchType}
-              showSizes={showSizes}
-              getSizeColor={getSizeColor}
-              formatSize={formatSize}
-              getSize={getSize}
-              copyableTypes={copyableTypes}
-              isActiveMatch={!row.isClosing && row.path === activeMatchPath}
-            />
-          ))}
+    <div className={styles.root}>
+      <div className={styles.breadcrumb}>
+        <nav ref={trailRef} className={styles.trail} aria-label="JSON path breadcrumb">
+          <button
+            type="button"
+            className={styles.segment}
+            onClick={handleScrollToRoot}
+            aria-label="Root (scroll to top)"
+            title="Scroll to top"
+          >
+            $
+          </button>
+          {breadcrumbSegments.map((seg, idx) => {
+            const label = seg.isIndex ? `[${seg.key}]` : String(seg.key);
+            const isCurrent = idx === breadcrumbSegments.length - 1;
+            return (
+              <React.Fragment key={`${idx}-${label}`}>
+                <span className={styles.chevron} aria-hidden="true">
+                  ›
+                </span>
+                <button
+                  type="button"
+                  className={classNames(styles.segment, isCurrent && styles.current)}
+                  onClick={() => handleBreadcrumbSegmentClick(idx)}
+                  aria-current={isCurrent ? 'location' : undefined}
+                  title={label}
+                >
+                  {label}
+                </button>
+              </React.Fragment>
+            );
+          })}
+        </nav>
+
+        {onCopyPath && breadcrumbFormattedPath && (
+          <button
+            type="button"
+            className={styles.copy}
+            onClick={handleCopyBreadcrumbPath}
+            aria-label="Copy breadcrumb path"
+            title={`Copy ${breadcrumbFormattedPath}`}
+          >
+            <CopyIcon width="11" height="11" />
+            <span>Copy path</span>
+          </button>
+        )}
+      </div>
+
+      <div
+        ref={containerRef}
+        className={styles.container}
+        style={{ '--flat-row-height': `${rowHeight}px` }}
+        data-testid="flat-tree-container"
+        onScroll={handleScroll}
+      >
+        <div className={styles.spacer} style={{ height: totalHeight }}>
+          <div
+            className={styles.viewport}
+            data-testid="flat-tree-viewport"
+            style={{ transform: `translateY(${offsetTop}px)` }}
+          >
+            {visibleRows.map((row, index) => (
+              <FlatRow
+                key={row.path}
+                lineNumber={startIndex + index + 1}
+                row={row}
+                onToggle={handleToggle}
+                onCopy={onCopy ? handleCopy : undefined}
+                onCopyPath={onCopyPath ? handleCopyPath : undefined}
+                onFocusRow={handleFocusRow}
+                search={search}
+                searchType={searchType}
+                showSizes={showSizes}
+                getSizeColor={getSizeColor}
+                formatSize={formatSize}
+                getSize={getSize}
+                copyableTypes={copyableTypes}
+                isActiveMatch={!row.isClosing && row.path === activeMatchPath}
+              />
+            ))}
+          </div>
         </div>
       </div>
     </div>

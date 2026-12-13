@@ -251,3 +251,21 @@ export const SortedAlphabetically = {
     expandedPaths: new Set(['user']),
   },
 };
+
+export const ReadabilityAndLinks = {
+  args: {
+    data: {
+      pageProps: {
+        docs: 'https://nextjs.org/docs/app',
+        asset: 'https://cdn.example.com/hero.webp',
+        collapsedObject: { a: 1, b: 2, c: 3, d: 4 },
+        collapsedList: ['one', 'two', 'three'],
+        singleItemList: ['only'],
+      },
+    },
+    search: '',
+    searchType: 'both',
+    showSizes: false,
+    expandedPaths: new Set(['pageProps']),
+  },
+};
