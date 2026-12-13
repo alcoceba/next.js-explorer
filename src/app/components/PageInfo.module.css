@@ -327,3 +327,42 @@
 .critical {
   background-color: var(--color-critical);
 }
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  padding-top: 0.25rem;
+}
+
+.summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.summary:hover,
+.summary:focus-visible {
+  border-color: var(--color-primary);
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text);
+}
+
+.summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}

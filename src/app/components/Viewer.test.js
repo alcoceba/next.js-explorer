@@ -786,4 +786,34 @@ describe('Viewer Component', () => {
     expect(config.setSearchRegex).not.toHaveBeenCalled();
     expect(screen.getByText('1 / 1')).toBeInTheDocument();
   });
+
+  it('should forward onCopyAiSummary to both ControlBar Tools menu and PageInfo Inspector Drawer', async () => {
+    const user = userEvent.setup();
+    const onCopyAiSummary = jest.fn();
+
+    renderWithContext(
+      <Viewer
+        json={{ pageProps: { ok: true } }}
+        onCopyJson={jest.fn()}
+        onCopyAiSummary={onCopyAiSummary}
+        onExport={jest.fn()}
+      />,
+      {
+        showPageInfo: true,
+        appData: {
+          nextjsRouter: ROUTER.Pages,
+          nextjsPagePath: '/summary',
+          pageDataSize: 500,
+          pageDataKeys: 1,
+        },
+      }
+    );
+
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /copy ai summary/i }));
+    expect(onCopyAiSummary).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /copy ai summary \(\.md\)/i }));
+    expect(onCopyAiSummary).toHaveBeenCalledTimes(2);
+  });
 });

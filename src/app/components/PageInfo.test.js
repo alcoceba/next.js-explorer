@@ -319,4 +319,70 @@ describe('PageInfo Component', () => {
       })
     );
   });
+
+  it('should render Copy AI summary (.md) button in both Pages Router and App Router when onCopyAiSummary is provided', async () => {
+    const user = userEvent.setup();
+    const onCopyAiSummary = jest.fn();
+
+    const { rerender } = render(
+      <Context.Provider
+        value={[
+          {
+            appData: {
+              nextjsRouter: ROUTER.Pages,
+              pageDataSize: 1000,
+              pageDataKeys: 2,
+              nextjsPagePath: '/docs',
+            },
+          },
+          jest.fn(),
+        ]}
+      >
+        <PageInfo onCopyAiSummary={onCopyAiSummary} />
+      </Context.Provider>
+    );
+
+    await user.click(screen.getByRole('button', { name: /copy ai summary \(\.md\)/i }));
+    expect(onCopyAiSummary).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <Context.Provider
+        value={[
+          {
+            appData: {
+              nextjsRouter: ROUTER.App,
+              nextjsPageData: [{ type: 'Data', key: '0', content: { hello: 'world' } }],
+            },
+          },
+          jest.fn(),
+        ]}
+      >
+        <PageInfo onCopyAiSummary={onCopyAiSummary} />
+      </Context.Provider>
+    );
+
+    await user.click(screen.getByRole('button', { name: /copy ai summary \(\.md\)/i }));
+    expect(onCopyAiSummary).toHaveBeenCalledTimes(2);
+
+    rerender(
+      <Context.Provider
+        value={[
+          {
+            appData: {
+              nextjsRouter: ROUTER.Pages,
+              pageDataSize: 1000,
+              pageDataKeys: 2,
+            },
+          },
+          jest.fn(),
+        ]}
+      >
+        <PageInfo />
+      </Context.Provider>
+    );
+
+    expect(
+      screen.queryByRole('button', { name: /copy ai summary \(\.md\)/i })
+    ).not.toBeInTheDocument();
+  });
 });

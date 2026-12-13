@@ -241,4 +241,38 @@ describe('ControlBar Component', () => {
     await user.click(screen.getByRole('button', { name: /sort: a-z/i }));
     expect(mockDispatch).toHaveBeenCalledWith(SetSortMode(SORT_MODE.ORIGINAL));
   });
+
+  it('renders Copy AI summary (.md) right after Copy full JSON without a pin button when onCopyAiSummary is provided', async () => {
+    const user = userEvent.setup();
+    const onCopyAiSummary = jest.fn();
+
+    const { rerender } = renderWithContext(
+      <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onCopyAiSummary={onCopyAiSummary} />
+    );
+
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+
+    const menuItems = screen.getAllByRole('menuitem');
+    const copyIndex = menuItems.findIndex((el) => /copy full json/i.test(el.textContent));
+    const copyAiIndex = menuItems.findIndex((el) =>
+      /copy ai summary \(\.md\)/i.test(el.textContent)
+    );
+    expect(copyIndex).toBeGreaterThanOrEqual(0);
+    expect(copyAiIndex).toBe(copyIndex + 1);
+
+    expect(screen.queryByRole('button', { name: /pin copy ai summary/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('menuitem', { name: /copy ai summary/i }));
+    expect(onCopyAiSummary).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    rerender(
+      <Context.Provider value={[mockContextValue, mockDispatch]}>
+        <ControlBar onCopy={jest.fn()} onExport={jest.fn()} />
+      </Context.Provider>
+    );
+
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    expect(screen.queryByRole('menuitem', { name: /copy ai summary/i })).not.toBeInTheDocument();
+  });
 });

@@ -24,6 +24,7 @@ import PinIcon from '../icons/PinIcon';
 import RefreshIcon from '../icons/RefreshIcon';
 import SizesIcon from '../icons/SizesIcon';
 import SortIcon from '../icons/SortIcon';
+import SparklesIcon from '../icons/SparklesIcon';
 import ToolsIcon from '../icons/ToolsIcon';
 
 import * as styles from './ControlBar.module.css';
@@ -49,6 +50,7 @@ const SORT_CYCLE = {
 function ControlBar({
   onExport,
   onCopy,
+  onCopyAiSummary,
   onShowInfo,
   onExpandAll,
   onCollapseAll,
@@ -77,6 +79,7 @@ function ControlBar({
   const handleOnCollapseClick = React.useCallback(() => onCollapseAll?.(), [onCollapseAll]);
   const handleOnExpandClick = React.useCallback(() => onExpandAll?.(), [onExpandAll]);
   const handleOnCopy = React.useCallback(() => onCopy?.(), [onCopy]);
+  const handleOnCopyAiSummary = React.useCallback(() => onCopyAiSummary?.(), [onCopyAiSummary]);
   const handleOnExportRawClick = React.useCallback(() => onExport?.(0), [onExport]);
   const handleOnExportFormattedClick = React.useCallback(() => onExport?.(2), [onExport]);
 
@@ -185,6 +188,21 @@ function ControlBar({
         onClick: handleOnCopy,
         closeOnClick: true,
       },
+      ...(onCopyAiSummary
+        ? [
+            {
+              id: 'copyAi',
+              group: 'export',
+              pinnable: false,
+              label: 'Copy AI summary (.md)',
+              ariaLabel: 'Copy AI summary',
+              tooltip: 'Copy compact Markdown summary for LLMs',
+              icon: <SparklesIcon />,
+              onClick: handleOnCopyAiSummary,
+              closeOnClick: true,
+            },
+          ]
+        : []),
       {
         id: 'exportRaw',
         group: 'export',
@@ -222,13 +240,15 @@ function ControlBar({
     handleOnExpandClick,
     handleOnCollapseClick,
     handleOnCopy,
+    onCopyAiSummary,
+    handleOnCopyAiSummary,
     handleOnExportRawClick,
     handleOnExportFormattedClick,
   ]);
 
   const pinnedSet = React.useMemo(() => new Set(pinnedTools), [pinnedTools]);
   const pinnedList = React.useMemo(
-    () => tools.filter((tool) => pinnedSet.has(tool.id)),
+    () => tools.filter((tool) => tool.pinnable !== false && pinnedSet.has(tool.id)),
     [tools, pinnedSet]
   );
   const treeTools = React.useMemo(() => tools.filter((tool) => tool.group === 'tree'), [tools]);
@@ -263,18 +283,20 @@ function ControlBar({
             </span>
           )}
         </button>
-        <button
-          type="button"
-          className={`${styles.pin} ${isPinned ? styles.pinned : ''}`}
-          onClick={(event) => handleTogglePin(tool.id, event)}
-          aria-pressed={isPinned}
-          aria-label={
-            isPinned ? `Unpin ${tool.label} from toolbar` : `Pin ${tool.label} to toolbar`
-          }
-          title={isPinned ? 'Unpin from toolbar' : 'Pin to toolbar'}
-        >
-          <PinIcon width="14" height="14" filled={isPinned} />
-        </button>
+        {tool.pinnable !== false && (
+          <button
+            type="button"
+            className={`${styles.pin} ${isPinned ? styles.pinned : ''}`}
+            onClick={(event) => handleTogglePin(tool.id, event)}
+            aria-pressed={isPinned}
+            aria-label={
+              isPinned ? `Unpin ${tool.label} from toolbar` : `Pin ${tool.label} to toolbar`
+            }
+            title={isPinned ? 'Unpin from toolbar' : 'Pin to toolbar'}
+          >
+            <PinIcon width="14" height="14" filled={isPinned} />
+          </button>
+        )}
       </div>
     );
   };
@@ -345,6 +367,7 @@ function ControlBar({
 
 ControlBar.propTypes = {
   onCopy: PropTypes.func.isRequired,
+  onCopyAiSummary: PropTypes.func,
   onExport: PropTypes.func.isRequired,
   onShowInfo: PropTypes.func,
   onExpandAll: PropTypes.func,

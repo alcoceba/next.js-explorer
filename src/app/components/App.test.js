@@ -7,7 +7,12 @@ import * as copyHelper from '../utils/copy';
 import { ROUTER } from '../../helpers/constants';
 
 jest.mock('../utils/context');
-jest.mock('../utils/object');
+jest.mock('../utils/object', () => ({
+  ...jest.requireActual('../utils/object'),
+  getObjKeysCount: jest.fn(),
+  getObjSize: jest.fn(),
+  exportJson: jest.fn(),
+}));
 jest.mock('../utils/copy', () => ({
   ...jest.requireActual('../utils/copy'),
   copyToClipboard: jest.fn().mockResolvedValue(true),
@@ -620,5 +625,36 @@ describe('App Component', () => {
     expect(screen.getByText('next/image · 2')).toBeInTheDocument();
     expect(screen.getByText('next/font · 1')).toBeInTheDocument();
     expect(screen.getByText('25 ms')).toBeInTheDocument();
+  });
+
+  it('should copy compact AI Markdown summary from Tools menu and Inspector Drawer with toast', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /tools menu/i })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /copy ai summary/i }));
+
+    await waitFor(() => {
+      expect(copyHelper.copyToClipboard).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('AI summary copied to clipboard!')).toBeInTheDocument();
+    });
+
+    const copiedMarkdown = copyHelper.copyToClipboard.mock.calls[0][0];
+    expect(copiedMarkdown).toContain('# Next.js Page Snapshot');
+    expect(copiedMarkdown).toContain('- **Router:** Pages Router');
+    expect(copiedMarkdown).toContain('- **Versions:** Next.js v14.0.0 · React v19.0.0');
+    expect(copiedMarkdown).toContain('- **Page:** `/dashboard`');
+
+    copyHelper.copyToClipboard.mockClear();
+    await user.click(screen.getByRole('button', { name: /copy ai summary/i }));
+
+    await waitFor(() => {
+      expect(copyHelper.copyToClipboard).toHaveBeenCalledWith(copiedMarkdown);
+      expect(screen.getByText('AI summary copied to clipboard!')).toBeInTheDocument();
+    });
   });
 });
