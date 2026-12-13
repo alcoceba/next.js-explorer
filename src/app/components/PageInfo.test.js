@@ -323,7 +323,7 @@ describe('PageInfo Component', () => {
     );
   });
 
-  it('should render Copy AI summary (.md) button in both Pages Router and App Router when onCopyAiSummary is provided', async () => {
+  it('should render Copy AI context split button in both Pages Router and App Router when onCopyAiSummary is provided', async () => {
     const user = userEvent.setup();
     const onCopyAiSummary = jest.fn();
 
@@ -341,11 +341,13 @@ describe('PageInfo Component', () => {
           jest.fn(),
         ]}
       >
-        <PageInfo onCopyAiSummary={onCopyAiSummary} />
+        <PageInfo onCopyAiSummary={onCopyAiSummary} aiEstimatedTokens={1840} />
       </Context.Provider>
     );
 
-    await user.click(screen.getByRole('button', { name: /copy ai summary \(\.md\)/i }));
+    const copyButton = screen.getByRole('button', { name: /copy ai context/i });
+    expect(copyButton).toHaveTextContent('~1.8k tok');
+    await user.click(copyButton);
     expect(onCopyAiSummary).toHaveBeenCalledTimes(1);
 
     rerender(
@@ -360,11 +362,13 @@ describe('PageInfo Component', () => {
           jest.fn(),
         ]}
       >
-        <PageInfo onCopyAiSummary={onCopyAiSummary} />
+        <PageInfo onCopyAiSummary={onCopyAiSummary} aiEstimatedTokens={420} />
       </Context.Provider>
     );
 
-    await user.click(screen.getByRole('button', { name: /copy ai summary \(\.md\)/i }));
+    const appCopyButton = screen.getByRole('button', { name: /copy ai context/i });
+    expect(appCopyButton).toHaveTextContent('~420 tok');
+    await user.click(appCopyButton);
     expect(onCopyAiSummary).toHaveBeenCalledTimes(2);
 
     rerender(
@@ -384,8 +388,86 @@ describe('PageInfo Component', () => {
       </Context.Provider>
     );
 
-    expect(
-      screen.queryByRole('button', { name: /copy ai summary \(\.md\)/i })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /copy ai context/i })).not.toBeInTheDocument();
+  });
+
+  it('should open AI copy options popover, select budget presets, and toggle focus context label', async () => {
+    const user = userEvent.setup();
+    const onCopyAiSummary = jest.fn();
+    const onAiCopyBudgetChange = jest.fn();
+    const onAiCopyFocusContextChange = jest.fn();
+
+    const { rerender } = render(
+      <Context.Provider
+        value={[
+          {
+            appData: {
+              nextjsRouter: ROUTER.Pages,
+              pageDataSize: 1000,
+              pageDataKeys: 2,
+            },
+          },
+          jest.fn(),
+        ]}
+      >
+        <PageInfo
+          onCopyAiSummary={onCopyAiSummary}
+          aiCopyBudget="balanced"
+          onAiCopyBudgetChange={onAiCopyBudgetChange}
+          aiCopyFocusContext={false}
+          onAiCopyFocusContextChange={onAiCopyFocusContextChange}
+          aiEstimatedTokens={1200}
+          hasActiveSearch={false}
+        />
+      </Context.Provider>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'AI copy options' }));
+    const dialog = screen.getByRole('dialog', { name: 'AI copy options' });
+    expect(dialog).toBeInTheDocument();
+
+    const compactBtn = screen.getByRole('button', { name: /Compact · ~500 tok/i });
+    const balancedBtn = screen.getByRole('button', { name: /Balanced · ~2k tok/i });
+    const detailedBtn = screen.getByRole('button', { name: /Detailed · ~8k tok/i });
+
+    expect(compactBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(balancedBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(detailedBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(detailedBtn);
+    expect(onAiCopyBudgetChange).toHaveBeenCalledWith('detailed');
+
+    const focusCheckbox = screen.getByRole('checkbox', { name: 'Only expanded nodes' });
+    expect(focusCheckbox).not.toBeChecked();
+    await user.click(focusCheckbox);
+    expect(onAiCopyFocusContextChange).toHaveBeenCalledWith(true);
+
+    rerender(
+      <Context.Provider
+        value={[
+          {
+            appData: {
+              nextjsRouter: ROUTER.Pages,
+              pageDataSize: 1000,
+              pageDataKeys: 2,
+            },
+          },
+          jest.fn(),
+        ]}
+      >
+        <PageInfo
+          onCopyAiSummary={onCopyAiSummary}
+          aiCopyBudget="detailed"
+          onAiCopyBudgetChange={onAiCopyBudgetChange}
+          aiCopyFocusContext={true}
+          onAiCopyFocusContextChange={onAiCopyFocusContextChange}
+          aiEstimatedTokens={4200}
+          hasActiveSearch={true}
+        />
+      </Context.Provider>
+    );
+
+    const searchCheckbox = screen.getByRole('checkbox', { name: 'Only search matches' });
+    expect(searchCheckbox).toBeChecked();
   });
 });

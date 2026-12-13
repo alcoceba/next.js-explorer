@@ -15,6 +15,7 @@ import App from './App';
 import * as helpers from '../utils/context';
 import * as objectHelpers from '../utils/object';
 import * as copyHelper from '../utils/copy';
+import * as config from '../utils/config';
 import { MESSAGE_TYPE, ROUTER } from '../../helpers/constants';
 import { computeDataFingerprint } from '../../helpers/fingerprint';
 
@@ -43,6 +44,8 @@ jest.mock('../utils/config', () => {
     setPinnedTools: jest.fn(),
     getSearchRegex: jest.fn().mockResolvedValue({ searchRegex: false }),
     setSearchRegex: jest.fn().mockResolvedValue(),
+    getAiCopyBudget: jest.fn().mockResolvedValue('balanced'),
+    setAiCopyBudget: jest.fn().mockResolvedValue(),
   };
 });
 
@@ -641,7 +644,7 @@ describe('App Component', () => {
     expect(screen.getByText('25 ms')).toBeInTheDocument();
   });
 
-  it('should copy compact AI Markdown summary from Tools menu and Inspector Drawer with toast', async () => {
+  it('should copy budgeted AI context from Tools menu and Inspector split button with token toast', async () => {
     const user = userEvent.setup();
     render(<App />);
 
@@ -654,7 +657,7 @@ describe('App Component', () => {
 
     await waitFor(() => {
       expect(copyHelper.copyToClipboard).toHaveBeenCalledTimes(1);
-      expect(screen.getByText('AI summary copied to clipboard!')).toBeInTheDocument();
+      expect(screen.getByText(/AI context copied \(~\d+(?:\.\d+)?k? tok\)!/)).toBeInTheDocument();
     });
 
     const copiedMarkdown = copyHelper.copyToClipboard.mock.calls[0][0];
@@ -662,14 +665,28 @@ describe('App Component', () => {
     expect(copiedMarkdown).toContain('- **Router:** Pages Router');
     expect(copiedMarkdown).toContain('- **Versions:** Next.js v14.0.0 · React v19.0.0');
     expect(copiedMarkdown).toContain('- **Page:** `/dashboard`');
+    expect(copiedMarkdown).toContain('## Data Excerpt');
 
     copyHelper.copyToClipboard.mockClear();
-    await user.click(screen.getByRole('button', { name: /copy ai summary/i }));
+    await user.click(screen.getByRole('button', { name: /copy ai context/i }));
 
     await waitFor(() => {
       expect(copyHelper.copyToClipboard).toHaveBeenCalledWith(copiedMarkdown);
-      expect(screen.getByText('AI summary copied to clipboard!')).toBeInTheDocument();
+      expect(screen.getByText(/AI context copied \(~\d+(?:\.\d+)?k? tok\)!/)).toBeInTheDocument();
     });
+
+    // Switch to Compact preset via split-button popover and copy schema output
+    await user.click(screen.getByRole('button', { name: 'AI copy options' }));
+    await user.click(screen.getByRole('button', { name: /Compact · ~500 tok/i }));
+    expect(config.setAiCopyBudget).toHaveBeenCalledWith('compact');
+
+    copyHelper.copyToClipboard.mockClear();
+    await user.click(screen.getByRole('button', { name: /copy ai context/i }));
+
+    await waitFor(() => {
+      expect(copyHelper.copyToClipboard).toHaveBeenCalledTimes(1);
+    });
+    expect(copyHelper.copyToClipboard.mock.calls[0][0]).toContain('## Data Schema');
   });
 
   it('shows stale indicator on SOURCE_TAB_UPDATED with changed fingerprint, ignores same/other-tab updates, and clears on refresh', async () => {

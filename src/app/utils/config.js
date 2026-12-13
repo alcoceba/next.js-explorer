@@ -41,6 +41,21 @@ export const getSearchRegex = async () => browser.storage.local.get('searchRegex
 export const setSearchRegex = async (enabled) =>
   browser.storage.local.set({ searchRegex: Boolean(enabled) });
 
+export const DEFAULT_AI_COPY_BUDGET = 'balanced';
+
+const VALID_AI_COPY_BUDGETS = new Set(['compact', 'balanced', 'detailed']);
+
+export const sanitizeAiCopyBudget = (value) =>
+  typeof value === 'string' && VALID_AI_COPY_BUDGETS.has(value) ? value : DEFAULT_AI_COPY_BUDGET;
+
+export const getAiCopyBudget = async () => {
+  const result = await browser.storage.local.get('aiCopyBudget');
+  return sanitizeAiCopyBudget(result?.aiCopyBudget);
+};
+
+export const setAiCopyBudget = async (budget) =>
+  browser.storage.local.set({ aiCopyBudget: sanitizeAiCopyBudget(budget) });
+
 export const getPinnedTools = async () => {
   const result = await browser.storage.local.get('pinnedTools');
   return sanitizePinnedTools(result?.pinnedTools);

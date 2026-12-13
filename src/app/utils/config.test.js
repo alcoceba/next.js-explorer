@@ -114,4 +114,34 @@ describe('config utils', () => {
       pinnedTools: ['refresh', 'expand'],
     });
   });
+
+  it('sanitizeAiCopyBudget validates presets and falls back to balanced', () => {
+    expect(config.DEFAULT_AI_COPY_BUDGET).toBe('balanced');
+    expect(config.sanitizeAiCopyBudget('compact')).toBe('compact');
+    expect(config.sanitizeAiCopyBudget('balanced')).toBe('balanced');
+    expect(config.sanitizeAiCopyBudget('detailed')).toBe('detailed');
+    expect(config.sanitizeAiCopyBudget('invalid')).toBe('balanced');
+    expect(config.sanitizeAiCopyBudget(null)).toBe('balanced');
+    expect(config.sanitizeAiCopyBudget(undefined)).toBe('balanced');
+    expect(config.sanitizeAiCopyBudget(123)).toBe('balanced');
+  });
+
+  it('getAiCopyBudget reads and sanitizes aiCopyBudget from browser.storage.local', async () => {
+    await expect(config.getAiCopyBudget()).resolves.toBe('balanced');
+    expect(browser.storage.local.get).toHaveBeenCalledWith('aiCopyBudget');
+
+    browser.storage.local.get.mockResolvedValueOnce({ aiCopyBudget: 'detailed' });
+    await expect(config.getAiCopyBudget()).resolves.toBe('detailed');
+
+    browser.storage.local.get.mockResolvedValueOnce({ aiCopyBudget: 'bogus' });
+    await expect(config.getAiCopyBudget()).resolves.toBe('balanced');
+  });
+
+  it('setAiCopyBudget sanitizes and persists aiCopyBudget to browser.storage.local', async () => {
+    await config.setAiCopyBudget('compact');
+    expect(browser.storage.local.set).toHaveBeenCalledWith({ aiCopyBudget: 'compact' });
+
+    await config.setAiCopyBudget('unknown');
+    expect(browser.storage.local.set).toHaveBeenCalledWith({ aiCopyBudget: 'balanced' });
+  });
 });

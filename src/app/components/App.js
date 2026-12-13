@@ -2,7 +2,7 @@ import React from 'react';
 import browser from 'webextension-polyfill';
 import { MESSAGE_TYPE, ROUTER } from '../../helpers/constants';
 import { computeDataFingerprint } from '../../helpers/fingerprint';
-import { buildAiSummary } from '../utils/aiSummary';
+import { buildAiSummaryResult, formatTokenCount } from '../utils/aiSummary';
 import { checkTabContextUpdates, getContext, refreshTabContext } from '../utils/context';
 import { copyToClipboard, serializeValueForCopy } from '../utils/copy';
 import { resolveFlightData } from '../utils/flightView';
@@ -192,11 +192,17 @@ function AppContent() {
     await copyToClipboard(JSON.stringify(json));
   }, [json]);
 
-  const handleCopyAiSummary = React.useCallback(async () => {
-    const summary = buildAiSummary({ appData, json, flightViewMode });
-    toastRef.current?.show('AI summary copied to clipboard!');
-    await copyToClipboard(summary);
-  }, [appData, json, flightViewMode]);
+  const handleCopyAiSummary = React.useCallback(
+    async (summaryResult) => {
+      const result =
+        summaryResult && typeof summaryResult.markdown === 'string'
+          ? summaryResult
+          : buildAiSummaryResult({ appData, json, flightViewMode });
+      toastRef.current?.show(`AI context copied (${formatTokenCount(result.estimatedTokens)})!`);
+      await copyToClipboard(result.markdown);
+    },
+    [appData, json, flightViewMode]
+  );
 
   const handleExport = React.useCallback((space) => exportJson(json, space), [json]);
 

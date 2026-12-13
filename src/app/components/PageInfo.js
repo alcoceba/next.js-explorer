@@ -2,12 +2,16 @@ import PropTypes from 'prop-types';
 import React from 'react';
 import { Context } from '../context/context';
 import Badge, { Variant } from './core/badge/Badge';
+import Popover from './core/popover/Popover';
 import FlightHelp from './FlightHelp';
+import CheckIcon from '../icons/CheckIcon';
+import ChevronDownIcon from '../icons/ChevronDownIcon';
 import CopyIcon from '../icons/CopyIcon';
 import SparklesIcon from '../icons/SparklesIcon';
 import * as styles from './PageInfo.module.css';
 import { DEFAULT_SIZE, ROUTER, THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
 import { deriveRenderingStrategy } from '../../background/utils/pageInsights';
+import { AI_COPY_BUDGET, AI_COPY_BUDGET_OPTIONS, formatTokenCount } from '../utils/aiSummary';
 import { copyToClipboard } from '../utils/copy';
 import { getLargestFlightChunks, summarizeFlightData } from '../utils/flightView';
 import { formatSize, getLargestProps } from '../utils/object';
@@ -174,7 +178,119 @@ BuildFeaturesSection.propTypes = {
   onCopy: PropTypes.func,
 };
 
-function PageInfo({ onSelectHotspot, onCopy, onCopyAiSummary }) {
+function AiCopySplitButton({
+  onCopyAiSummary,
+  aiCopyBudget = AI_COPY_BUDGET.BALANCED,
+  onAiCopyBudgetChange,
+  aiCopyFocusContext = false,
+  onAiCopyFocusContextChange,
+  aiEstimatedTokens = null,
+  hasActiveSearch = false,
+}) {
+  const [optionsOpen, setOptionsOpen] = React.useState(false);
+  const handleCloseOptions = React.useCallback(() => setOptionsOpen(false), []);
+
+  const tokenLabel =
+    typeof aiEstimatedTokens === 'number' && Number.isFinite(aiEstimatedTokens)
+      ? formatTokenCount(aiEstimatedTokens)
+      : null;
+
+  return (
+    <div className={styles.actions}>
+      <div className={styles.aisplit}>
+        <button
+          type="button"
+          className={styles.aimain}
+          onClick={onCopyAiSummary}
+          title="Copy Markdown context for LLMs"
+        >
+          <SparklesIcon width="15" height="15" />
+          <span>Copy AI context</span>
+          {tokenLabel && <span className={styles.aitokens}>{tokenLabel}</span>}
+        </button>
+
+        <Popover
+          open={optionsOpen}
+          onClose={handleCloseOptions}
+          role="dialog"
+          align="right"
+          ariaLabel="AI copy options"
+          trigger={
+            <button
+              type="button"
+              className={`${styles.aicaret} ${optionsOpen ? styles.aicaretopen : ''}`}
+              onClick={() => setOptionsOpen((prev) => !prev)}
+              aria-label="AI copy options"
+              title="AI copy options"
+            >
+              <ChevronDownIcon width="14" height="14" />
+            </button>
+          }
+        >
+          <div className={styles.aipopover}>
+            <span className={styles.aipopovertitle}>Token budget</span>
+            {AI_COPY_BUDGET_OPTIONS.map((option) => {
+              const isActive = option.id === aiCopyBudget;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={`${styles.budgetoption} ${isActive ? styles.budgetactive : ''}`}
+                  aria-pressed={isActive}
+                  onClick={() => onAiCopyBudgetChange?.(option.id)}
+                >
+                  <span className={styles.budgettop}>
+                    <span className={styles.budgetlabel}>
+                      {option.label} · {option.approxTokens}
+                    </span>
+                    {isActive && (
+                      <CheckIcon width="14" height="14" className={styles.budgetcheck} />
+                    )}
+                  </span>
+                  <span className={styles.budgetdesc}>{option.description}</span>
+                </button>
+              );
+            })}
+
+            <div className={styles.aidivider} role="separator" />
+
+            <label className={styles.focustoggle}>
+              <input
+                type="checkbox"
+                className={styles.focuscheckbox}
+                checked={Boolean(aiCopyFocusContext)}
+                onChange={(event) => onAiCopyFocusContextChange?.(event.target.checked)}
+              />
+              <span>{hasActiveSearch ? 'Only search matches' : 'Only expanded nodes'}</span>
+            </label>
+          </div>
+        </Popover>
+      </div>
+    </div>
+  );
+}
+
+AiCopySplitButton.propTypes = {
+  onCopyAiSummary: PropTypes.func.isRequired,
+  aiCopyBudget: PropTypes.oneOf(Object.values(AI_COPY_BUDGET)),
+  onAiCopyBudgetChange: PropTypes.func,
+  aiCopyFocusContext: PropTypes.bool,
+  onAiCopyFocusContextChange: PropTypes.func,
+  aiEstimatedTokens: PropTypes.number,
+  hasActiveSearch: PropTypes.bool,
+};
+
+function PageInfo({
+  onSelectHotspot,
+  onCopy,
+  onCopyAiSummary,
+  aiCopyBudget = AI_COPY_BUDGET.BALANCED,
+  onAiCopyBudgetChange,
+  aiCopyFocusContext = false,
+  onAiCopyFocusContextChange,
+  aiEstimatedTokens = null,
+  hasActiveSearch = false,
+}) {
   const [{ appData }] = React.useContext(Context);
   const isAppRouter = appData.nextjsRouter === ROUTER.App;
 
@@ -282,17 +398,15 @@ function PageInfo({ onSelectHotspot, onCopy, onCopyAiSummary }) {
         </section>
 
         {onCopyAiSummary && (
-          <div className={styles.actions}>
-            <button
-              type="button"
-              className={styles.ai}
-              onClick={onCopyAiSummary}
-              title="Copy compact Markdown summary for LLMs"
-            >
-              <SparklesIcon width="15" height="15" />
-              <span>Copy AI summary (.md)</span>
-            </button>
-          </div>
+          <AiCopySplitButton
+            onCopyAiSummary={onCopyAiSummary}
+            aiCopyBudget={aiCopyBudget}
+            onAiCopyBudgetChange={onAiCopyBudgetChange}
+            aiCopyFocusContext={aiCopyFocusContext}
+            onAiCopyFocusContextChange={onAiCopyFocusContextChange}
+            aiEstimatedTokens={aiEstimatedTokens}
+            hasActiveSearch={hasActiveSearch}
+          />
         )}
 
         <details className={styles.guide}>
@@ -384,17 +498,15 @@ function PageInfo({ onSelectHotspot, onCopy, onCopyAiSummary }) {
       )}
 
       {onCopyAiSummary && (
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.ai}
-            onClick={onCopyAiSummary}
-            title="Copy compact Markdown summary for LLMs"
-          >
-            <SparklesIcon width="15" height="15" />
-            <span>Copy AI summary (.md)</span>
-          </button>
-        </div>
+        <AiCopySplitButton
+          onCopyAiSummary={onCopyAiSummary}
+          aiCopyBudget={aiCopyBudget}
+          onAiCopyBudgetChange={onAiCopyBudgetChange}
+          aiCopyFocusContext={aiCopyFocusContext}
+          onAiCopyFocusContextChange={onAiCopyFocusContextChange}
+          aiEstimatedTokens={aiEstimatedTokens}
+          hasActiveSearch={hasActiveSearch}
+        />
       )}
     </div>
   );
@@ -404,6 +516,12 @@ PageInfo.propTypes = {
   onSelectHotspot: PropTypes.func,
   onCopy: PropTypes.func,
   onCopyAiSummary: PropTypes.func,
+  aiCopyBudget: PropTypes.oneOf(Object.values(AI_COPY_BUDGET)),
+  onAiCopyBudgetChange: PropTypes.func,
+  aiCopyFocusContext: PropTypes.bool,
+  onAiCopyFocusContextChange: PropTypes.func,
+  aiEstimatedTokens: PropTypes.number,
+  hasActiveSearch: PropTypes.bool,
 };
 
 export default PageInfo;
