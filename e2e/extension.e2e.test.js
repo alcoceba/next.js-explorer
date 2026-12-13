@@ -498,7 +498,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await explorerPage.keyboard.press('Escape');
     });
 
-    it('toggles theme and persists preference in browser.storage.local across tabs', async () => {
+    it('selects theme from popover and persists preference in browser.storage.local across tabs', async () => {
       const { page: page1, previousExplorerUrls: prev1 } = await openFixtureAndTrigger(
         browser,
         server.baseUrl,
@@ -511,13 +511,11 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       const initialTheme = await explorer1.evaluate(() => document.body.dataset.theme);
       expect(['dark', 'light']).toContain(initialTheme);
 
-      const expectedNextTheme = initialTheme === 'dark' ? 'light' : 'dark';
-      await clickByAriaLabel(explorer1, 'Toggle theme');
-      await explorer1.waitForFunction(
-        (expected) => document.body.dataset.theme === expected,
-        { timeout: 5000 },
-        expectedNextTheme
-      );
+      await clickByAriaLabel(explorer1, 'Theme');
+      await clickByText(explorer1, '[role="menuitemradio"]', 'Gruvbox');
+      await explorer1.waitForFunction(() => document.body.dataset.theme === 'gruvbox', {
+        timeout: 5000,
+      });
 
       // Open a second Explorer tab and verify the theme persisted in storage
       const { page: page2, previousExplorerUrls: prev2 } = await openFixtureAndTrigger(
@@ -530,7 +528,15 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await waitForText(explorer2, 'Welcome to Next.js Pages');
 
       const persistedTheme = await explorer2.evaluate(() => document.body.dataset.theme);
-      expect(persistedTheme).toBe(expectedNextTheme);
+      expect(persistedTheme).toBe('gruvbox');
+
+      // Switch back to System so storage stays clean for subsequent tests
+      await clickByAriaLabel(explorer2, 'Theme');
+      await clickByText(explorer2, '[role="menuitemradio"]', 'System');
+      await explorer2.waitForFunction(
+        () => ['dark', 'light'].includes(document.body.dataset.theme),
+        { timeout: 5000 }
+      );
     });
 
     it('toggles Show/Hide sizes in tree and persists setting in browser.storage.local', async () => {

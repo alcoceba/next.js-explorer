@@ -35,7 +35,7 @@ const InitialState = {
 
   expandedPaths: new Set(),
 
-  theme: THEME.Dark,
+  theme: THEME.System,
 
   showSizes: false,
   showPageInfo: false,
