@@ -219,7 +219,8 @@ Upload the following assets to the Chrome Web Store Developer Dashboard (screens
 | `store-assets/screenshots/01-app-router-rsc-inspector.png` | 1280×800 | Screenshot 1 (CWS + AMO) | Inspect Next.js App Router RSC Flight payloads (Raw & Resolved views) alongside the always-open resizable Inspector showing client modules, build features, and Server Timing. |
 | `store-assets/screenshots/02-pages-router-hotspots.png` | 1280×800 | Screenshot 2 (CWS + AMO) | Analyze Pages Router `__NEXT_DATA__` payloads with Largest Property Hotspots, exact byte sizes, non-mutating sorting, and one-click jump directly into the tree. |
 | `store-assets/screenshots/03-regex-search-and-filter.png` | 1280×800 | Screenshot 3 (CWS + AMO) | Search large Next.js payloads fast with Regex (`.*`) mode, Match Filter, sticky breadcrumbs, inline sizes, and one-click Copy Value, Copy JSON, or Copy Path actions. |
-| `store-assets/screenshots/04-guide-and-themes.png` | 1280×800 | Screenshot 4 (CWS + AMO) | Built-in Inspector Guide tab and 7 curated themes (System, Dark, Light, Midnight, Dracula, Gruvbox, and Warm Light) with live "New data available" refresh. |
+| `store-assets/screenshots/04-guide-and-themes.png` | 1280×800 | Screenshot 4 (CWS + AMO) | Built-in Inspector Guide tab and 7 curated themes (System, Dark, Light, Midnight, Dracula, Gruvbox, and Warm Light). |
+| `store-assets/screenshots/05-instant-detection-and-privacy.png` | 1280×800 | Screenshot 5 (CWS + AMO) | Instant toolbar payload status (green ≤ 128 KB, red > 128 KB), live "New data available" refresh indicator, and 100% local privacy with zero telemetry. |
 | `store-assets/promo/small-promo-440x280.png` | 440×280 | Small Promo Tile (CWS) | Next.js Explorer v2.0 — App Router RSC Flight & Pages Router `__NEXT_DATA__` Inspector. |
 | `store-assets/promo/marquee-1400x560.png` | 1400×560 | Marquee Promo Tile (CWS) | Next.js Explorer v2.0 — Inspect Next.js App Router & Pages Router payloads, sizes, client modules, hotspots, and runtime insights locally in your browser. |
 
@@ -244,7 +245,7 @@ Upload the following assets to the Chrome Web Store Developer Dashboard (screens
   - [ ] Confirm Extension Name (`Next.js Explorer - NextJS App & Pages Router`) and Short Description (125 chars, auto-populated from manifest).
   - [ ] Paste the **Detailed Description** and **What's New in v2.0.0** copy from Section 1.
   - [ ] Confirm Category is **Developer Tools** and Language is **English**.
-  - [ ] Upload all 4 screenshots (`1280×800`) from `store-assets/screenshots/`.
+  - [ ] Upload all 5 screenshots (`1280×800`) from `store-assets/screenshots/`.
   - [ ] Upload Small Promo Tile (`440×280`) and Marquee Promo Tile (`1400×560`) from `store-assets/promo/`.
 - [ ] **Privacy Practices tab:**
   - [ ] Paste the **Single Purpose Statement**.
