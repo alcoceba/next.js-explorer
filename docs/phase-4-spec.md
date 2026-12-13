@@ -19,10 +19,12 @@ flowchart TD
   T4 --> T5
   T3 --> T7["4.7 p4-resizable-inspector\nInspector sempre obert (sense botó) + resize horitzontal persistit"]
   T5 --> T7
+  T5 --> T8["4.8 p4-refresh-stale-indicator\nAvís visual i mini tooltip al Refresh quan hi ha dades noves"]
 
-  T2 --> REL["4.8 release-packaging\nBump versions + QA + Chrome/Firefox zips"]
+  T2 --> REL["4.9 release-packaging\nBump versions + QA + Chrome/Firefox zips"]
   T6 --> REL
   T7 --> REL
+  T8 --> REL
 ```
 
 - **Wave 1 (en paral·lel, worktrees separats):** `4.1`, `4.2`, `4.4`, `4.6`.
@@ -288,7 +290,41 @@ Funció `buildAiSummary({ appData, json, flightViewMode })` que genera un resum 
 
 ---
 
-## Tasca 4.8 — Empaquetat i Checklist de Release (Final Fase 4)
+## Tasca 4.8 — Refresh Stale-Data Indicator (Canvi de Color + Mini Tooltip)
+
+**Worktree / branca:** `p4-refresh-stale-indicator`
+
+### 1. Detecció lleugera de dades noves a la pestanya origen (zero polling, zero permisos nous)
+- Afegir nous tipus de missatge a `src/helpers/constants.js`:
+  - `MESSAGE_TYPE.SOURCE_TAB_UPDATED = 'source-tab-updated'`
+  - `MESSAGE_TYPE.CHECK_TAB_UPDATES = 'check-tab-updates'`
+- Crear helper pur `computeDataFingerprint(rawAppData)` (a `src/helpers/fingerprint.js` o `src/background/utils/handlers.js` / `src/app/utils/context.js`) que calculi una signatura ràpida i estable de les dades (`router`, `page.url`, `next.v`, mida/longitud i serialització o hash FNV-1a ràpid de `next.data`).
+- A `src/background/index.js` i `src/background/utils/handlers.js`:
+  - Quan `onTabUpdated` inspecciona `tabId` i obté dades Next.js, notificar de forma *best-effort* (`browser.runtime.sendMessage({ type: MESSAGE_TYPE.SOURCE_TAB_UPDATED, tabId, fingerprint }).catch(() => {})`) perquè qualsevol pestanya d'Explorer vinculada a `tabId` ho sàpiga a l'instant.
+  - Afegir handler `checkTabUpdates(tabId, currentFingerprint)` per a `MESSAGE_TYPE.CHECK_TAB_UPDATES`: re-inspecciona `tabId` i retorna `{ ok: true, hasChanges: latestFingerprint !== currentFingerprint }` (per capturar també navegacions SPA client-side sense recàrrega completa).
+- A `src/app/utils/context.js` i `src/app/components/App.js`:
+  - Guardar el `fingerprint` de les dades actualment renderitzades (`currentFingerprintRef`).
+  - Subscriure's a `browser.runtime.onMessage` per rebre `SOURCE_TAB_UPDATED` del mateix `sourceTabId` (`?id=`): si `fingerprint !== currentFingerprintRef.current`, activar `hasNewData = true`.
+  - En recuperar el focus / visibilitat de la pestanya (`visibilitychange` quan `document.visibilityState === 'visible'` o `window.focus`, amb throttle lleuger de p. ex. 1.5s), consultar `checkTabUpdates(sourceTabId, currentFingerprintRef.current)` i activar `hasNewData = true` si han canviat les dades.
+  - En prémer **Refresh** i carregar les dades noves, actualitzar `currentFingerprintRef` i netejar `hasNewData = false`.
+
+### 2. Feedback visual al botó Refresh i mini tooltip (`ControlBar.js` & `ControlBar.module.css`)
+- Propagar `hasNewData = false` de `App.js` → `Viewer.js` → `ControlBar.js`.
+- Quan `hasNewData === true`:
+  - El botó **Refresh** (si està pinejat a la toolbar) canvia de color a estat destacat **verd/primari** (`--color-primary` / `--color-primary-soft` / `--color-primary-border`, diferenciat del groc/amber dels toggles) amb un petit punt indicador animat.
+  - El tooltip del botó passa a `"New data available — click to refresh"`.
+  - Es mostra un **mini tooltip/callout flotant discret** (`"New data available"`) ancorat sota el botó Refresh (o sota el botó `Tools` si l'usuari ha despinejat Refresh), clicable per fer refresh directament (amb `role="status"` i tancable/neteja automàticament en refrescar).
+  - Dins el menú `Tools`, la fila `Refresh data` mostra el badge `New` destacat.
+
+### Criteris d'acceptació (4.8)
+- [ ] Si la pestanya origen recarrega o navega a noves dades, el botó Refresh canvia de color i mostra el mini tooltip `"New data available"`.
+- [ ] En clicar Refresh (o el mini tooltip), les dades s'actualitzen i tant el color destacat com el mini tooltip desapareixen.
+- [ ] Si les dades no han canviat (mateix fingerprint), no es dispara cap fals positiu.
+- [ ] Tests unitaris complets (`handlers.test.js`, `context.test.js`, `App.test.js`, `ControlBar.test.js`).
+
+---
+
+## Tasca 4.9 — Empaquetat i Checklist de Release (Final Fase 4)
 
 - [ ] Unificar/actualitzar versions a `manifest.chrome.json`, `manifest.firefox.json` i `package.json`.
 - [ ] Executar `npm audit`, `npm run lint`, `npm run format:check`, `npm test -- --ci --coverage`, `npm run test:e2e`, `npm run build`, `npm run build-storybook`.

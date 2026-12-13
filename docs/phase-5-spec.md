@@ -69,4 +69,26 @@ flowchart LR
 ## 5.5 Auditoria Automàtica de Payload (Heurístiques + IA Opcional)
 
 1. **Auditoria Heurística Local (determinista, zero API keys):** regles locals a l'Inspector per detectar payloads > 128 KB, strings HTML/SVG/base64 gegants (> 10 KB), dades duplicades entre chunks RSC i excés de client modules inicials.
-2. ***(Opcional / Baixa prioritat)* Explicació amb IA local / BYOK:** integració opcional amb Chrome Built-in AI (`Prompt API`) o clau API de l'usuari sobre `aiSummary.js`.
+2. ***(Opcional / Baixa prioritat)* Explicació amb IA local / BYOK:** integració opcional amb Chrome Built-in AI (`Prompt API`) o clau API pròpia de l'usuari sobre `aiSummary.js`.
+
+---
+
+## 5.6 Feedback d'Usuari 100% Anònim (Útil / No útil)
+
+**Objectiu:** Saber si Next.js Explorer aporta valor real als usuaris amb **privacitat absoluta (zero tracking, zero cookies, zero PII, zero SDKs d'analítica, zero telemetria en segon pla)** i compliment estricte de les polítiques de Chrome Web Store i Firefox AMO.
+
+### Regles d'experiència (no intrusiu)
+- Comptador local d'usos a `browser.storage.local` (p. ex. `openCount`); el micro-prompt només es mostra **1 vegada** després de ~5–10 usos reals, mai el primer dia.
+- Un sol botó de `Dismiss` permanent (`feedbackDismissed: true`) perquè no torni a molestar mai més.
+- Mai s'envia res automàticament: només passa una acció si l'usuari clica explícitament.
+
+### Opcions d'implementació a decidir a Fase 5
+
+| Opció | Com funciona | Pros | Contres |
+| :--- | :--- | :--- | :--- |
+| **A. Zero-Infra (Stores + GitHub)** | Micro-banner discret al Footer/Inspector: *"Is Next.js Explorer useful?"* → **👍 Yes** (enllaç directe a valorar a Chrome Web Store / Firefox AMO) · **👎 Could be better** (obre plantilla de GitHub Discussions/Issues pre-omplerta sense dades personals). | 0 servidors, 0 costos, 0 dades transmeses, 0 canvis a la política de privacitat. | Només mesures els usuaris que fan el pas extra a la botiga o GitHub. |
+| **B. Micro-Endpoint Anònim (Cloudflare Worker + KV/D1)** | En clicar 👍 o 👎 fa un únic `POST` explícit amb payload mínim: `{ vote: "up" \| "down", version, browser }` (+ text lliure opcional). Sense guardar IP, sense User-Agent, sense ID d'usuari ni URL inspeccionada. | Taxa de resposta molt més alta (1 clic dins l'app) i mètrica agregada real (`up` vs `down` per versió). | Cal desplegar i mantenir un petit Worker gratuït (Cloudflare/Vercel) i documentar-ho a la Privacy Policy. |
+| **C. Híbrid (Recomanada)** | Vot anònim d'1 clic (Opció B) + si vota **👍**, suggerir opcionalment deixar review a la botiga; si vota **👎**, oferir camp curt opcional o enllaç a GitHub Issues. | Màxim senyal quantitatiu + feedback qualitatiu accionable mantenint anonimat total. | Requereix el micro-endpoint gratuït de l'Opció B. |
+
+**Estat:** `TBD — Decidir entre Opció A (zero-infra) i Opció C (híbrid amb Cloudflare Worker) a l'inici de Fase 5`.
+
