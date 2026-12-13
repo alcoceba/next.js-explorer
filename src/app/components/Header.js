@@ -5,6 +5,7 @@ import { Context } from '../context/context';
 
 import * as styles from './Header.module.css';
 import Badge, { Variant as BadgeVariant } from './core/badge/Badge';
+import BookOpenIcon from '../icons/BookOpenIcon';
 import BrandLogo from '../icons/BrandLogo';
 import CheckIcon from '../icons/CheckIcon';
 import ChevronDownIcon from '../icons/ChevronDownIcon';
@@ -88,8 +89,16 @@ function Header() {
           target="_blank"
           rel="noreferrer"
           href={`https://nextjs.org/docs/${isAppRouter ? 'app' : 'pages'}`}
+          title={
+            isAppRouter
+              ? 'Open Next.js App Router documentation'
+              : 'Open Next.js Pages Router documentation'
+          }
         >
-          {isAppRouter ? 'APP' : 'Pages'} Router
+          <span className={styles.router}>
+            <BookOpenIcon width="12" height="12" className={styles.book} />
+            <span>{isAppRouter ? 'APP' : 'Pages'} Router</span>
+          </span>
         </Badge>
         {version && (
           <Badge
@@ -98,6 +107,7 @@ function Header() {
             target="_blank"
             rel="noreferrer"
             href="https://nextjs.org/blog"
+            title="Open Next.js release blog"
           >
             v{version}
           </Badge>
@@ -109,6 +119,7 @@ function Header() {
             target="_blank"
             rel="noreferrer"
             href="https://react.dev/"
+            title="Open React documentation"
           >
             v{react}
           </Badge>

@@ -2,6 +2,7 @@ import PropTypes from 'prop-types';
 import React from 'react';
 import { Context } from '../context/context';
 import Badge, { Variant } from './core/badge/Badge';
+import FlightHelp from './FlightHelp';
 import CopyIcon from '../icons/CopyIcon';
 import SparklesIcon from '../icons/SparklesIcon';
 import * as styles from './PageInfo.module.css';
@@ -284,7 +285,7 @@ function PageInfo({ onSelectHotspot, onCopy, onCopyAiSummary }) {
           <div className={styles.actions}>
             <button
               type="button"
-              className={styles.summary}
+              className={styles.ai}
               onClick={onCopyAiSummary}
               title="Copy compact Markdown summary for LLMs"
             >
@@ -293,6 +294,13 @@ function PageInfo({ onSelectHotspot, onCopy, onCopyAiSummary }) {
             </button>
           </div>
         )}
+
+        <details className={styles.guide}>
+          <summary className={styles.summary}>About Raw Flight vs Resolved</summary>
+          <div className={styles.body}>
+            <FlightHelp compact />
+          </div>
+        </details>
       </div>
     );
   }
@@ -379,7 +387,7 @@ function PageInfo({ onSelectHotspot, onCopy, onCopyAiSummary }) {
         <div className={styles.actions}>
           <button
             type="button"
-            className={styles.summary}
+            className={styles.ai}
             onClick={onCopyAiSummary}
             title="Copy compact Markdown summary for LLMs"
           >

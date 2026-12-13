@@ -181,37 +181,47 @@ describe('ControlBar Component', () => {
     expect(screen.getByRole('menuitem', { name: /refresh page data/i })).toBeDisabled();
   });
 
-  it('pins and unpins tools from Tools menu and persists pinnedTools to storage', async () => {
+  it('pins and unpins tree tools from Tools menu, omits pin buttons for export tools, and persists pinnedTools', async () => {
     const user = userEvent.setup();
     renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} onRefresh={jest.fn()} />);
 
     await user.click(screen.getByRole('button', { name: /tools menu/i }));
 
-    // Pin Copy full JSON
-    const pinCopy = screen.getByRole('button', { name: /pin copy full json to toolbar/i });
-    expect(pinCopy).toHaveAttribute('aria-pressed', 'false');
-    await user.click(pinCopy);
-
-    expect(setPinnedTools).toHaveBeenCalledWith(['refresh', 'sort', 'sizes', 'copy']);
-    expect(screen.getByRole('button', { name: /copy JSON/i })).toBeInTheDocument();
+    // Export tools must not expose pin buttons
     expect(
-      screen.getByRole('button', { name: /unpin copy full json from toolbar/i })
-    ).toHaveAttribute('aria-pressed', 'true');
+      screen.queryByRole('button', { name: /pin copy full json to toolbar/i })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /pin export raw/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /pin export formatted/i })).not.toBeInTheDocument();
+
+    // Pin Expand all (tree tool)
+    const pinExpand = screen.getByRole('button', { name: /pin expand all to toolbar/i });
+    expect(pinExpand).toHaveAttribute('aria-pressed', 'false');
+    await user.click(pinExpand);
+
+    expect(setPinnedTools).toHaveBeenCalledWith(['refresh', 'sort', 'sizes', 'expand']);
+    expect(screen.getByRole('button', { name: /^expand all$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /unpin expand all from toolbar/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
 
     // Unpin Show byte sizes
     await user.click(screen.getByRole('button', { name: /unpin show byte sizes from toolbar/i }));
-    expect(setPinnedTools).toHaveBeenLastCalledWith(['refresh', 'sort', 'copy']);
+    expect(setPinnedTools).toHaveBeenLastCalledWith(['refresh', 'sort', 'expand']);
     expect(screen.queryByRole('button', { name: /show sizes/i })).not.toBeInTheDocument();
   });
 
-  it('loads custom pinned tools from storage on mount', async () => {
-    getPinnedTools.mockResolvedValueOnce(['refresh', 'copy']);
+  it('loads custom pinned tree tools from storage on mount and strips legacy export IDs', async () => {
+    getPinnedTools.mockResolvedValueOnce(['refresh', 'copy', 'collapse', 'exportRaw']);
     renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} onRefresh={jest.fn()} />);
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /refresh page data/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /copy JSON/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /collapse all/i })).toBeInTheDocument();
     });
+    expect(screen.queryByRole('button', { name: /copy JSON/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /export raw/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /sort: original/i })).not.toBeInTheDocument();
   });
 

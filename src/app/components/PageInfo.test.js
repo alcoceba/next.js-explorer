@@ -33,6 +33,7 @@ describe('PageInfo Component', () => {
     expect(screen.getByText('/home')).toBeInTheDocument();
     expect(screen.getByText('{"id":"123"}')).toBeInTheDocument();
     expect(screen.getByText('/_next/')).toBeInTheDocument();
+    expect(screen.queryByText('About Raw Flight vs Resolved')).not.toBeInTheDocument();
   });
 
   it('should render red indicator when size exceeds DEFAULT_SIZE threshold', () => {
@@ -85,6 +86,8 @@ describe('PageInfo Component', () => {
     expect(screen.getByText('Client Modules')).toBeInTheDocument();
     expect(screen.getByText('./components/Header.js')).toBeInTheDocument();
     expect(screen.getByText('./lazy.js')).toBeInTheDocument();
+    expect(screen.getByText('About Raw Flight vs Resolved')).toBeInTheDocument();
+    expect(screen.getByText('Flight Token Legend')).toBeInTheDocument();
   });
 
   it('should render graceful fallback when App Router payload has no client modules or chunks', () => {

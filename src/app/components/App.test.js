@@ -1,4 +1,4 @@
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 import * as helpers from '../utils/context';
@@ -553,7 +553,8 @@ describe('App Component', () => {
     // Default Raw Flight view displays raw pointer "$2"
     expect(screen.getByText('"$2"')).toBeInTheDocument();
 
-    await user.click(screen.getByText('Resolved'));
+    const flightToggle = screen.getByRole('radiogroup', { name: /flight view mode/i });
+    await user.click(within(flightToggle).getByText('Resolved'));
     await waitFor(() => {
       expect(screen.queryByText('"$2"')).not.toBeInTheDocument();
       expect(screen.getByText('"resolved-item"')).toBeInTheDocument();
@@ -572,7 +573,7 @@ describe('App Component', () => {
       0
     );
 
-    await user.click(screen.getByText('Raw Flight'));
+    await user.click(within(flightToggle).getByText('Raw Flight'));
     await waitFor(() => {
       expect(screen.getByText('"$2"')).toBeInTheDocument();
     });

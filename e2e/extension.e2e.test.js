@@ -1189,16 +1189,20 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
         hasCopyDirect: false,
       });
 
-      // Open Tools menu, pin Copy full JSON, unpin Show byte sizes
+      // Open Tools menu: export tools have no pin option; pin Expand all and unpin Show byte sizes
       await clickByAriaLabel(explorerPage, 'Tools menu');
       await waitForText(explorerPage, 'Copy full JSON');
-      await clickByAriaLabel(explorerPage, 'Pin Copy full JSON to toolbar');
+      const hasExportPin = await explorerPage.evaluate(
+        () => !!document.querySelector('[aria-label="Pin Copy full JSON to toolbar"]')
+      );
+      expect(hasExportPin).toBe(false);
+      await clickByAriaLabel(explorerPage, 'Pin Expand all to toolbar');
       await clickByAriaLabel(explorerPage, 'Unpin Show byte sizes from toolbar');
       await explorerPage.keyboard.press('Escape');
 
       await explorerPage.waitForFunction(
         () =>
-          !!document.querySelector('[aria-label="Copy JSON"]') &&
+          !!document.querySelector('[aria-label="Expand all"]') &&
           !document.querySelector('[aria-label="Show sizes"], [aria-label="Hide sizes"]'),
         { timeout: 5000 }
       );
@@ -1208,14 +1212,14 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await waitForText(explorerPage, 'Welcome to Next.js Pages');
       await explorerPage.waitForFunction(
         () =>
-          !!document.querySelector('[aria-label="Copy JSON"]') &&
+          !!document.querySelector('[aria-label="Expand all"]') &&
           !document.querySelector('[aria-label="Show sizes"], [aria-label="Hide sizes"]'),
         { timeout: 5000 }
       );
 
       // Restore defaults so subsequent tests see default pinned tools
       await clickByAriaLabel(explorerPage, 'Tools menu');
-      await clickByAriaLabel(explorerPage, 'Unpin Copy full JSON from toolbar');
+      await clickByAriaLabel(explorerPage, 'Unpin Expand all from toolbar');
       await clickByAriaLabel(explorerPage, 'Pin Show byte sizes to toolbar');
       await explorerPage.keyboard.press('Escape');
     });

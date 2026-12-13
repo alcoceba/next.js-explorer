@@ -1,12 +1,15 @@
 import React, { useMemo, memo, useState, useCallback, useContext, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import Button from './core/button/Button';
+import Button, { Variant } from './core/button/Button';
 import Drawer from './core/drawer/Drawer';
+import FlightHelp from './FlightHelp';
 import PageInfo from './PageInfo';
 import ControlBar from './ControlBar';
 import { FlatTree, searchJson } from './core/flat-tree';
+import Popover from './core/popover/Popover';
 import RadioGroup from './core/radio-group/RadioGroup';
 import Search from './core/search';
+import HelpCircleIcon from '../icons/HelpCircleIcon';
 import { Context } from '../context/context';
 import { SetShowPageInfo, SetIsSearching } from '../context/actions';
 import {
@@ -110,6 +113,7 @@ function Viewer({
   const [useRegex, setUseRegex] = useState(false);
   const [filterMatches, setFilterMatches] = useState(false);
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
+  const [flightHelpOpen, setFlightHelpOpen] = useState(false);
   const searchInputRef = useRef(null);
   const hasUserToggledInspectorRef = useRef(false);
   const hasUserModifiedRegexRef = useRef(false);
@@ -243,6 +247,10 @@ function Viewer({
     dispatch(SetShowPageInfo(false));
   }, [dispatch]);
 
+  const handleCloseFlightHelp = useCallback(() => {
+    setFlightHelpOpen(false);
+  }, []);
+
   const handleNextMatch = useCallback(() => {
     if (totalResults <= 0) return;
     setActiveMatchIndex((prev) => (prev + 1) % totalResults);
@@ -321,6 +329,26 @@ function Viewer({
                   onChange={onFlightViewModeChange}
                   ariaLabel="Flight view mode"
                 />
+                <Popover
+                  open={flightHelpOpen}
+                  onClose={handleCloseFlightHelp}
+                  role="dialog"
+                  align="left"
+                  ariaLabel="Understanding RSC Flight Views"
+                  trigger={
+                    <Button
+                      onClick={() => setFlightHelpOpen((prev) => !prev)}
+                      ariaLabel="About Raw Flight and Resolved views"
+                      title="About Raw Flight and Resolved views"
+                      variant={flightHelpOpen ? Variant.ACCENT : Variant.DEFAULT}
+                      className={styles.help}
+                    >
+                      <HelpCircleIcon width="16" height="16" />
+                    </Button>
+                  }
+                >
+                  <FlightHelp />
+                </Popover>
               </div>
             )}
             <ControlBar

@@ -248,14 +248,18 @@ function ControlBar({
 
   const pinnedSet = React.useMemo(() => new Set(pinnedTools), [pinnedTools]);
   const pinnedList = React.useMemo(
-    () => tools.filter((tool) => tool.pinnable !== false && pinnedSet.has(tool.id)),
+    () =>
+      tools.filter(
+        (tool) => tool.group !== 'export' && tool.pinnable !== false && pinnedSet.has(tool.id)
+      ),
     [tools, pinnedSet]
   );
   const treeTools = React.useMemo(() => tools.filter((tool) => tool.group === 'tree'), [tools]);
   const exportTools = React.useMemo(() => tools.filter((tool) => tool.group === 'export'), [tools]);
 
   const renderMenuRow = (tool) => {
-    const isPinned = pinnedSet.has(tool.id);
+    const isPinnable = tool.group !== 'export' && tool.pinnable !== false;
+    const isPinned = isPinnable && pinnedSet.has(tool.id);
     const handleItemClick = () => {
       if (tool.disabled) return;
       tool.onClick();
@@ -283,7 +287,7 @@ function ControlBar({
             </span>
           )}
         </button>
-        {tool.pinnable !== false && (
+        {isPinnable && (
           <button
             type="button"
             className={`${styles.pin} ${isPinned ? styles.pinned : ''}`}
