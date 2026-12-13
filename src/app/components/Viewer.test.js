@@ -506,6 +506,19 @@ describe('Viewer Component', () => {
     expect(screen.getByText('Raw Flight')).toBeInTheDocument();
     expect(screen.getByText('Resolved')).toBeInTheDocument();
 
+    const helpButton = screen.getByRole('button', { name: 'About Raw Flight and Resolved views' });
+    expect(helpButton).toBeInTheDocument();
+    await user.click(helpButton);
+    expect(
+      screen.getByRole('dialog', { name: 'Understanding RSC Flight Views' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Flight Token Legend')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(
+      screen.queryByRole('dialog', { name: 'Understanding RSC Flight Views' })
+    ).not.toBeInTheDocument();
+
     await user.click(screen.getByText('Resolved'));
     expect(onFlightViewModeChange).toHaveBeenCalledWith('resolved');
 
@@ -534,6 +547,9 @@ describe('Viewer Component', () => {
 
     expect(screen.queryByText('Raw Flight')).not.toBeInTheDocument();
     expect(screen.queryByText('Resolved')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'About Raw Flight and Resolved views' })
+    ).not.toBeInTheDocument();
   });
 
   it('should keep Inspector Drawer open on desktop and close on narrow viewport when clicking a hotspot property', async () => {

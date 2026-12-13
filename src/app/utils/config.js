@@ -1,26 +1,19 @@
 import browser from 'webextension-polyfill';
 
-export const TOOL_IDS = [
-  'refresh',
-  'sort',
-  'sizes',
-  'expand',
-  'collapse',
-  'copy',
-  'exportRaw',
-  'exportFormatted',
-];
+export const PINNABLE_TOOL_IDS = ['refresh', 'sort', 'sizes', 'expand', 'collapse'];
+
+export const TOOL_IDS = [...PINNABLE_TOOL_IDS];
 
 export const DEFAULT_PINNED_TOOLS = ['refresh', 'sort', 'sizes'];
 
-const VALID_TOOL_ID_SET = new Set(TOOL_IDS);
+const VALID_TOOL_ID_SET = new Set(PINNABLE_TOOL_IDS);
 
 export const sanitizePinnedTools = (ids) => {
   if (!Array.isArray(ids)) {
     return [...DEFAULT_PINNED_TOOLS];
   }
   const unique = new Set(ids.filter((id) => VALID_TOOL_ID_SET.has(id)));
-  return TOOL_IDS.filter((id) => unique.has(id));
+  return PINNABLE_TOOL_IDS.filter((id) => unique.has(id));
 };
 
 export const getTheme = async () => browser.storage.local.get('theme');

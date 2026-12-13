@@ -44,6 +44,25 @@
   white-space: nowrap;
 }
 
+.router {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.book {
+  flex-shrink: 0;
+  opacity: 0.85;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+}
+
+.labels a:hover .book {
+  opacity: 1;
+  transform: translateY(-0.5px);
+}
+
 .url[href] {
   display: inline-flex;
   align-items: center;

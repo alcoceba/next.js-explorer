@@ -1,6 +1,7 @@
 import PropTypes from 'prop-types';
 import React from 'react';
 import { Context } from '../context/context';
+import FlightHelp from './FlightHelp';
 import * as styles from './PageInfo.module.css';
 import { DEFAULT_SIZE, ROUTER, THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
 import { summarizeFlightData } from '../utils/flightView';
@@ -78,6 +79,13 @@ function PageInfo({ onSelectHotspot }) {
             <p className={styles.empty}>None detected</p>
           )}
         </section>
+
+        <details className={styles.guide}>
+          <summary className={styles.summary}>About Raw Flight vs Resolved</summary>
+          <div className={styles.body}>
+            <FlightHelp compact />
+          </div>
+        </details>
       </div>
     );
   }

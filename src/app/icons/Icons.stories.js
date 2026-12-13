@@ -1,10 +1,13 @@
+import BookOpenIcon from './BookOpenIcon';
 import ChevronDownIcon from './ChevronDownIcon';
 import CollapseIcon from './CollapseIcon';
 import CopyIcon from './CopyIcon';
 import DownloadIcon from './DownloadIcon';
 import ExpandIcon from './ExpandIcon';
+import ExternalLinkIcon from './ExternalLinkIcon';
 import FilterIcon from './FilterIcon';
 import GitHubIcon from './GitHubIcon';
+import HelpCircleIcon from './HelpCircleIcon';
 import InfoIcon from './InfoIcon';
 import MoonIcon from './MoonIcon';
 import PanelRightIcon from './PanelRightIcon';
@@ -17,13 +20,16 @@ import SunIcon from './SunIcon';
 import ToolsIcon from './ToolsIcon';
 
 const icons = [
+  { name: 'BookOpenIcon', component: BookOpenIcon, description: 'Documentation link' },
   { name: 'ChevronDownIcon', component: ChevronDownIcon, description: 'Dropdown chevron' },
   { name: 'CollapseIcon', component: CollapseIcon, description: 'Collapse tree nodes' },
   { name: 'CopyIcon', component: CopyIcon, description: 'Copy to clipboard' },
   { name: 'DownloadIcon', component: DownloadIcon, description: 'Export / download JSON' },
   { name: 'ExpandIcon', component: ExpandIcon, description: 'Expand tree nodes' },
+  { name: 'ExternalLinkIcon', component: ExternalLinkIcon, description: 'External link' },
   { name: 'FilterIcon', component: FilterIcon, description: 'Filter tree to matches only' },
   { name: 'GitHubIcon', component: GitHubIcon, description: 'GitHub link' },
+  { name: 'HelpCircleIcon', component: HelpCircleIcon, description: 'Help and reference guide' },
   { name: 'InfoIcon', component: InfoIcon, description: 'Information' },
   { name: 'MoonIcon', component: MoonIcon, description: 'Dark mode' },
   { name: 'PanelRightIcon', component: PanelRightIcon, description: 'Inspector drawer panel' },

@@ -81,7 +81,14 @@
 .toggle {
   display: flex;
   align-items: center;
+  gap: 0.35rem;
   flex-shrink: 0;
+}
+
+.help {
+  width: 32px;
+  padding: 0;
+  color: var(--color-text-muted);
 }
 
 /* Size threshold colors for FlatTree */

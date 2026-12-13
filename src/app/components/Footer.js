@@ -1,5 +1,6 @@
 import PropTypes from 'prop-types';
 import React from 'react';
+import browser from 'webextension-polyfill';
 import { SORT_MODE } from '../../helpers/constants';
 import { Context } from '../context/context';
 import { formatSize, getObjSize } from '../utils/object';
@@ -13,6 +14,14 @@ const SORT_LABELS = {
   [SORT_MODE.ORIGINAL]: 'Original',
   [SORT_MODE.SIZE]: 'Largest',
   [SORT_MODE.ALPHA]: 'A-Z',
+};
+
+const getExtensionVersion = () => {
+  try {
+    return browser.runtime?.getManifest?.()?.version || null;
+  } catch {
+    return null;
+  }
 };
 
 function Footer({ lineCount = 0 }) {
@@ -40,6 +49,7 @@ function Footer({ lineCount = 0 }) {
 
   const sortLabel = SORT_LABELS[sortMode] || SORT_LABELS[SORT_MODE.ORIGINAL];
   const hasStats = lineCount > 0 || totalBytes > 0;
+  const extensionVersion = getExtensionVersion();
 
   return (
     <footer className={styles.footer} role="contentinfo">
@@ -68,19 +78,23 @@ function Footer({ lineCount = 0 }) {
         <span className={styles.divider} aria-hidden="true">
           ·
         </span>
-        <span className={styles.version}>v1.10.0 / 1.4.0</span>
-        <span className={styles.divider} aria-hidden="true">
-          ·
-        </span>
+        {extensionVersion && (
+          <>
+            <span className={styles.version}>v{extensionVersion}</span>
+            <span className={styles.divider} aria-hidden="true">
+              ·
+            </span>
+          </>
+        )}
         <a
-          className={styles.github}
+          className={styles.contribute}
           href="https://github.com/alcoceba/next.js-explorer"
           target="_blank"
           rel="noreferrer"
-          title="Next.js Explorer GitHub Repository"
+          title="Contribute or report issues on GitHub"
         >
-          <GitHubIcon width="13" height="13" />
-          GitHub
+          <GitHubIcon width="12" height="12" />
+          <span>Contribute</span>
         </a>
         <span className={styles.divider} aria-hidden="true">
           ·

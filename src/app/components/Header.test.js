@@ -56,6 +56,8 @@ describe('Header Component', () => {
       expect(routerLink).toBeInTheDocument();
       const linkElement = routerLink.closest('a');
       expect(linkElement).toHaveAttribute('href', expect.stringContaining('app'));
+      expect(linkElement).toHaveAttribute('title', 'Open Next.js App Router documentation');
+      expect(linkElement.querySelector('svg')).toBeInTheDocument();
     });
 
     it('should render Pages Router badge when router is PAGES', () => {
@@ -73,6 +75,8 @@ describe('Header Component', () => {
       expect(routerLink).toBeInTheDocument();
       const linkElement = routerLink.closest('a');
       expect(linkElement).toHaveAttribute('href', expect.stringContaining('pages'));
+      expect(linkElement).toHaveAttribute('title', 'Open Next.js Pages Router documentation');
+      expect(linkElement.querySelector('svg')).toBeInTheDocument();
     });
   });
 
@@ -87,6 +91,7 @@ describe('Header Component', () => {
       expect(screen.getByText('Next.js')).toBeInTheDocument();
       const versionLink = screen.getByText('v14.0.0').closest('a');
       expect(versionLink).toHaveAttribute('href', 'https://nextjs.org/blog');
+      expect(versionLink).toHaveAttribute('title', 'Open Next.js release blog');
     });
 
     it('should not render Next.js version badge when not provided', () => {
@@ -108,6 +113,7 @@ describe('Header Component', () => {
       expect(screen.getByText('React')).toBeInTheDocument();
       const reactLink = screen.getByText('v19.0.0').closest('a');
       expect(reactLink).toHaveAttribute('href', 'https://react.dev/');
+      expect(reactLink).toHaveAttribute('title', 'Open React documentation');
     });
 
     it('should render both version badges when all versions provided', () => {

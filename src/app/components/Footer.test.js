@@ -1,5 +1,12 @@
+jest.mock('webextension-polyfill', () => ({
+  runtime: {
+    getManifest: jest.fn(() => ({ version: '1.10.1' })),
+  },
+}));
+
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import browser from 'webextension-polyfill';
 import { SORT_MODE } from '../../helpers/constants';
 import { Context } from '../context/context';
 import Footer from './Footer';
@@ -19,16 +26,35 @@ describe('Footer Component (Status Bar)', () => {
     return render(<Context.Provider value={[state, jest.fn()]}>{ui}</Context.Provider>);
   };
 
-  it('should render status bar landmark with version, shortcut hint, and GitHub link', () => {
+  beforeEach(() => {
+    browser.runtime.getManifest.mockReturnValue({ version: '1.10.1' });
+  });
+
+  it('should render status bar landmark with dynamic manifest version, shortcut hint, and Contribute pill', () => {
     render(<Footer />);
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
     expect(screen.getByText(/⌘K Search/)).toBeInTheDocument();
-    expect(screen.getByText(/v1\.10\.0 \/ 1\.4\.0/)).toBeInTheDocument();
+    expect(screen.getByText('v1.10.1')).toBeInTheDocument();
 
-    const githubLink = screen.getByTitle('Next.js Explorer GitHub Repository');
-    expect(githubLink).toHaveAttribute('href', 'https://github.com/alcoceba/next.js-explorer');
-    expect(githubLink).toHaveAttribute('target', '_blank');
-    expect(githubLink).toHaveAttribute('rel', 'noreferrer');
+    const contributeLink = screen.getByTitle('Contribute or report issues on GitHub');
+    expect(contributeLink).toHaveTextContent('Contribute');
+    expect(contributeLink).toHaveAttribute('href', 'https://github.com/alcoceba/next.js-explorer');
+    expect(contributeLink).toHaveAttribute('target', '_blank');
+    expect(contributeLink).toHaveAttribute('rel', 'noreferrer');
+    expect(contributeLink.querySelector('svg')).toBeInTheDocument();
+  });
+
+  it('should omit the version segment gracefully when runtime manifest version is unavailable', () => {
+    browser.runtime.getManifest.mockReturnValueOnce({});
+    const { rerender } = render(<Footer />);
+    expect(screen.queryByText(/^v\d+/)).not.toBeInTheDocument();
+    expect(screen.getByText('Contribute')).toBeInTheDocument();
+
+    browser.runtime.getManifest.mockImplementationOnce(() => {
+      throw new Error('Runtime unavailable');
+    });
+    rerender(<Footer />);
+    expect(screen.queryByText(/^v\d+/)).not.toBeInTheDocument();
   });
 
   it('should render line count, formatted size, and active sort mode from context', () => {
@@ -69,13 +95,13 @@ describe('Footer Component (Status Bar)', () => {
     randomSpy.mockRestore();
   });
 
-  it('should not trigger heart emoji change when clicking GitHub link', async () => {
+  it('should not trigger heart emoji change when clicking Contribute link', async () => {
     const user = userEvent.setup();
     const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.5);
 
     render(<Footer />);
-    const githubLink = screen.getByTitle('Next.js Explorer GitHub Repository');
-    await user.click(githubLink);
+    const contributeLink = screen.getByTitle('Contribute or report issues on GitHub');
+    await user.click(contributeLink);
 
     expect(randomSpy).not.toHaveBeenCalled();
     randomSpy.mockRestore();
