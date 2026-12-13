@@ -1,6 +1,6 @@
 import React from 'react';
 import browser from 'webextension-polyfill';
-import { MESSAGE_TYPE, ROUTER } from '../../helpers/constants';
+import { FEATURE_FLAGS, MESSAGE_TYPE, ROUTER } from '../../helpers/constants';
 import { computeDataFingerprint } from '../../helpers/fingerprint';
 import { buildAiSummaryResult, formatTokenCount } from '../utils/aiSummary';
 import { checkTabContextUpdates, getContext, refreshTabContext } from '../utils/context';
@@ -354,7 +354,7 @@ function AppContent() {
               onCopy={handleOnCopy}
               onCopyPath={handleOnCopyPath}
               onCopyJson={handleOnCopyJson}
-              onCopyAiSummary={handleCopyAiSummary}
+              onCopyAiSummary={FEATURE_FLAGS.AI_COPY ? handleCopyAiSummary : undefined}
               onExport={handleExport}
               expandedPaths={expandedPaths}
               onTogglePath={handleTogglePath}

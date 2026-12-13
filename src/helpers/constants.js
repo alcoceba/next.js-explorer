@@ -77,3 +77,7 @@ export const SORT_MODE = {
   SIZE: 'size',
   ALPHA: 'alpha',
 };
+
+export const FEATURE_FLAGS = {
+  AI_COPY: false,
+};
