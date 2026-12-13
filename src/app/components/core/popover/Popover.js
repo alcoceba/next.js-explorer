@@ -13,9 +13,44 @@ function Popover({
   role = 'menu',
 }) {
   const rootRef = React.useRef(null);
+  const panelRef = React.useRef(null);
   const previousFocusRef = React.useRef(null);
   const onCloseRef = React.useRef(onClose);
+  const [shiftX, setShiftX] = React.useState(0);
   onCloseRef.current = onClose;
+
+  React.useLayoutEffect(() => {
+    if (!open) {
+      setShiftX(0);
+      return undefined;
+    }
+
+    const updateShift = () => {
+      const panel = panelRef.current;
+      if (!panel || typeof window === 'undefined' || !window.innerWidth) return;
+      const rect = panel.getBoundingClientRect();
+      if (!rect || rect.width === 0) return;
+
+      const padding = 12;
+      const maxRight = window.innerWidth - padding;
+      setShiftX((currentShift) => {
+        const naturalLeft = rect.left - currentShift;
+        const naturalRight = rect.right - currentShift;
+        let nextShift = 0;
+        if (naturalRight > maxRight) {
+          nextShift = maxRight - naturalRight;
+        }
+        if (naturalLeft + nextShift < padding) {
+          nextShift = padding - naturalLeft;
+        }
+        return Math.round(nextShift);
+      });
+    };
+
+    updateShift();
+    window.addEventListener('resize', updateShift);
+    return () => window.removeEventListener('resize', updateShift);
+  }, [open, align]);
 
   React.useEffect(() => {
     if (open) {
@@ -97,7 +132,13 @@ function Popover({
     <div ref={rootRef} className={styles.wrapper}>
       {triggerNode}
       {open && (
-        <div className={`${styles.panel} ${alignClass}`} role={role} aria-label={ariaLabel}>
+        <div
+          ref={panelRef}
+          className={`${styles.panel} ${alignClass}`}
+          role={role}
+          aria-label={ariaLabel}
+          style={shiftX ? { transform: `translateX(${shiftX}px)` } : undefined}
+        >
           {children}
         </div>
       )}

@@ -330,7 +330,7 @@ function Viewer({
                   open={flightHelpOpen}
                   onClose={handleCloseFlightHelp}
                   role="dialog"
-                  align="left"
+                  align="right"
                   ariaLabel="Understanding RSC Flight Views"
                   trigger={
                     <Button
