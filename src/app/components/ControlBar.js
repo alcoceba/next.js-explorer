@@ -11,6 +11,7 @@ import {
 import { SORT_MODE } from '../../helpers/constants';
 import { SetShowSizes, SetSortMode } from '../context/actions';
 import { Context } from '../context/context';
+import { classNames } from '../utils/classNames';
 import Button, { Variant } from './core/button/Button';
 import Popover from './core/popover/Popover';
 import Tooltip, { Position } from './core/tooltip/Tooltip';
@@ -56,6 +57,7 @@ function ControlBar({
   onCollapseAll,
   onRefresh,
   isRefreshing = false,
+  hasNewData = false,
 }) {
   const [{ showSizes, isSearching, showPageInfo, sortMode = SORT_MODE.ORIGINAL }, dispatch] =
     React.useContext(Context);
@@ -114,15 +116,24 @@ function ControlBar({
     };
   }, [dispatch]);
 
+  const isRefreshStale = Boolean(hasNewData && !isRefreshing && onRefresh);
+
   const tools = React.useMemo(() => {
     const list = [];
     if (onRefresh) {
+      const refreshTooltip = isRefreshing
+        ? 'Refreshing page data...'
+        : isRefreshStale
+          ? 'New data available — click to refresh'
+          : 'Refresh page data';
       list.push({
         id: 'refresh',
         group: 'tree',
         label: 'Refresh data',
         ariaLabel: 'Refresh page data',
-        tooltip: isRefreshing ? 'Refreshing page data...' : 'Refresh page data',
+        tooltip: refreshTooltip,
+        status: isRefreshStale ? 'New' : undefined,
+        stale: isRefreshStale,
         icon: <RefreshIcon />,
         onClick: onRefresh,
         disabled: isRefreshing,
@@ -231,6 +242,7 @@ function ControlBar({
   }, [
     onRefresh,
     isRefreshing,
+    isRefreshStale,
     currentSort,
     sortMode,
     handleOnSortClick,
@@ -256,6 +268,30 @@ function ControlBar({
   );
   const treeTools = React.useMemo(() => tools.filter((tool) => tool.group === 'tree'), [tools]);
   const exportTools = React.useMemo(() => tools.filter((tool) => tool.group === 'export'), [tools]);
+  const isRefreshPinned = React.useMemo(
+    () => pinnedList.some((tool) => tool.id === 'refresh'),
+    [pinnedList]
+  );
+  const showToolsStaleIndicator = isRefreshStale && !isRefreshPinned;
+
+  const renderStaleCallout = (alignRight = false) => (
+    <div
+      role="status"
+      aria-live="polite"
+      data-anchor={alignRight ? 'tools' : 'refresh'}
+      className={classNames(styles.callout, alignRight && styles.right)}
+    >
+      <button
+        type="button"
+        className={styles.prompt}
+        onClick={onRefresh}
+        title="New data available — click to refresh"
+      >
+        <span className={styles.pulse} aria-hidden="true" />
+        <span>New data available</span>
+      </button>
+    </div>
+  );
 
   const renderMenuRow = (tool) => {
     const isPinnable = tool.group !== 'export' && tool.pinnable !== false;
@@ -282,7 +318,13 @@ function ControlBar({
           <span className={styles.icon}>{tool.icon}</span>
           <span className={styles.label}>{tool.label}</span>
           {tool.status && (
-            <span className={`${styles.status} ${tool.active ? styles.active : ''}`}>
+            <span
+              className={classNames(
+                styles.status,
+                tool.active && styles.active,
+                tool.stale && styles.stale
+              )}
+            >
               {tool.status}
             </span>
           )}
@@ -307,47 +349,71 @@ function ControlBar({
 
   return (
     <div className={styles.actions}>
-      {pinnedList.map((tool) => (
-        <Tooltip key={tool.id} content={tool.tooltip} position={Position.BOTTOM}>
-          <Button
-            onClick={tool.onClick}
-            ariaLabel={tool.ariaLabel}
-            disabled={tool.disabled}
-            variant={tool.active ? Variant.ACCENT : Variant.DEFAULT}
-            className={styles.pinned}
-          >
-            {tool.icon}
-            {tool.shortLabel && <span>{tool.shortLabel}</span>}
-            {tool.active && <span className={styles.dot} aria-hidden="true" />}
-          </Button>
-        </Tooltip>
-      ))}
+      {pinnedList.map((tool) => {
+        const isStaleRefresh = Boolean(tool.stale);
+        const buttonNode = (
+          <Tooltip content={tool.tooltip} position={Position.BOTTOM}>
+            <Button
+              onClick={tool.onClick}
+              ariaLabel={tool.ariaLabel}
+              disabled={tool.disabled}
+              variant={tool.active ? Variant.ACCENT : Variant.DEFAULT}
+              data-stale={isStaleRefresh ? 'true' : undefined}
+              className={classNames(styles.pinned, isStaleRefresh && styles.stale)}
+            >
+              {tool.icon}
+              {tool.shortLabel && <span>{tool.shortLabel}</span>}
+              {tool.active && <span className={styles.dot} aria-hidden="true" />}
+              {isStaleRefresh && (
+                <span className={styles.pulse} data-stale-indicator="true" aria-hidden="true" />
+              )}
+            </Button>
+          </Tooltip>
+        );
 
-      <Popover
-        open={toolsOpen}
-        onClose={handleCloseTools}
-        align="right"
-        ariaLabel="Tools"
-        trigger={
-          <Button
-            onClick={() => setToolsOpen((prev) => !prev)}
-            ariaLabel="Tools menu"
-            aria-haspopup="menu"
-            aria-expanded={toolsOpen}
-            variant={toolsOpen ? Variant.ACCENT : Variant.DEFAULT}
-          >
-            <ToolsIcon />
-            <span>Tools</span>
-            <ChevronDownIcon />
-          </Button>
+        if (isStaleRefresh) {
+          return (
+            <div key={tool.id} className={styles.anchor}>
+              {buttonNode}
+              {renderStaleCallout(false)}
+            </div>
+          );
         }
-      >
-        <div className={styles.menu}>
-          {treeTools.map(renderMenuRow)}
-          <div className={styles.divider} role="separator" />
-          {exportTools.map(renderMenuRow)}
-        </div>
-      </Popover>
+
+        return <React.Fragment key={tool.id}>{buttonNode}</React.Fragment>;
+      })}
+
+      <div className={styles.anchor}>
+        <Popover
+          open={toolsOpen}
+          onClose={handleCloseTools}
+          align="right"
+          ariaLabel="Tools"
+          trigger={
+            <Button
+              onClick={() => setToolsOpen((prev) => !prev)}
+              ariaLabel="Tools menu"
+              aria-haspopup="menu"
+              aria-expanded={toolsOpen}
+              variant={toolsOpen ? Variant.ACCENT : Variant.DEFAULT}
+            >
+              <ToolsIcon />
+              <span>Tools</span>
+              {showToolsStaleIndicator && (
+                <span className={styles.pulse} data-stale-indicator="true" aria-hidden="true" />
+              )}
+              <ChevronDownIcon />
+            </Button>
+          }
+        >
+          <div className={styles.menu}>
+            {treeTools.map(renderMenuRow)}
+            <div className={styles.divider} role="separator" />
+            {exportTools.map(renderMenuRow)}
+          </div>
+        </Popover>
+        {showToolsStaleIndicator && !toolsOpen && renderStaleCallout(true)}
+      </div>
 
       {onShowInfo && (
         <Tooltip
@@ -378,6 +444,7 @@ ControlBar.propTypes = {
   onCollapseAll: PropTypes.func,
   onRefresh: PropTypes.func,
   isRefreshing: PropTypes.bool,
+  hasNewData: PropTypes.bool,
 };
 
 export default ControlBar;

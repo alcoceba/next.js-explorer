@@ -138,4 +138,40 @@ describe('context utils', () => {
     browser.runtime.sendMessage.mockRejectedValueOnce(new Error('disconnected'));
     expect(await context.refreshTabContext('42')).toEqual({ ok: false, reason: 'unavailable' });
   });
+
+  it('checkTabContextUpdates queries background for tab changes and returns response', async () => {
+    const response = { ok: true, hasChanges: true, fingerprint: 'deadbeef:120' };
+    browser.runtime.sendMessage.mockResolvedValueOnce(response);
+
+    const result = await context.checkTabContextUpdates('42', 'old-fp');
+    expect(browser.runtime.sendMessage).toHaveBeenCalledWith({
+      type: 'check-tab-updates',
+      tabId: 42,
+      currentFingerprint: 'old-fp',
+    });
+    expect(result).toEqual(response);
+  });
+
+  it('checkTabContextUpdates returns safe fallback on invalid tabId, empty response, or runtime error', async () => {
+    for (const invalidId of [null, '', '   ', '0', '-1', '1.5', 'Infinity', 'abc']) {
+      expect(await context.checkTabContextUpdates(invalidId, 'old-fp')).toEqual({
+        ok: false,
+        hasChanges: false,
+        reason: 'invalid-tab',
+      });
+    }
+    expect(browser.runtime.sendMessage).not.toHaveBeenCalled();
+
+    browser.runtime.sendMessage.mockResolvedValueOnce(undefined);
+    expect(await context.checkTabContextUpdates('42', 'old-fp')).toEqual({
+      ok: false,
+      hasChanges: false,
+    });
+
+    browser.runtime.sendMessage.mockRejectedValueOnce(new Error('disconnected'));
+    expect(await context.checkTabContextUpdates('42', 'old-fp')).toEqual({
+      ok: false,
+      hasChanges: false,
+    });
+  });
 });

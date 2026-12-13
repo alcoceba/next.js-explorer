@@ -1,10 +1,22 @@
+jest.mock('webextension-polyfill', () => ({
+  runtime: {
+    getManifest: jest.fn(() => ({ version: '1.10.1' })),
+    onMessage: {
+      addListener: jest.fn(),
+      removeListener: jest.fn(),
+    },
+  },
+}));
+
 import { render, screen, waitFor, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import browser from 'webextension-polyfill';
 import App from './App';
 import * as helpers from '../utils/context';
 import * as objectHelpers from '../utils/object';
 import * as copyHelper from '../utils/copy';
-import { ROUTER } from '../../helpers/constants';
+import { MESSAGE_TYPE, ROUTER } from '../../helpers/constants';
+import { computeDataFingerprint } from '../../helpers/fingerprint';
 
 jest.mock('../utils/context');
 jest.mock('../utils/object', () => ({
@@ -59,6 +71,7 @@ describe('App Component', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     helpers.getContext.mockResolvedValue(mockContextData);
+    helpers.checkTabContextUpdates.mockResolvedValue({ ok: true, hasChanges: false });
     objectHelpers.getObjKeysCount.mockReturnValue(3);
     objectHelpers.getObjSize.mockReturnValue(1000);
     objectHelpers.exportJson.mockImplementation(() => JSON.stringify(mockContextData.next));
@@ -657,5 +670,122 @@ describe('App Component', () => {
       expect(copyHelper.copyToClipboard).toHaveBeenCalledWith(copiedMarkdown);
       expect(screen.getByText('AI summary copied to clipboard!')).toBeInTheDocument();
     });
+  });
+
+  it('shows stale indicator on SOURCE_TAB_UPDATED with changed fingerprint, ignores same/other-tab updates, and clears on refresh', async () => {
+    const user = userEvent.setup();
+    const initialFingerprint = computeDataFingerprint(mockContextData);
+    const updatedRawData = {
+      next: {
+        v: '15.0.0',
+        router: ROUTER.Pages,
+        data: {
+          page: '/dashboard-v2',
+          query: {},
+          assetPrefix: '',
+          props: { pageProps: { title: 'Updated Via Banner' } },
+        },
+      },
+      react: { v: '19.0.0' },
+    };
+    const updatedFingerprint = computeDataFingerprint(updatedRawData);
+    helpers.refreshTabContext.mockResolvedValueOnce({ ok: true, data: updatedRawData });
+
+    const { unmount } = render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+    });
+
+    expect(browser.runtime.onMessage.addListener).toHaveBeenCalledTimes(1);
+    const runtimeListener = browser.runtime.onMessage.addListener.mock.calls[0][0];
+
+    // Different tab ID is ignored
+    act(() => {
+      runtimeListener({
+        type: MESSAGE_TYPE.SOURCE_TAB_UPDATED,
+        tabId: 999,
+        fingerprint: updatedFingerprint,
+      });
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    // Same tab ID with identical fingerprint does not trigger false positive
+    act(() => {
+      runtimeListener({
+        type: MESSAGE_TYPE.SOURCE_TAB_UPDATED,
+        tabId: 123,
+        fingerprint: initialFingerprint,
+      });
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    // Same tab ID with changed fingerprint triggers stale indicator
+    act(() => {
+      runtimeListener({
+        type: MESSAGE_TYPE.SOURCE_TAB_UPDATED,
+        tabId: 123,
+        fingerprint: updatedFingerprint,
+      });
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('New data available');
+
+    // Clicking the mini callout refreshes data and clears the stale indicator
+    await user.click(screen.getByRole('button', { name: /new data available/i }));
+
+    await waitFor(() => {
+      expect(helpers.refreshTabContext).toHaveBeenCalledWith('123');
+      expect(screen.getByText('"Updated Via Banner"')).toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    unmount();
+    expect(browser.runtime.onMessage.removeListener).toHaveBeenCalledWith(runtimeListener);
+  });
+
+  it('checks for tab updates on focus and visibilitychange with throttling', async () => {
+    const initialFingerprint = computeDataFingerprint(mockContextData);
+    const nowSpy = jest.spyOn(Date, 'now');
+    nowSpy.mockReturnValue(10_000);
+
+    helpers.checkTabContextUpdates
+      .mockResolvedValueOnce({ ok: true, hasChanges: false, fingerprint: initialFingerprint })
+      .mockResolvedValueOnce({ ok: true, hasChanges: true, fingerprint: 'new-fp:42' });
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+    });
+
+    // First focus check runs and reports no changes
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(helpers.checkTabContextUpdates).toHaveBeenCalledTimes(1);
+    expect(helpers.checkTabContextUpdates).toHaveBeenCalledWith('123', initialFingerprint);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    // Immediate second check within 1500ms is throttled
+    nowSpy.mockReturnValue(10_500);
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(helpers.checkTabContextUpdates).toHaveBeenCalledTimes(1);
+
+    // After throttle window, visibilitychange -> visible triggers check and displays stale indicator
+    nowSpy.mockReturnValue(12_000);
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible',
+    });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    await waitFor(() => {
+      expect(helpers.checkTabContextUpdates).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole('status')).toHaveTextContent('New data available');
+    });
+
+    nowSpy.mockRestore();
   });
 });

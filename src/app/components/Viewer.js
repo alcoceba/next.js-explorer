@@ -104,6 +104,7 @@ function Viewer({
   onCollapseAll,
   onRefresh,
   isRefreshing,
+  hasNewData = false,
   flightViewMode = 'raw',
   onFlightViewModeChange,
   onRowCountChange,
@@ -360,6 +361,7 @@ function Viewer({
               onCollapseAll={onCollapseAll}
               onRefresh={onRefresh}
               isRefreshing={isRefreshing}
+              hasNewData={hasNewData}
             />
           </div>
         </>
@@ -427,6 +429,7 @@ Viewer.propTypes = {
   onCollapseAll: PropTypes.func,
   onRefresh: PropTypes.func,
   isRefreshing: PropTypes.bool,
+  hasNewData: PropTypes.bool,
   flightViewMode: PropTypes.oneOf(['raw', 'resolved']),
   onFlightViewModeChange: PropTypes.func,
   onRowCountChange: PropTypes.func,

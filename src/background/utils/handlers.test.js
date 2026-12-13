@@ -1,5 +1,7 @@
 import { MESSAGE_TYPE, ROUTER } from '../../helpers/constants';
+import { computeDataFingerprint } from '../../helpers/fingerprint';
 import {
+  checkTabUpdates,
   createRuntimeMessageListener,
   handleIconClick,
   handleTabRemoved,
@@ -170,19 +172,106 @@ describe('background handlers', () => {
     });
   });
 
+  describe('checkTabUpdates', () => {
+    it('returns invalid-tab for non-positive or non-integer tab IDs', async () => {
+      const deps = { getTab: jest.fn(), inspectTab: jest.fn() };
+      for (const badId of [null, undefined, '42', 0, -1, 1.5, NaN, Infinity]) {
+        expect(await checkTabUpdates(badId, 'fp', deps)).toEqual({
+          ok: false,
+          hasChanges: false,
+          reason: 'invalid-tab',
+        });
+      }
+      expect(deps.getTab).not.toHaveBeenCalled();
+    });
+
+    it('returns tab-closed when target tab no longer exists', async () => {
+      const deps = {
+        getTab: jest.fn().mockRejectedValue(new Error('No tab with id')),
+        inspectTab: jest.fn(),
+      };
+
+      expect(await checkTabUpdates(42, 'fp', deps)).toEqual({
+        ok: false,
+        hasChanges: false,
+        reason: 'tab-closed',
+      });
+      expect(deps.inspectTab).not.toHaveBeenCalled();
+    });
+
+    it('returns no-next when inspected tab has no Next.js data', async () => {
+      const deps = {
+        getTab: jest.fn().mockResolvedValue({ id: 42 }),
+        inspectTab: jest.fn().mockResolvedValue({ tabId: 42, model: null, icon: null }),
+      };
+
+      expect(await checkTabUpdates(42, 'fp', deps)).toEqual({
+        ok: false,
+        hasChanges: false,
+        reason: 'no-next',
+      });
+    });
+
+    it('reports hasChanges=false when latest fingerprint matches currentFingerprint', async () => {
+      const currentFingerprint = computeDataFingerprint(sampleModel.data);
+      const deps = {
+        getTab: jest.fn().mockResolvedValue({ id: 42 }),
+        inspectTab: jest.fn().mockResolvedValue({ tabId: 42, model: sampleModel, icon: 'ok' }),
+      };
+
+      const result = await checkTabUpdates(42, currentFingerprint, deps);
+      expect(result).toEqual({
+        ok: true,
+        hasChanges: false,
+        fingerprint: currentFingerprint,
+      });
+    });
+
+    it('reports hasChanges=true when latest fingerprint differs from currentFingerprint', async () => {
+      const latestFingerprint = computeDataFingerprint(sampleModel.data);
+      const deps = {
+        getTab: jest.fn().mockResolvedValue({ id: 42 }),
+        inspectTab: jest.fn().mockResolvedValue({ tabId: 42, model: sampleModel, icon: 'ok' }),
+      };
+
+      const result = await checkTabUpdates(42, 'stale-fingerprint', deps);
+      expect(result).toEqual({
+        ok: true,
+        hasChanges: true,
+        fingerprint: latestFingerprint,
+      });
+    });
+  });
+
   describe('createRuntimeMessageListener', () => {
-    it('dispatches refresh-tab-data synchronously to a promise and returns undefined for unknown messages', async () => {
+    it('dispatches refresh-tab-data and check-tab-updates synchronously to promises and returns undefined for unknown messages', async () => {
       const onRefreshTab = jest.fn().mockResolvedValue({ ok: true, data: sampleModel.data });
-      const listener = createRuntimeMessageListener({ onRefreshTab });
+      const onCheckTabUpdates = jest
+        .fn()
+        .mockResolvedValue({ ok: true, hasChanges: true, fingerprint: 'abc12345:10' });
+      const listener = createRuntimeMessageListener({ onRefreshTab, onCheckTabUpdates });
 
       const unknownResult = listener({ type: 'unrelated-message' }, {});
       expect(unknownResult).toBeUndefined();
       expect(onRefreshTab).not.toHaveBeenCalled();
+      expect(onCheckTabUpdates).not.toHaveBeenCalled();
 
       const refreshPromise = listener({ type: MESSAGE_TYPE.REFRESH_TAB_DATA, tabId: 42 }, {});
       expect(typeof refreshPromise?.then).toBe('function');
       await expect(refreshPromise).resolves.toEqual({ ok: true, data: sampleModel.data });
       expect(onRefreshTab).toHaveBeenCalledWith(42);
+
+      const checkPromise = listener(
+        { type: MESSAGE_TYPE.CHECK_TAB_UPDATES, tabId: 42, currentFingerprint: 'old-fp' },
+        {}
+      );
+      expect(typeof checkPromise?.then).toBe('function');
+      await expect(checkPromise).resolves.toEqual({
+        ok: true,
+        hasChanges: true,
+        fingerprint: 'abc12345:10',
+      });
+      expect(onCheckTabUpdates).toHaveBeenCalledWith(42, 'old-fp');
     });
   });
 

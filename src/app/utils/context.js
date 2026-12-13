@@ -109,3 +109,21 @@ export const refreshTabContext = async (tabId) => {
     return { ok: false, reason: 'unavailable' };
   }
 };
+
+export const checkTabContextUpdates = async (tabId, currentFingerprint) => {
+  const numericTabId = Number(tabId);
+  if (!tabId || !Number.isInteger(numericTabId) || numericTabId <= 0) {
+    return { ok: false, hasChanges: false, reason: 'invalid-tab' };
+  }
+
+  try {
+    const response = await browser.runtime.sendMessage({
+      type: MESSAGE_TYPE.CHECK_TAB_UPDATES,
+      tabId: numericTabId,
+      currentFingerprint,
+    });
+    return response || { ok: false, hasChanges: false };
+  } catch {
+    return { ok: false, hasChanges: false };
+  }
+};

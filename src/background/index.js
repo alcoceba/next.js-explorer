@@ -1,9 +1,11 @@
 import browser from 'webextension-polyfill';
-import { DEFAULT_SIZE, ROUTER } from '../helpers/constants';
+import { DEFAULT_SIZE, MESSAGE_TYPE, ROUTER } from '../helpers/constants';
+import { computeDataFingerprint } from '../helpers/fingerprint';
 import { getObjSize } from './utils/getObjSize';
 import { getCurrentTab, shouldInspectTabUpdate } from './utils/tabs';
 import { injectToast } from './utils/showToast';
 import {
+  checkTabUpdates,
   createRuntimeMessageListener,
   handleIconClick,
   handleTabRemoved,
@@ -344,18 +346,44 @@ const handleRefreshTabData = (tabId) =>
     saveContext: setContext,
   });
 
-const queueTabInspection = (tabId) => {
+const handleCheckTabUpdates = (tabId, currentFingerprint) =>
+  checkTabUpdates(tabId, currentFingerprint, {
+    getTab: (id) => browser.tabs.get(id),
+    inspectTab,
+  });
+
+const notifySourceTabUpdated = (tabId, model) => {
+  if (!tabId || !model?.data?.next?.data) return;
+  const fingerprint = computeDataFingerprint(model.data);
+  if (!fingerprint) return;
+  try {
+    Promise.resolve(
+      browser.runtime.sendMessage({
+        type: MESSAGE_TYPE.SOURCE_TAB_UPDATED,
+        tabId,
+        fingerprint,
+      })
+    ).catch(() => {});
+  } catch {
+    // Best-effort notification when no Explorer tab is listening.
+  }
+};
+
+const queueTabInspection = (tabId, { notify = false } = {}) => {
   updateQueue = updateQueue
     .catch(() => {})
     .then(async () => {
-      await inspectTab(tabId);
+      const { model } = await inspectTab(tabId);
+      if (notify) {
+        notifySourceTabUpdated(tabId, model);
+      }
     });
   return updateQueue;
 };
 
 const onTabUpdated = (tabId, changeInfo, tab) => {
   if (!shouldInspectTabUpdate(changeInfo, tab)) return;
-  queueTabInspection(tabId);
+  queueTabInspection(tabId, { notify: true });
 };
 
 const onTabActivated = (activeInfo) => {
@@ -423,6 +451,7 @@ const init = () => {
     browser.runtime.onMessage.addListener(
       createRuntimeMessageListener({
         onRefreshTab: handleRefreshTabData,
+        onCheckTabUpdates: handleCheckTabUpdates,
         onE2eMessage: handleE2eMessage,
       })
     );
