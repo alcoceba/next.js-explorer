@@ -10,6 +10,17 @@ Next.js Explorer is a browser extension for Google Chrome and Firefox designed t
 [![Chome Web Store](public/chrome-store.png)](https://chromewebstore.google.com/detail/nextjs-explorer-nextjs-ap/iiekmbomdcmddchlplbdlkkpdgncgpdg)
 [![Firefox Add-On](public/get-the-add-on.png)](https://addons.mozilla.org/en-US/firefox/addon/nextjs/)
 
+## Features (v2.0)
+
+- **App Router (RSC Flight) & Pages Router (`__NEXT_DATA__`):** Automatically detects Next.js apps and inspects both App Router Flight payloads (with **Raw** and **Resolved** views) and Pages Router `__NEXT_DATA__` payloads.
+- **Always-Open Resizable Inspector & Guide:** Non-blocking, resizable side inspector with **Summary**, **Build & Features**, **Server Timing**, **Client Modules**, and a built-in **Guide** tab.
+- **Largest Chunks & Property Hotspots:** Spot the heaviest RSC chunks and `__NEXT_DATA__` properties at a glance and click to jump directly to them in the tree.
+- **Fast Virtualized Tree with Regex Search & Match Filter:** Smoothly browse large payloads with sticky breadcrumbs, inline byte sizes, non-mutating sorting, clickable URLs, `.*` regex search, match navigation, and an optional match-only filter.
+- **Live Data Refresh:** Detects updates on the inspected page and displays a **"New data available"** indicator for one-click reload.
+- **Copy & Export:** Copy formatted JSON, export payloads to file, or copy individual row values and JSONPaths.
+- **7 Built-in Themes:** Choose from **System**, **Dark**, **Light**, **Midnight**, **Dracula**, **Gruvbox**, and **Warm Light**.
+- **100% Private & Local:** All inspection runs locally in your browser with zero telemetry and no external network requests.
+
 ## Getting Started
 
 To get started with Next.js Explorer, follow the steps below.
@@ -18,7 +29,7 @@ To get started with Next.js Explorer, follow the steps below.
 
 Make sure you have the following installed:
 
-- Node.js (v20 or higher)
+- Node.js (v24+)
 - npm or yarn
 - Chrome or Firefox for testing the extension
 

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Next.js Explorer - NextJS App & Pages Router",
-  "description": "Quickly check if a webpage is built with Next.js and explore static properties and other related NextJS useful metrics.",
-  "version": "1.4.1",
+  "description": "Inspect Next.js App Router (RSC Flight) & Pages Router (__NEXT_DATA__) payloads, sizes, client modules, and runtime insights.",
+  "version": "2.0.0",
   "icons": {
     "16": "public/images/icon-16.png",
     "32": "public/images/icon-32.png",
