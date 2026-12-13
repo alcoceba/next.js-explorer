@@ -5,6 +5,7 @@ import { Context } from '../context/context';
 
 import * as styles from './Header.module.css';
 import Badge, { Variant as BadgeVariant } from './core/badge/Badge';
+import BrandLogo from '../icons/BrandLogo';
 import SunIcon from '../icons/SunIcon';
 import MoonIcon from '../icons/MoonIcon';
 
@@ -35,7 +36,10 @@ function Header() {
   return (
     <header className={styles.header}>
       <div className={styles.brand}>
-        <h1 className={styles.title}>Next.js 🚀 Explorer</h1>
+        <h1 className={styles.title}>
+          <BrandLogo width="19" height="19" />
+          <span>Next.js Explorer</span>
+        </h1>
       </div>
 
       <div className={styles.labels}>

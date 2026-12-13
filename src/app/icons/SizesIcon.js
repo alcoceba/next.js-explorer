@@ -10,7 +10,17 @@ const SizesIcon = (props) => (
     aria-hidden="true"
     {...props}
   >
-    <rect x="2.25" y="3" width="13.5" height="12" rx="2" stroke="currentColor" strokeWidth="1.5" />
+    <rect
+      x="2.25"
+      y="3"
+      width="13.5"
+      height="12"
+      rx="2"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
     <line
       x1="6"
       y1="12"
@@ -19,6 +29,7 @@ const SizesIcon = (props) => (
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinecap="round"
+      strokeLinejoin="round"
     />
     <line
       x1="9"
@@ -28,6 +39,7 @@ const SizesIcon = (props) => (
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinecap="round"
+      strokeLinejoin="round"
     />
     <line
       x1="12"
@@ -37,6 +49,7 @@ const SizesIcon = (props) => (
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinecap="round"
+      strokeLinejoin="round"
     />
   </svg>
 );

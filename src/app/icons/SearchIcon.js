@@ -10,15 +10,21 @@ const SearchIcon = (props) => (
     aria-hidden="true"
     {...props}
   >
-    <circle cx="6" cy="6" r="5" stroke="currentColor" strokeWidth="1" />
-    <line
-      x1="12"
-      y1="12"
-      x2="15"
-      y2="15"
+    <circle
+      cx="8"
+      cy="8"
+      r="5.25"
       stroke="currentColor"
-      strokeWidth="1"
+      strokeWidth="1.5"
       strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M15.25 15.25l-3.5-3.5"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
     />
   </svg>
 );

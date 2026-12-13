@@ -18,8 +18,17 @@ const ToolsIcon = (props) => (
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinecap="round"
+      strokeLinejoin="round"
     />
-    <circle cx="6.5" cy="5" r="1.75" stroke="currentColor" strokeWidth="1.5" />
+    <circle
+      cx="6.5"
+      cy="5"
+      r="1.75"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
     <line
       x1="8.25"
       y1="5"
@@ -28,6 +37,7 @@ const ToolsIcon = (props) => (
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinecap="round"
+      strokeLinejoin="round"
     />
 
     <line
@@ -38,8 +48,17 @@ const ToolsIcon = (props) => (
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinecap="round"
+      strokeLinejoin="round"
     />
-    <circle cx="11.5" cy="9" r="1.75" stroke="currentColor" strokeWidth="1.5" />
+    <circle
+      cx="11.5"
+      cy="9"
+      r="1.75"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
     <line
       x1="13.25"
       y1="9"
@@ -48,6 +67,7 @@ const ToolsIcon = (props) => (
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinecap="round"
+      strokeLinejoin="round"
     />
 
     <line
@@ -58,8 +78,17 @@ const ToolsIcon = (props) => (
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinecap="round"
+      strokeLinejoin="round"
     />
-    <circle cx="7.5" cy="13" r="1.75" stroke="currentColor" strokeWidth="1.5" />
+    <circle
+      cx="7.5"
+      cy="13"
+      r="1.75"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
     <line
       x1="9.25"
       y1="13"
@@ -68,6 +97,7 @@ const ToolsIcon = (props) => (
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinecap="round"
+      strokeLinejoin="round"
     />
   </svg>
 );

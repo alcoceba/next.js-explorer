@@ -14,10 +14,7 @@ import { getStoredContextIds, removeContexts, setContext } from '../app/utils/co
 
 let updateQueue = Promise.resolve();
 
-const getIcon = (size, isAppRouter) => {
-  if (isAppRouter) return 'app';
-  return size > DEFAULT_SIZE ? 'ko' : 'ok';
-};
+const getIcon = (size) => (size > DEFAULT_SIZE ? 'ko' : 'ok');
 
 const getRawData = async (tabId) => {
   if (!tabId) return null;
@@ -185,7 +182,7 @@ const parseData = (data) => {
 const updateExtensionIcon = async (model, tabId) => {
   if (model?.data?.next?.data && tabId) {
     const size = getObjSize(model.data.next.data) || 0;
-    const icon = getIcon(size, model.data.next.isAppRouter);
+    const icon = getIcon(size);
 
     try {
       await browser.action.setIcon({

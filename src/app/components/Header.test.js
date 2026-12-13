@@ -34,9 +34,12 @@ describe('Header Component', () => {
   });
 
   describe('Header Rendering', () => {
-    it('should render header title', () => {
-      renderWithContext(<Header />);
-      expect(screen.getByText(/Next.js 🚀 Explorer/i)).toBeInTheDocument();
+    it('should render header title with BrandLogo', () => {
+      const { container } = renderWithContext(<Header />);
+      const heading = screen.getByRole('heading', { level: 1 });
+      expect(heading).toHaveTextContent('Next.js Explorer');
+      expect(heading.querySelector('svg')).toBeInTheDocument();
+      expect(container.textContent).not.toContain('🚀');
     });
   });
 
