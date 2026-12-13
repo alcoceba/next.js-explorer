@@ -14,7 +14,7 @@ jest.mock('../utils/config', () => {
     setShowSizes: jest.fn(),
     getInspectorWidth: jest.fn().mockResolvedValue({}),
     setInspectorWidth: jest.fn(),
-    getPinnedTools: jest.fn().mockResolvedValue(['refresh', 'sort', 'sizes']),
+    getPinnedTools: jest.fn().mockResolvedValue(['refresh']),
     setPinnedTools: jest.fn(),
     getSearchRegex: jest.fn().mockResolvedValue({ searchRegex: false }),
     setSearchRegex: jest.fn().mockResolvedValue(),
@@ -55,7 +55,7 @@ describe('Viewer Component', () => {
     jest.clearAllMocks();
     config.getShowSizes.mockResolvedValue({ sizes: false });
     config.getInspectorWidth.mockResolvedValue({});
-    config.getPinnedTools.mockResolvedValue(['refresh', 'sort', 'sizes']);
+    config.getPinnedTools.mockResolvedValue(['refresh']);
     config.getSearchRegex.mockResolvedValue({ searchRegex: false });
     config.setSearchRegex.mockClear();
     config.getAiCopyBudget.mockResolvedValue('balanced');

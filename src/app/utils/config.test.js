@@ -100,7 +100,7 @@ describe('config utils', () => {
   });
 
   it('getPinnedTools returns defaults when unset and strips legacy export IDs from storage', async () => {
-    await expect(config.getPinnedTools()).resolves.toEqual(['refresh', 'sort', 'sizes']);
+    await expect(config.getPinnedTools()).resolves.toEqual(['refresh']);
 
     browser.storage.local.get.mockResolvedValueOnce({
       pinnedTools: ['exportRaw', 'copy', 'exportFormatted', 'sort', 'collapse', 'bogus'],

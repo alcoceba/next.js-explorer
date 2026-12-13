@@ -601,8 +601,10 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       const explorer1 = trackPage(await waitForExplorerPage(browser, prev1));
       await waitForText(explorer1, 'Welcome to Next.js Pages');
 
+      await clickByAriaLabel(explorer1, 'Tools menu');
       await clickByAriaLabel(explorer1, 'Show sizes');
       await explorer1.waitForSelector('[aria-label="Hide sizes"]', { timeout: 5000 });
+      await explorer1.keyboard.press('Escape');
       await waitForText(explorer1, '6 keys');
 
       // Open a new Explorer tab and verify sizes remain enabled
@@ -614,12 +616,13 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       trackPage(page2);
       const explorer2 = trackPage(await waitForExplorerPage(browser, prev2));
       await waitForText(explorer2, 'Welcome to Next.js Pages');
-      await explorer2.waitForSelector('[aria-label="Hide sizes"]', { timeout: 5000 });
       await waitForText(explorer2, '6 keys');
 
       // Toggle back off so storage is clean for subsequent tests
+      await clickByAriaLabel(explorer2, 'Tools menu');
       await clickByAriaLabel(explorer2, 'Hide sizes');
       await explorer2.waitForSelector('[aria-label="Show sizes"]', { timeout: 5000 });
+      await explorer2.keyboard.press('Escape');
       await waitForNoText(explorer2, '6 keys');
     });
 
@@ -1085,10 +1088,12 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       const initialKeys = await getPagePropsChildKeys();
 
       // Cycle Original -> Size (heaviest first: user object is largest, count=42 is smallest)
+      await clickByAriaLabel(explorer1, 'Tools menu');
       await clickByAriaLabel(explorer1, 'Sort: Original (click for Largest first)');
       await explorer1.waitForSelector('[aria-label="Sort: Largest first (click for A-Z)"]', {
         timeout: 5000,
       });
+      await explorer1.keyboard.press('Escape');
       const sizeOrderedKeys = await getPagePropsChildKeys();
       expect(sizeOrderedKeys[0]).toBe('user');
       expect(sizeOrderedKeys[sizeOrderedKeys.length - 1]).toBe('count');
@@ -1115,10 +1120,12 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(exportedJson).toEqual(PAGES_ROUTER_DATA.props);
 
       // Cycle Size -> A-Z -> Original
+      await clickByAriaLabel(explorer1, 'Tools menu');
       await clickByAriaLabel(explorer1, 'Sort: Largest first (click for A-Z)');
       await explorer1.waitForSelector('[aria-label="Sort: A-Z (click for Original)"]', {
         timeout: 5000,
       });
+      await explorer1.keyboard.press('Escape');
       const alphaKeys = await getPagePropsChildKeys();
       expect(alphaKeys).toEqual([
         'count',
@@ -1129,10 +1136,12 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
         'user',
       ]);
 
+      await clickByAriaLabel(explorer1, 'Tools menu');
       await clickByAriaLabel(explorer1, 'Sort: A-Z (click for Original)');
       await explorer1.waitForSelector('[aria-label="Sort: Original (click for Largest first)"]', {
         timeout: 5000,
       });
+      await explorer1.keyboard.press('Escape');
       expect(await getPagePropsChildKeys()).toEqual(initialKeys);
 
       // Open PageInfo on /pages-router-large and click Top 5 hotspot largePayload
@@ -1176,7 +1185,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
       await waitForText(explorerPage, 'Welcome to Next.js Pages');
 
-      // Default toolbar shows Refresh, Sort, Sizes, and Tools menu (no Inspector toggle; Copy JSON stays inside Tools)
+      // Default toolbar shows only Refresh and Tools menu (Sort/Sizes/Copy stay inside Tools; no Inspector toggle)
       const initialToolbar = await explorerPage.evaluate(() => ({
         hasRefresh: !!document.querySelector('[aria-label="Refresh page data"]'),
         hasSort: !!document.querySelector('[aria-label^="Sort:"]'),
@@ -1187,14 +1196,14 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       }));
       expect(initialToolbar).toEqual({
         hasRefresh: true,
-        hasSort: true,
-        hasSizes: true,
+        hasSort: false,
+        hasSizes: false,
         hasTools: true,
         hasInspector: false,
         hasCopyDirect: false,
       });
 
-      // Open Tools menu: export tools have no pin option; pin Expand all and unpin Show byte sizes
+      // Open Tools menu: export tools have no pin option; pin Expand all and Show byte sizes
       await clickByAriaLabel(explorerPage, 'Tools menu');
       await waitForText(explorerPage, 'Copy full JSON');
       const hasExportPin = await explorerPage.evaluate(
@@ -1202,13 +1211,13 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       );
       expect(hasExportPin).toBe(false);
       await clickByAriaLabel(explorerPage, 'Pin Expand all to toolbar');
-      await clickByAriaLabel(explorerPage, 'Unpin Show byte sizes from toolbar');
+      await clickByAriaLabel(explorerPage, 'Pin Show byte sizes to toolbar');
       await explorerPage.keyboard.press('Escape');
 
       await explorerPage.waitForFunction(
         () =>
           !!document.querySelector('[aria-label="Expand all"]') &&
-          !document.querySelector('[aria-label="Show sizes"], [aria-label="Hide sizes"]'),
+          !!document.querySelector('[aria-label="Show sizes"], [aria-label="Hide sizes"]'),
         { timeout: 5000 }
       );
 
@@ -1218,14 +1227,14 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await explorerPage.waitForFunction(
         () =>
           !!document.querySelector('[aria-label="Expand all"]') &&
-          !document.querySelector('[aria-label="Show sizes"], [aria-label="Hide sizes"]'),
+          !!document.querySelector('[aria-label="Show sizes"], [aria-label="Hide sizes"]'),
         { timeout: 5000 }
       );
 
       // Restore defaults so subsequent tests see default pinned tools
       await clickByAriaLabel(explorerPage, 'Tools menu');
       await clickByAriaLabel(explorerPage, 'Unpin Expand all from toolbar');
-      await clickByAriaLabel(explorerPage, 'Pin Show byte sizes to toolbar');
+      await clickByAriaLabel(explorerPage, 'Unpin Show byte sizes from toolbar');
       await explorerPage.keyboard.press('Escape');
     });
 

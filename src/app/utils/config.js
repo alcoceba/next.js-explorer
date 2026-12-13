@@ -4,7 +4,7 @@ export const PINNABLE_TOOL_IDS = ['refresh', 'sort', 'sizes', 'expand', 'collaps
 
 export const TOOL_IDS = [...PINNABLE_TOOL_IDS];
 
-export const DEFAULT_PINNED_TOOLS = ['refresh', 'sort', 'sizes'];
+export const DEFAULT_PINNED_TOOLS = ['refresh'];
 
 const VALID_TOOL_ID_SET = new Set(PINNABLE_TOOL_IDS);
 

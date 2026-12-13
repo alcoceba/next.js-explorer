@@ -373,7 +373,7 @@ function ControlBar({
           return (
             <div key={tool.id} className={styles.anchor}>
               {buttonNode}
-              {renderStaleCallout(false)}
+              {!toolsOpen && renderStaleCallout(false)}
             </div>
           );
         }

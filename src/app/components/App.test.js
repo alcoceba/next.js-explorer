@@ -40,7 +40,7 @@ jest.mock('../utils/config', () => {
     setInspectorWidth: jest.fn(),
     getTheme: jest.fn().mockResolvedValue({ theme: 'dark' }),
     setTheme: jest.fn(),
-    getPinnedTools: jest.fn().mockResolvedValue(['refresh', 'sort', 'sizes']),
+    getPinnedTools: jest.fn().mockResolvedValue(['refresh']),
     setPinnedTools: jest.fn(),
     getSearchRegex: jest.fn().mockResolvedValue({ searchRegex: false }),
     setSearchRegex: jest.fn().mockResolvedValue(),
@@ -109,7 +109,8 @@ describe('App Component', () => {
     expect(screen.getByText('Pages Router')).toBeInTheDocument();
     expect(screen.getByText('v14.0.0')).toBeInTheDocument();
     expect(screen.getByText('v19.0.0')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /show sizes|hide sizes/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /refresh page data/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /tools menu/i })).toBeInTheDocument();
     expect(screen.getByText('pageProps')).toBeInTheDocument();
     expect(screen.getByText('"Test Page"')).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();

@@ -12,7 +12,7 @@ jest.mock('../utils/config', () => {
     ...actual,
     getShowSizes: jest.fn().mockResolvedValue({ sizes: false }),
     setShowSizes: jest.fn(),
-    getPinnedTools: jest.fn().mockResolvedValue(['refresh', 'sort', 'sizes']),
+    getPinnedTools: jest.fn().mockResolvedValue(['refresh']),
     setPinnedTools: jest.fn(),
   };
 });
@@ -42,16 +42,18 @@ describe('ControlBar Component', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     getShowSizes.mockResolvedValue({ sizes: false });
-    getPinnedTools.mockResolvedValue(['refresh', 'sort', 'sizes']);
+    getPinnedTools.mockResolvedValue(['refresh']);
   });
 
-  it('renders only default pinned tools (Refresh, Sort, Sizes) and Tools menu without an Inspector toggle button', async () => {
+  it('renders only Refresh pinned by default alongside Tools menu without an Inspector toggle button', async () => {
     getShowSizes.mockResolvedValueOnce({ sizes: true });
     renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} onRefresh={jest.fn()} />);
 
     expect(screen.getByRole('button', { name: /refresh page data/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /sort: original/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /show sizes|hide sizes/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /sort: original/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /show sizes|hide sizes/i })
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /tools menu/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /toggle inspector/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /copy JSON/i })).not.toBeInTheDocument();
@@ -62,11 +64,12 @@ describe('ControlBar Component', () => {
     });
   });
 
-  it('renders show/hide sizes pinned button and persists preference on click', async () => {
+  it('toggles show/hide sizes from Tools menu and persists preference on click', async () => {
     const user = userEvent.setup();
     const { rerender } = renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} />);
 
-    const showBtn = screen.getByRole('button', { name: /show sizes/i });
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    const showBtn = screen.getByRole('menuitem', { name: /show sizes/i });
     await user.click(showBtn);
     expect(setShowSizes).toHaveBeenCalledWith(true);
     expect(mockDispatch).toHaveBeenCalledWith(SetShowSizes(true));
@@ -76,7 +79,7 @@ describe('ControlBar Component', () => {
         <ControlBar onCopy={jest.fn()} onExport={jest.fn()} />
       </Context.Provider>
     );
-    expect(screen.getByRole('button', { name: /hide sizes/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /hide sizes/i })).toBeInTheDocument();
   });
 
   it('opens Tools menu and executes tree, copy, export, and refresh actions', async () => {
@@ -156,17 +159,17 @@ describe('ControlBar Component', () => {
     expect(pinExpand).toHaveAttribute('aria-pressed', 'false');
     await user.click(pinExpand);
 
-    expect(setPinnedTools).toHaveBeenCalledWith(['refresh', 'sort', 'sizes', 'expand']);
+    expect(setPinnedTools).toHaveBeenCalledWith(['refresh', 'expand']);
     expect(screen.getByRole('button', { name: /^expand all$/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /unpin expand all from toolbar/i })).toHaveAttribute(
       'aria-pressed',
       'true'
     );
 
-    // Unpin Show byte sizes
-    await user.click(screen.getByRole('button', { name: /unpin show byte sizes from toolbar/i }));
-    expect(setPinnedTools).toHaveBeenLastCalledWith(['refresh', 'sort', 'expand']);
-    expect(screen.queryByRole('button', { name: /show sizes/i })).not.toBeInTheDocument();
+    // Unpin Refresh data
+    await user.click(screen.getByRole('button', { name: /unpin refresh data from toolbar/i }));
+    expect(setPinnedTools).toHaveBeenLastCalledWith(['expand']);
+    expect(screen.queryByRole('button', { name: /refresh page data/i })).not.toBeInTheDocument();
   });
 
   it('loads custom pinned tree tools from storage on mount and strips legacy export IDs', async () => {
@@ -189,7 +192,8 @@ describe('ControlBar Component', () => {
       sortMode: SORT_MODE.ORIGINAL,
     });
 
-    await user.click(screen.getByRole('button', { name: /sort: original/i }));
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /sort: original/i }));
     expect(mockDispatch).toHaveBeenCalledWith(SetSortMode(SORT_MODE.SIZE));
 
     rerender(
@@ -197,7 +201,7 @@ describe('ControlBar Component', () => {
         <ControlBar onCopy={jest.fn()} onExport={jest.fn()} />
       </Context.Provider>
     );
-    await user.click(screen.getByRole('button', { name: /sort: largest first/i }));
+    await user.click(screen.getByRole('menuitem', { name: /sort: largest first/i }));
     expect(mockDispatch).toHaveBeenCalledWith(SetSortMode(SORT_MODE.ALPHA));
 
     rerender(
@@ -205,7 +209,7 @@ describe('ControlBar Component', () => {
         <ControlBar onCopy={jest.fn()} onExport={jest.fn()} />
       </Context.Provider>
     );
-    await user.click(screen.getByRole('button', { name: /sort: a-z/i }));
+    await user.click(screen.getByRole('menuitem', { name: /sort: a-z/i }));
     expect(mockDispatch).toHaveBeenCalledWith(SetSortMode(SORT_MODE.ORIGINAL));
   });
 
