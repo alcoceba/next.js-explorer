@@ -7,10 +7,11 @@ const SortIcon = (props) => (
     viewBox="0 0 18 18"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
     {...props}
   >
     <path
-      d="M3 3V15M3 3L1 5M3 3L5 5M15 15V3M15 15L17 13M15 15L13 13"
+      d="M5.5 3.5v11M5.5 3.5L3 6M5.5 3.5L8 6M12.5 14.5v-11M12.5 14.5L10 12M12.5 14.5L15 12"
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinecap="round"

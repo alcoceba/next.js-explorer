@@ -78,7 +78,7 @@ describe('App Component', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Next.js 🚀 Explorer/i)).toBeInTheDocument();
+      expect(screen.getByText(/Next.js Explorer/i)).toBeInTheDocument();
     });
 
     expect(screen.getByText('Pages Router')).toBeInTheDocument();

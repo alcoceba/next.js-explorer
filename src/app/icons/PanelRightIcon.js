@@ -10,8 +10,27 @@ const PanelRightIcon = (props) => (
     aria-hidden="true"
     {...props}
   >
-    <rect x="2.25" y="3" width="13.5" height="12" rx="2" stroke="currentColor" strokeWidth="1.5" />
-    <line x1="11.25" y1="3" x2="11.25" y2="15" stroke="currentColor" strokeWidth="1.5" />
+    <rect
+      x="2.25"
+      y="3"
+      width="13.5"
+      height="12"
+      rx="2"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <line
+      x1="11.25"
+      y1="3"
+      x2="11.25"
+      y2="15"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   </svg>
 );
 

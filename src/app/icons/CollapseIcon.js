@@ -7,12 +7,13 @@ const CollapseIcon = (props) => (
     viewBox="0 0 18 18"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
     {...props}
   >
     <path
-      d="M5 11l4-4 4 4"
+      d="M5 12.5l4-4 4 4M5 8.5l4-4 4 4"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
     />

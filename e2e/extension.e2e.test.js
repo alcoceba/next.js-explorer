@@ -108,7 +108,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
         })),
       }));
 
-      expect(headerInfo.title).toContain('Next.js 🚀 Explorer');
+      expect(headerInfo.title).toContain('Next.js Explorer');
       expect(headerInfo.bodyText).toContain('Pages Router');
       expect(headerInfo.bodyText).toContain('v15.2.0');
       expect(headerInfo.bodyText).toContain('v19.1.0');
@@ -154,7 +154,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(drawerText).toContain('/heavy-assets');
     });
 
-    it('detects App Router v15 (window.__next_f), sets app icon, decodes flight chunks, and shows RSC details + Resolved view toggle', async () => {
+    it('detects App Router v15 (window.__next_f), sets ok icon, decodes flight chunks, and shows RSC details + Resolved view toggle', async () => {
       const { page, actionResult, previousExplorerUrls } = await openFixtureAndTrigger(
         browser,
         server.baseUrl,
@@ -164,7 +164,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
 
       expect(actionResult).toMatchObject({
         ok: true,
-        icon: 'app',
+        icon: 'ok',
         hasData: true,
         router: 'app',
       });
@@ -236,7 +236,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
 
       expect(actionResult).toMatchObject({
         ok: true,
-        icon: 'app',
+        icon: 'ok',
         hasData: true,
         router: 'app',
       });
@@ -289,7 +289,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
 
       expect(actionResult).toMatchObject({
         ok: true,
-        icon: 'app',
+        icon: 'ok',
         hasData: true,
         router: 'app',
       });

@@ -15,7 +15,7 @@ const PinIcon = ({ filled = false, ...props }) => (
       d="M11.2 2.8l4 4-1.2 1.2-1-.3-2.5 2.5.4 2.1-1.1 1.1-2.5-2.5-3.2 3.2-1-1 3.2-3.2-2.5-2.5 1.1-1.1 2.1.4 2.5-2.5-.3-1 1-1.4z"
       fill={filled ? 'currentColor' : 'none'}
       stroke="currentColor"
-      strokeWidth="1.35"
+      strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
     />
