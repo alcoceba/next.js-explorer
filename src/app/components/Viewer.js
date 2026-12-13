@@ -87,6 +87,7 @@ function Viewer({
   isRefreshing,
   flightViewMode = 'raw',
   onFlightViewModeChange,
+  onRowCountChange,
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [searchType, setSearchType] = useState('both');
@@ -120,8 +121,15 @@ function Viewer({
   );
 
   const totalResults = searchResult.totalResults;
+  const showEmptyState = Boolean(isEmpty || (debouncedSearchTerm && !totalResults));
   const safeActiveMatchIndex =
     debouncedSearchTerm && totalResults > 0 ? Math.min(activeMatchIndex, totalResults - 1) : -1;
+
+  useEffect(() => {
+    if (showEmptyState) {
+      onRowCountChange?.(0);
+    }
+  }, [showEmptyState, onRowCountChange]);
 
   useEffect(() => {
     setActiveMatchIndex(0);
@@ -247,26 +255,29 @@ function Viewer({
         </>
       )}
 
-      {isEmpty || (debouncedSearchTerm && !totalResults) ? (
+      {showEmptyState ? (
         <div className={styles.loading}>No data was found</div>
       ) : (
-        <div className={styles.treeWrapper}>
-          <FlatTree
-            data={json}
-            onCopy={onCopy}
-            onCopyPath={onCopyPath}
-            search={debouncedSearchTerm}
-            searchType={searchType}
-            searchResult={searchResult}
-            expandedPaths={expandedPaths}
-            onTogglePath={onTogglePath}
-            showSizes={showSizes}
-            getSizeColor={getSizeColor}
-            formatSize={formatSize}
-            getSize={getValueByteSize}
-            sortMode={sortMode}
-            activeMatchIndex={safeActiveMatchIndex}
-          />
+        <div className={styles.workspace}>
+          <div className={styles.treeWrapper}>
+            <FlatTree
+              data={json}
+              onCopy={onCopy}
+              onCopyPath={onCopyPath}
+              search={debouncedSearchTerm}
+              searchType={searchType}
+              searchResult={searchResult}
+              expandedPaths={expandedPaths}
+              onTogglePath={onTogglePath}
+              showSizes={showSizes}
+              getSizeColor={getSizeColor}
+              formatSize={formatSize}
+              getSize={getValueByteSize}
+              sortMode={sortMode}
+              activeMatchIndex={safeActiveMatchIndex}
+              onRowCountChange={onRowCountChange}
+            />
+          </div>
         </div>
       )}
     </div>
@@ -287,6 +298,7 @@ Viewer.propTypes = {
   isRefreshing: PropTypes.bool,
   flightViewMode: PropTypes.oneOf(['raw', 'resolved']),
   onFlightViewModeChange: PropTypes.func,
+  onRowCountChange: PropTypes.func,
 };
 
 export default memo(Viewer);

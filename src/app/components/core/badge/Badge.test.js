@@ -7,6 +7,7 @@ jest.mock('./Badge.module.css', () => ({
   badge_default: 'badge_default',
   badge_primary: 'badge_primary',
   badge_accent: 'badge_accent',
+  badge_info: 'badge_info',
   label: 'label',
   children: 'children',
 }));
@@ -92,6 +93,14 @@ describe('Badge', () => {
     expect(divs.length).toBeGreaterThanOrEqual(3);
     const labelDiv = Array.from(divs).find((div) => div.textContent === 'Test Label');
     expect(labelDiv).toHaveClass('label');
+  });
+
+  it('renders with info variant and without optional label', () => {
+    const { container } = render(<Badge variant={Variant.INFO}>Pages Router</Badge>);
+    const badge = container.firstChild;
+    expect(badge.className).toContain('badge_info');
+    expect(container.querySelector('.label')).toBeNull();
+    expect(container.textContent).toBe('Pages Router');
   });
 
   it('handles undefined variant gracefully', () => {

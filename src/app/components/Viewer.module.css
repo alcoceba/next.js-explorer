@@ -1,44 +1,50 @@
 .viewer {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
   height: 100%;
+  background: var(--color-bg-primary);
 }
 
-.viewer pre {
-  margin: 0;
+.workspace {
   flex: 1;
-  padding: 12px;
-  background: var(--color-bg-secondary);
-  border-radius: var(--border-radius);
-  color: var(--color-text);
-  white-space: pre-wrap;
-  overflow: hidden auto;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--color-bg-editor);
 }
 
 .treeWrapper {
-  height: calc(100vh - 165px);
-  min-height: 240px;
-  background: var(--color-bg-secondary);
-  border-radius: var(--border-radius);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  background: var(--color-bg-editor);
+  font-family: var(--font-mono);
+  font-size: 12px;
   overflow: hidden;
 }
 
 .loading {
-  margin: 0.75rem 0;
-  padding: 12px;
+  margin: 1rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   background: var(--color-bg-secondary);
+  color: var(--color-text-muted);
 }
 
 .controls {
-  position: sticky;
-  top: 44px;
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.75rem 0 0.5rem;
-  z-index: 1;
+  padding: 0.5rem 1rem;
+  z-index: 5;
   background-color: var(--color-bg-primary);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .search {

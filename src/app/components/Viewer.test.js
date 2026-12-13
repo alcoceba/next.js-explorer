@@ -524,4 +524,30 @@ describe('Viewer Component', () => {
     expect(screen.getByPlaceholderText('Search keys and values...')).toHaveValue('largepayload');
     expect(screen.getByRole('radio', { name: /^Keys Search in keys only$/i })).toBeChecked();
   });
+
+  it('should report 0 rows via onRowCountChange when empty or when search has no matches', async () => {
+    const user = userEvent.setup();
+    const onRowCountChange = jest.fn();
+
+    renderWithContext(
+      <Viewer
+        json={{ alpha: 'beta' }}
+        onCopyJson={jest.fn()}
+        onExport={jest.fn()}
+        onRowCountChange={onRowCountChange}
+      />
+    );
+
+    expect(onRowCountChange).toHaveBeenLastCalledWith(1);
+
+    const searchInput = screen.getByPlaceholderText('Search keys and values...');
+    await user.type(searchInput, 'nomatch');
+
+    await waitFor(
+      () => {
+        expect(onRowCountChange).toHaveBeenLastCalledWith(0);
+      },
+      { timeout: 1500 }
+    );
+  });
 });

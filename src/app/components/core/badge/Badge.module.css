@@ -1,56 +1,87 @@
 .badge {
-  display: flex;
+  display: inline-flex;
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  height: 18px;
-  line-height: 18px;
+  gap: 0.35rem;
+  height: 22px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 9999px;
+  background-color: var(--color-bg-tertiary);
   color: var(--color-text);
-  border: 1px solid var(--color-text);
-  border-radius: 2px;
+  font-family: var(--font-sans);
   font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .badge_default {
-  border-color: var(--color-text);
+  background-color: var(--color-bg-tertiary);
+  border-color: var(--color-border);
+  color: var(--color-text);
 }
 
 .badge_primary {
-  border-color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+  border-color: var(--color-primary-border);
+  color: var(--color-primary);
 }
 
 .badge_accent {
-  border-color: var(--color-accent);
+  background-color: var(--color-accent-soft);
+  border-color: var(--color-accent-border);
+  color: var(--color-accent);
 }
 
-.badge[href],
-.badge:hover {
-  color: var(--color-text);
+.badge_info {
+  background-color: var(--color-info-soft);
+  border-color: var(--color-info-border);
+  color: var(--color-info);
+}
+
+.badge[href] {
   text-decoration: none;
+}
+
+.badge[href]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.badge_default[href]:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.badge_primary[href]:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.badge_accent[href]:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.badge_info[href]:hover {
+  border-color: var(--color-info);
+  color: var(--color-info);
 }
 
 .label {
-  border-right: none;
-  padding: 0 1rem;
+  color: var(--color-text-muted);
+  font-weight: 500;
 }
 
 .children {
-  padding: 0 1rem;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  text-decoration: none;
-  color: var(--color-bg-primary);
-  opacity: 0.8;
-}
-
-.badge_default .children {
-  background-color: var(--color-text);
-}
-
-.badge_primary .children {
-  background-color: var(--color-primary);
-}
-
-.badge_accent .children {
-  background-color: var(--color-accent);
+  font-weight: 600;
 }

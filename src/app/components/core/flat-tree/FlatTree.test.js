@@ -370,5 +370,23 @@ describe('FlatTree Component', () => {
       );
       expect(getKeysOrder()).toEqual(['zebra', 'items', 'alpha']);
     });
+
+    it('reports visible displayRows length via onRowCountChange', () => {
+      const onRowCountChange = jest.fn();
+      const data = { a: 1, nested: { b: 2 } };
+      const { rerender } = render(
+        <FlatTree data={data} expandedPaths={new Set()} onRowCountChange={onRowCountChange} />
+      );
+      expect(onRowCountChange).toHaveBeenLastCalledWith(2);
+
+      rerender(
+        <FlatTree
+          data={data}
+          expandedPaths={new Set(['nested'])}
+          onRowCountChange={onRowCountChange}
+        />
+      );
+      expect(onRowCountChange).toHaveBeenLastCalledWith(4);
+    });
   });
 });

@@ -52,6 +52,20 @@ export const Accent = {
   },
 };
 
+export const Info = {
+  args: {
+    children: 'Pages Router',
+    variant: Variant.INFO,
+  },
+};
+
+export const PillWithoutLabel = {
+  args: {
+    children: 'APP Router',
+    variant: Variant.ACCENT,
+  },
+};
+
 export const WithLongText = {
   args: {
     label: 'Long Label Text',

@@ -23,11 +23,12 @@
   padding-right: 1rem;
   margin-right: 1rem;
   text-align: right;
-  color: var(--color-text);
-  opacity: 0.6;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
   user-select: none;
   flex-shrink: 0;
-  background-color: var(--color-bg-tertiary);
+  background-color: var(--color-bg-secondary);
+  border-right: 1px solid var(--color-border);
 }
 
 .row.activeMatch .lineNumber {
@@ -74,7 +75,7 @@
 }
 
 .keyNonExpandable {
-  color: var(--color-pre-num);
+  color: var(--color-pre-key-leaf);
 }
 
 .keyExpandable {
@@ -126,14 +127,14 @@
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  height: 16px;
-  padding: 0 0.4rem;
-  border: 1px solid var(--color-bg-secondary);
-  border-radius: 3px;
-  background-color: var(--color-bg-primary);
-  color: var(--color-text);
-  font-family: inherit;
-  font-size: 0.75rem;
+  height: 18px;
+  padding: 0 0.45rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-secondary);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
   line-height: 1;
   cursor: pointer;
   opacity: 0;

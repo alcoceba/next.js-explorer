@@ -77,6 +77,7 @@ const hasAppRouterChunks = (router, data) =>
 function AppContent() {
   const [{ appData, expandedPaths }, dispatch] = React.useContext(Context);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
+  const [lineCount, setLineCount] = React.useState(0);
   const [flightViewMode, setFlightViewMode] = React.useState('raw');
   const flightViewModeRef = React.useRef('raw');
   const resolvedCacheRef = React.useRef({ source: null, resolved: null });
@@ -219,40 +220,47 @@ function AppContent() {
     document.title = formatDocumentTitle(appData.pageTitle, appData.pageUrl);
   }, [appData.pageTitle, appData.pageUrl]);
 
+  const isAppUnpackError = appData?.nextjsRouter === ROUTER.App && !json;
+
   return (
-    <>
+    <div className={styles.shell}>
       <div className={styles.header}>
         <Header />
       </div>
 
-      {appData?.nextjsRouter === ROUTER.App && !json ? (
-        <div className={styles.notice}>
-          🔴 Sorry, but we have not been able to unpack the bundles sent to the client
-        </div>
-      ) : (
-        <>
-          <Viewer
-            json={json}
-            onCopy={handleOnCopy}
-            onCopyPath={handleOnCopyPath}
-            onCopyJson={handleOnCopyJson}
-            onExport={handleExport}
-            expandedPaths={expandedPaths}
-            onTogglePath={handleTogglePath}
-            onExpandAll={handleExpandAll}
-            onCollapseAll={handleCollapseAll}
-            onRefresh={handleRefresh}
-            isRefreshing={isRefreshing}
-            flightViewMode={flightViewMode}
-            onFlightViewModeChange={isAppRouterWithChunks ? handleFlightViewModeChange : undefined}
-          />
+      <main className={styles.main}>
+        {isAppUnpackError ? (
+          <div className={styles.notice}>
+            🔴 Sorry, but we have not been able to unpack the bundles sent to the client
+          </div>
+        ) : (
+          <>
+            <Viewer
+              json={json}
+              onCopy={handleOnCopy}
+              onCopyPath={handleOnCopyPath}
+              onCopyJson={handleOnCopyJson}
+              onExport={handleExport}
+              expandedPaths={expandedPaths}
+              onTogglePath={handleTogglePath}
+              onExpandAll={handleExpandAll}
+              onCollapseAll={handleCollapseAll}
+              onRefresh={handleRefresh}
+              isRefreshing={isRefreshing}
+              flightViewMode={flightViewMode}
+              onFlightViewModeChange={
+                isAppRouterWithChunks ? handleFlightViewModeChange : undefined
+              }
+              onRowCountChange={setLineCount}
+            />
 
-          <ToastHost ref={toastRef} />
-        </>
-      )}
+            <ToastHost ref={toastRef} />
+          </>
+        )}
+      </main>
 
-      <Footer />
-    </>
+      <Footer lineCount={isAppUnpackError ? 0 : lineCount} />
+    </div>
   );
 }
 

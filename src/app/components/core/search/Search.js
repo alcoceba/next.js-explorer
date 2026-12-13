@@ -114,7 +114,12 @@ const Search = React.memo(
             </div>
           )}
           {filterOptions && onFilterChange && (
-            <RadioGroup options={filterOptions} value={filterValue} onChange={onFilterChange} />
+            <RadioGroup
+              options={filterOptions}
+              value={filterValue}
+              onChange={onFilterChange}
+              compact
+            />
           )}
 
           <Tooltip content="Clear search" position={Position.BOTTOM}>

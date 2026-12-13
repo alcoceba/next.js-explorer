@@ -1,44 +1,86 @@
 .footer {
-  position: fixed;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  height: 30px;
-  align-content: center;
-  text-align: center;
-  opacity: 0.5;
-  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 1rem;
+  border-top: 1px solid var(--color-border);
+  background-color: var(--color-bg-secondary);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
   user-select: none;
-  z-index: -1;
 }
 
-.text span {
-  position: relative;
-  top: 1px;
-  display: inline-block;
-  font-size: 16px;
-  animation: animateHeart 5s infinite;
-  animation-delay: 2s;
+.stats,
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.stat {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.shortcut {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.version {
+  font-family: var(--font-mono);
+  font-size: 11px;
 }
 
 .divider {
-  margin: 0 0.25rem;
+  opacity: 0.45;
 }
 
 .github {
-  gap: 0.25rem;
-  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--color-text-muted);
   text-decoration: none;
-  cursor: pointer;
-  margin-top: 10px;
+  transition: color 0.15s ease;
 }
 
 .github:hover {
-  text-decoration: underline;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.github:focus-visible {
+  outline: 1px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .github svg {
-  position: relative;
-  top: 3px;
-  padding-right: 5px;
+  flex-shrink: 0;
+}
+
+.heart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.15rem;
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.heart:focus-visible {
+  outline: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm);
 }

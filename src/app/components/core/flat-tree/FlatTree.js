@@ -27,6 +27,7 @@ function FlatTree({
   overscan = DEFAULT_OVERSCAN,
   activeMatchIndex = -1,
   sortMode = 'original',
+  onRowCountChange,
 }) {
   const containerRef = useRef(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -95,6 +96,10 @@ function FlatTree({
 
     return filtered;
   }, [rows, search, computedSearchResult]);
+
+  useEffect(() => {
+    onRowCountChange?.(displayRows.length);
+  }, [displayRows.length, onRowCountChange]);
 
   const matchingRowIndices = useMemo(() => {
     if (!search || !computedSearchResult?.matchingPaths?.size) return [];
@@ -277,6 +282,7 @@ FlatTree.propTypes = {
   overscan: PropTypes.number,
   activeMatchIndex: PropTypes.number,
   sortMode: PropTypes.oneOf(['original', 'size', 'alpha']),
+  onRowCountChange: PropTypes.func,
 };
 
 export default memo(FlatTree);

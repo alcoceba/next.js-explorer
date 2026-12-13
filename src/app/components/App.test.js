@@ -82,7 +82,10 @@ describe('App Component', () => {
     expect(screen.getByRole('button', { name: /show sizes|hide sizes/i })).toBeInTheDocument();
     expect(screen.getByText('pageProps')).toBeInTheDocument();
     expect(screen.getByText('"Test Page"')).toBeInTheDocument();
-    expect(screen.getByText(/made with/i)).toBeInTheDocument();
+    expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText(/\d+ lines/i)).toBeInTheDocument();
+    });
   });
 
   it('should copy full JSON and clear notification message after timeout', async () => {

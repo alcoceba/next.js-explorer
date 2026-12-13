@@ -52,7 +52,6 @@ describe('Header Component', () => {
         },
       };
       renderWithContext(<Header />, contextApp);
-      expect(screen.getByText('Using')).toBeInTheDocument();
       const routerLink = screen.getByText('APP Router');
       expect(routerLink).toBeInTheDocument();
       const linkElement = routerLink.closest('a');
@@ -70,7 +69,6 @@ describe('Header Component', () => {
         },
       };
       renderWithContext(<Header />, contextPages);
-      expect(screen.getByText('Using')).toBeInTheDocument();
       const routerLink = screen.getByText('Pages Router');
       expect(routerLink).toBeInTheDocument();
       const linkElement = routerLink.closest('a');

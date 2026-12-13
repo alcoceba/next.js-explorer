@@ -3,30 +3,33 @@
   display: flex;
   align-items: center;
   background: var(--color-bg-secondary);
-  border: 1px solid transparent;
+  border: 1px solid var(--color-border);
   box-sizing: border-box;
-  border-radius: var(--border-radius);
-  height: 42px;
-  transition: border-color 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: var(--radius-md);
+  height: 32px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .container.focused {
-  border-color: var(--color-text);
+  border-color: var(--color-border-strong);
+  box-shadow: 0 0 0 2px var(--color-accent-soft);
 }
 
 .input {
   flex: 1;
   min-width: 0;
-  padding: 0.5rem 1rem;
+  padding: 0 0.65rem;
   margin: 0;
   border: none;
   background: transparent;
   color: var(--color-text);
-  font-family: inherit;
+  font-family: var(--font-sans);
+  font-size: 12px;
   outline: none;
 }
 
 .input::placeholder {
-  color: var(--color-text);
-  opacity: 0.5;
+  color: var(--color-text-muted);
 }

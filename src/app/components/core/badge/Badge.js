@@ -7,6 +7,7 @@ export const Variant = {
   DEFAULT: 'default',
   PRIMARY: 'primary',
   ACCENT: 'accent',
+  INFO: 'info',
 };
 
 function Badge({
@@ -20,7 +21,7 @@ function Badge({
 
   return (
     <Component className={`${styles.badge} ${variantClass}`} {...props}>
-      <div className={styles.label}>{label}</div>
+      {label && <div className={styles.label}>{label}</div>}
       <div className={styles.children}>{children}</div>
     </Component>
   );

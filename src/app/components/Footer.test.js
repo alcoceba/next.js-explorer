@@ -1,101 +1,83 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { SORT_MODE } from '../../helpers/constants';
+import { Context } from '../context/context';
 import Footer from './Footer';
 
-describe('Footer Component', () => {
+describe('Footer Component (Status Bar)', () => {
   const Hearts = ['❤️', '🧡', '💛', '💚', '💙', '💜', '❤️‍🔥', '🔥', '🍆'];
 
-  it('should render footer container', () => {
+  const renderWithContext = (ui, stateOverrides = {}) => {
+    const state = {
+      sortMode: SORT_MODE.ORIGINAL,
+      appData: {
+        pageDataSize: 2048,
+        nextjsPageData: { hello: 'world' },
+      },
+      ...stateOverrides,
+    };
+    return render(<Context.Provider value={[state, jest.fn()]}>{ui}</Context.Provider>);
+  };
+
+  it('should render status bar landmark with version, shortcut hint, and GitHub link', () => {
     render(<Footer />);
-    const footer = screen.getByText(/Made with/i).closest('div');
-    expect(footer).toBeInTheDocument();
+    expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+    expect(screen.getByText(/⌘K Search/)).toBeInTheDocument();
+    expect(screen.getByText(/v1\.10\.0 \/ 1\.4\.0/)).toBeInTheDocument();
+
+    const githubLink = screen.getByTitle('Next.js Explorer GitHub Repository');
+    expect(githubLink).toHaveAttribute('href', 'https://github.com/alcoceba/next.js-explorer');
+    expect(githubLink).toHaveAttribute('target', '_blank');
+    expect(githubLink).toHaveAttribute('rel', 'noreferrer');
   });
 
-  it('should render footer text with default heart emoji', () => {
-    render(<Footer />);
-    expect(screen.getByText(/Made with/i)).toBeInTheDocument();
-    expect(screen.getByText('❤️')).toBeInTheDocument();
+  it('should render line count, formatted size, and active sort mode from context', () => {
+    renderWithContext(<Footer lineCount={1420} />, {
+      sortMode: SORT_MODE.SIZE,
+      appData: { pageDataSize: 2048 },
+    });
+
+    expect(screen.getByText(/1[,.]?420 lines/)).toBeInTheDocument();
+    expect(screen.getByText(/2\.0 Kb/i)).toBeInTheDocument();
+    expect(screen.getByText('Sort: Largest')).toBeInTheDocument();
   });
 
-  it('should render version information', () => {
-    render(<Footer />);
-    expect(screen.getByText(/v1.10.0 \/ 1.4.0/)).toBeInTheDocument();
+  it('should fall back to computing size from nextjsPageData when pageDataSize is absent', () => {
+    renderWithContext(<Footer lineCount={12} />, {
+      sortMode: SORT_MODE.ALPHA,
+      appData: { pageDataSize: 0, nextjsPageData: { a: 'hello world' } },
+    });
+
+    expect(screen.getByText('12 lines')).toBeInTheDocument();
+    expect(screen.getByText('Sort: A-Z')).toBeInTheDocument();
+    expect(screen.getByText(/bytes|Kb/i)).toBeInTheDocument();
   });
 
-  it('should initialize with first heart emoji', () => {
-    render(<Footer />);
-    const heartSpan = screen.getByText(Hearts[0]);
-    expect(heartSpan).toBeInTheDocument();
-  });
-
-  it('should change emoji on footer click', async () => {
+  it('should initialize with first heart emoji and cycle on heart button click', async () => {
     const user = userEvent.setup();
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+
     render(<Footer />);
+    expect(screen.getByText(Hearts[0])).toBeInTheDocument();
 
-    const footer = screen.getByText(/Made with/i).closest('div');
+    const heartButton = screen.getByRole('button', { name: /toggle heart emoji/i });
+    await user.click(heartButton);
 
-    const initialEmoji = screen.getByText(Hearts[0]);
-    expect(initialEmoji).toBeInTheDocument();
+    expect(randomSpy).toHaveBeenCalled();
+    expect(screen.getByText(Hearts[Math.floor(0.5 * Hearts.length)])).toBeInTheDocument();
 
-    const originalRandom = Math.random;
-    Math.random = jest.fn().mockReturnValue(0.5);
-
-    await user.click(footer);
-
-    expect(Math.random).toHaveBeenCalled();
-
-    Math.random = originalRandom;
+    randomSpy.mockRestore();
   });
 
-  it('should render heart emoji in span element', () => {
-    render(<Footer />);
-    const heartSpan = screen.getByText('❤️');
-    expect(heartSpan.tagName).toBe('SPAN');
-  });
-
-  it('should have click handler on footer element', async () => {
-    const user = userEvent.setup();
-    render(<Footer />);
-
-    const footer = screen.getByText(/Made with/i).closest('div');
-
-    await user.click(footer);
-    expect(footer).toBeInTheDocument();
-  });
-
-  it('should handle rapid clicks on footer', async () => {
-    const user = userEvent.setup();
-    render(<Footer />);
-
-    const footer = screen.getByText(/Made with/i).closest('div');
-
-    await user.click(footer);
-    await user.click(footer);
-    await user.click(footer);
-
-    expect(footer).toBeInTheDocument();
-  });
-
-  it('should contain all required text parts', () => {
-    render(<Footer />);
-    expect(screen.getByText(/Made with/)).toBeInTheDocument();
-    expect(screen.getByText(/for all developers/)).toBeInTheDocument();
-  });
-
-  it('should render GitHub link in footer and not trigger footer click handler', async () => {
+  it('should not trigger heart emoji change when clicking GitHub link', async () => {
     const user = userEvent.setup();
     const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.5);
 
     render(<Footer />);
     const githubLink = screen.getByTitle('Next.js Explorer GitHub Repository');
-    expect(githubLink).toBeInTheDocument();
-    expect(githubLink).toHaveAttribute('href', 'https://github.com/alcoceba/next.js-explorer');
-    expect(githubLink).toHaveAttribute('target', '_blank');
-    expect(githubLink).toHaveAttribute('rel', 'noreferrer');
-
     await user.click(githubLink);
-    expect(randomSpy).not.toHaveBeenCalled();
 
+    expect(randomSpy).not.toHaveBeenCalled();
     randomSpy.mockRestore();
   });
 });

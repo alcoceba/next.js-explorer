@@ -1,39 +1,106 @@
+import PropTypes from 'prop-types';
 import React from 'react';
-
+import { SORT_MODE } from '../../helpers/constants';
+import { Context } from '../context/context';
+import { formatSize, getObjSize } from '../utils/object';
 import GitHubIcon from '../icons/GitHubIcon';
+
 import * as styles from './Footer.module.css';
 
 const Hearts = ['❤️', '🧡', '💛', '💚', '💙', '💜', '❤️‍🔥', '🔥', '🍆'];
 
-function Footer() {
+const SORT_LABELS = {
+  [SORT_MODE.ORIGINAL]: 'Original',
+  [SORT_MODE.SIZE]: 'Largest',
+  [SORT_MODE.ALPHA]: 'A-Z',
+};
+
+function Footer({ lineCount = 0 }) {
+  const contextValue = React.useContext(Context);
+  const state = Array.isArray(contextValue) ? contextValue[0] : undefined;
+  const appData = state?.appData;
+  const sortMode = state?.sortMode || SORT_MODE.ORIGINAL;
+
   const [icon, setIcon] = React.useState(Hearts[0]);
+
+  const totalBytes = React.useMemo(() => {
+    if (typeof appData?.pageDataSize === 'number' && appData.pageDataSize > 0) {
+      return appData.pageDataSize;
+    }
+    if (appData?.nextjsPageData) {
+      return getObjSize(appData.nextjsPageData);
+    }
+    return 0;
+  }, [appData?.pageDataSize, appData?.nextjsPageData]);
 
   const handleOnIconClick = () => {
     const index = Math.floor(Math.random() * Hearts.length);
     setIcon(Hearts[index]);
   };
 
+  const sortLabel = SORT_LABELS[sortMode] || SORT_LABELS[SORT_MODE.ORIGINAL];
+  const hasStats = lineCount > 0 || totalBytes > 0;
+
   return (
-    <div className={styles.footer} onClick={handleOnIconClick}>
-      <span className={styles.text}>
-        Made with <span>{icon}</span> for all developers
-      </span>
-      <span className={styles.divider}> · </span>
-      <span>v1.10.0 / 1.4.0</span>
-      <span className={styles.divider}> · </span>
-      <a
-        className={styles.github}
-        href="https://github.com/alcoceba/next.js-explorer"
-        target="_blank"
-        rel="noreferrer"
-        title="Next.js Explorer GitHub Repository"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <GitHubIcon width="14" height="14" />
-        View the source code on GitHub
-      </a>
-    </div>
+    <footer className={styles.footer} role="contentinfo">
+      <div className={styles.stats}>
+        {hasStats && (
+          <>
+            {lineCount > 0 && (
+              <span className={styles.stat}>{lineCount.toLocaleString()} lines</span>
+            )}
+            {lineCount > 0 && totalBytes > 0 && (
+              <span className={styles.divider} aria-hidden="true">
+                ·
+              </span>
+            )}
+            {totalBytes > 0 && <span className={styles.stat}>{formatSize(totalBytes)}</span>}
+            <span className={styles.divider} aria-hidden="true">
+              ·
+            </span>
+            <span className={styles.stat}>Sort: {sortLabel}</span>
+          </>
+        )}
+      </div>
+
+      <div className={styles.meta}>
+        <span className={styles.shortcut}>⌘K Search</span>
+        <span className={styles.divider} aria-hidden="true">
+          ·
+        </span>
+        <span className={styles.version}>v1.10.0 / 1.4.0</span>
+        <span className={styles.divider} aria-hidden="true">
+          ·
+        </span>
+        <a
+          className={styles.github}
+          href="https://github.com/alcoceba/next.js-explorer"
+          target="_blank"
+          rel="noreferrer"
+          title="Next.js Explorer GitHub Repository"
+        >
+          <GitHubIcon width="13" height="13" />
+          GitHub
+        </a>
+        <span className={styles.divider} aria-hidden="true">
+          ·
+        </span>
+        <button
+          type="button"
+          className={styles.heart}
+          onClick={handleOnIconClick}
+          title="Made with love for all developers"
+          aria-label="Toggle heart emoji"
+        >
+          <span>{icon}</span>
+        </button>
+      </div>
+    </footer>
   );
 }
+
+Footer.propTypes = {
+  lineCount: PropTypes.number,
+};
 
 export default Footer;

@@ -3,9 +3,8 @@
   align-items: center;
   justify-content: flex-start;
   padding: 0;
-  gap: 0.5rem;
-  height: 42px;
-  border-bottom: 1px solid var(--color-bg-primary);
+  gap: 0.375rem;
+  min-height: 32px;
 }
 
 .actions ul {
@@ -14,12 +13,4 @@
 
 .actions li {
   list-style: none;
-}
-
-.actions :global(button) {
-  margin: 0.1rem 0;
-}
-
-.actions :global(button:first-child) {
-  margin-left: 0;
 }

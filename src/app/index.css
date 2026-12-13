@@ -1,75 +1,125 @@
 :root,
 [data-theme='dark'] {
-  --color-primary: #01df74;
-  --color-bg-primary: #222;
-  --color-bg-secondary: #555;
-  --color-bg-tertiary: #6d6d6d;
-  --color-text: #fff;
-  --color-accent: #ff9800;
-  --color-pre-key: #fff;
-  --color-pre-str: #01df74;
-  --color-pre-num: #6cf;
-  --color-pre-null: #f0f;
-  --color-pre-bool: #ff4d00;
-  --color-critical: #ff4d00;
-  --color-alert: #ff7300;
-  --color-warn: #c0a901;
+  --color-primary: #10b981;
+  --color-primary-soft: rgb(16 185 129 / 16%);
+  --color-primary-border: rgb(16 185 129 / 35%);
+  --color-info: #60a5fa;
+  --color-info-soft: rgb(59 130 246 / 16%);
+  --color-info-border: rgb(59 130 246 / 35%);
+  --color-bg-primary: #0a0a0a;
+  --color-bg-editor: #111113;
+  --color-bg-secondary: #16161a;
+  --color-bg-tertiary: #222228;
+  --color-border: #27272a;
+  --color-border-strong: #3f3f46;
+  --color-text: #f4f4f5;
+  --color-text-muted: #a1a1aa;
+  --color-accent: #f59e0b;
+  --color-accent-soft: rgb(245 158 11 / 16%);
+  --color-accent-border: rgb(245 158 11 / 35%);
+  --color-pre-key: #e4e4e7;
+  --color-pre-key-leaf: #93c5fd;
+  --color-pre-str: #34d399;
+  --color-pre-num: #60a5fa;
+  --color-pre-null: #c084fc;
+  --color-pre-bool: #fb923c;
+  --color-critical: #ef4444;
+  --color-alert: #f97316;
+  --color-warn: #eab308;
+  --color-shadow: rgb(0 0 0 / 45%);
 }
 
 [data-theme='light'] {
-  --color-primary: #12b300;
-  --color-bg-primary: #fff;
-  --color-bg-secondary: #ddd;
-  --color-bg-tertiary: #eee;
-  --color-text: #222;
-  --color-accent: #ff9800;
-  --color-pre-key: #222;
-  --color-pre-str: #12b300;
-  --color-pre-num: #0060d8;
-  --color-pre-null: #960096;
-  --color-pre-bool: #f00;
-  --color-critical: #f00;
-  --color-alert: #ff7300;
-  --color-warn: #c0a901;
+  --color-primary: #047857;
+  --color-primary-soft: rgb(5 150 105 / 12%);
+  --color-primary-border: rgb(5 150 105 / 28%);
+  --color-info: #1d4ed8;
+  --color-info-soft: rgb(37 99 235 / 10%);
+  --color-info-border: rgb(37 99 235 / 26%);
+  --color-bg-primary: #f8fafc;
+  --color-bg-editor: #fff;
+  --color-bg-secondary: #f8fafc;
+  --color-bg-tertiary: #f1f5f9;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+  --color-text: #0f172a;
+  --color-text-muted: #475569;
+  --color-accent: #b45309;
+  --color-accent-soft: rgb(217 119 6 / 14%);
+  --color-accent-border: rgb(217 119 6 / 30%);
+  --color-pre-key: #0f172a;
+  --color-pre-key-leaf: #1d4ed8;
+  --color-pre-str: #047857;
+  --color-pre-num: #2563eb;
+  --color-pre-null: #7c3aed;
+  --color-pre-bool: #c2410c;
+  --color-critical: #dc2626;
+  --color-alert: #c2410c;
+  --color-warn: #a16207;
+  --color-shadow: rgb(15 23 42 / 12%);
 }
 
 :root {
-  --border-radius: 2px;
+  --font-sans: -apple-system, blinkmacsystemfont, 'Inter', 'Segoe UI', 'Roboto', sans-serif;
+  --font-mono:
+    'Roboto Mono', 'JetBrains Mono', ui-monospace, 'SFMono-Regular', 'Menlo', 'Consolas', monospace;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --border-radius: 6px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 html,
 body {
-  font:
-    0.9rem/1.5 'Roboto Mono',
-    'Courier New',
-    Courier,
-    monospace;
-  font-size: 12px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 body {
-  margin: 0 20px;
-  padding-bottom: 30px;
   background: var(--color-bg-primary);
   color: var(--color-text);
+  overflow: hidden;
 }
 
-body::after {
-  content: ' ';
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  visibility: hidden;
-  transition: all 0.25s ease-out;
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--color-border-strong);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-text-muted);
 }
 
 a[href] {
   color: var(--color-primary);
   text-decoration: underline;
-  transition: all 0.15s ease-out;
+  transition: color 0.15s ease-out;
 }
 
 a[href]:hover {

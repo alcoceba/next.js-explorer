@@ -1,5 +1,4 @@
 import React from 'react';
-import { classNames } from '../utils/classNames';
 import { ROUTER, THEME } from '../../helpers/constants';
 import { SetTheme } from '../context/actions';
 import { Context } from '../context/context';
@@ -27,27 +26,27 @@ function Header() {
   const version = appData.nextjsVersion;
   const react = appData.reactVersion;
   const pageUrl = parseSafeHttpUrl(appData.pageUrl);
+  const isAppRouter = router === ROUTER.App;
 
   const handleOnThemeToggle = () => {
     dispatch(SetTheme(theme === THEME.Light ? THEME.Dark : THEME.Light));
   };
 
   return (
-    <div className={styles.header}>
-      <div className={styles.h1}>
-        <h1>Next.js 🚀 Explorer</h1>
+    <header className={styles.header}>
+      <div className={styles.brand}>
+        <h1 className={styles.title}>Next.js 🚀 Explorer</h1>
       </div>
 
       <div className={styles.labels}>
         <Badge
-          label="Using"
-          variant={BadgeVariant.ACCENT}
+          variant={isAppRouter ? BadgeVariant.ACCENT : BadgeVariant.INFO}
           component="a"
           target="_blank"
           rel="noreferrer"
-          href={`https://nextjs.org/docs/${router === ROUTER.App ? 'app' : 'pages'}`}
+          href={`https://nextjs.org/docs/${isAppRouter ? 'app' : 'pages'}`}
         >
-          {router === ROUTER.App ? 'APP' : 'Pages'} Router
+          {isAppRouter ? 'APP' : 'Pages'} Router
         </Badge>
         {version && (
           <Badge
@@ -55,7 +54,7 @@ function Header() {
             component="a"
             target="_blank"
             rel="noreferrer"
-            href={'https://nextjs.org/blog'}
+            href="https://nextjs.org/blog"
           >
             v{version}
           </Badge>
@@ -66,28 +65,41 @@ function Header() {
             component="a"
             target="_blank"
             rel="noreferrer"
-            href={'https://react.dev/'}
+            href="https://react.dev/"
           >
             v{react}
           </Badge>
         )}
         {pageUrl && (
-          <a className={styles.url} href={pageUrl} target="_blank" rel="noreferrer" title={pageUrl}>
-            {pageUrl}
+          <a
+            className={styles.url}
+            href={pageUrl}
+            target="_blank"
+            rel="noreferrer"
+            title={pageUrl}
+            aria-label={pageUrl}
+          >
+            <span className={styles.text}>{pageUrl}</span>
+            <span className={styles.arrow} aria-hidden="true">
+              ↗
+            </span>
           </a>
         )}
       </div>
 
-      <div
-        className={classNames(styles.theme)}
-        onClick={handleOnThemeToggle}
-        role="button"
-        tabIndex={0}
-        aria-label="Toggle theme"
-      >
-        {theme === THEME.Light ? <SunIcon /> : <MoonIcon />}
+      <div className={styles.actions}>
+        <button
+          type="button"
+          className={styles.theme}
+          onClick={handleOnThemeToggle}
+          tabIndex={0}
+          aria-label="Toggle theme"
+          title={theme === THEME.Light ? 'Switch to dark theme' : 'Switch to light theme'}
+        >
+          {theme === THEME.Light ? <SunIcon /> : <MoonIcon />}
+        </button>
       </div>
-    </div>
+    </header>
   );
 }
 
