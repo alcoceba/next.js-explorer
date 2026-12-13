@@ -1,4 +1,4 @@
-import { resolveFlightData, summarizeFlightData } from './flightView';
+import { getLargestFlightChunks, resolveFlightData, summarizeFlightData } from './flightView';
 
 describe('flightView utilities', () => {
   const sampleChunks = [
@@ -82,6 +82,57 @@ describe('flightView utilities', () => {
 
       expect(summary.clientModules).toEqual(['0#ZeroModule', './Card.js#Card']);
       expect(summary.countsByType.constructor).toBe(1);
+    });
+  });
+
+  describe('getLargestFlightChunks', () => {
+    it('returns empty array for empty, non-array, or non-positive limit inputs', () => {
+      expect(getLargestFlightChunks(null)).toEqual([]);
+      expect(getLargestFlightChunks(undefined)).toEqual([]);
+      expect(getLargestFlightChunks({})).toEqual([]);
+      expect(getLargestFlightChunks([])).toEqual([]);
+      expect(getLargestFlightChunks(sampleChunks, 0)).toEqual([]);
+      expect(getLargestFlightChunks(sampleChunks, -2)).toEqual([]);
+    });
+
+    it('ranks chunks descending by byte size with labels, percentages, and respects limit', () => {
+      const chunks = [
+        { type: 'Symbol', key: '0', value: '$S' },
+        { type: 'Data', key: 'heavy', content: { payload: 'x'.repeat(2000) } },
+        { type: 'List', key: '2', content: ['a'.repeat(400)] },
+        { type: 'Text', key: '3', value: 'b'.repeat(200) },
+        { type: 'Object', key: '4', content: { c: 'c'.repeat(100) } },
+        { type: 'Module', key: '5', content: { id: './small.js' } },
+      ];
+
+      const top5 = getLargestFlightChunks(chunks);
+      expect(top5).toHaveLength(5);
+      expect(top5[0]).toEqual(
+        expect.objectContaining({
+          key: 'heavy',
+          type: 'Data',
+          label: 'Chunk #heavy (Data)',
+        })
+      );
+      expect(top5[0].bytes).toBeGreaterThan(top5[1].bytes);
+      expect(top5[1].key).toBe('2');
+      expect(top5[1].label).toBe('Chunk #2 (List)');
+      expect(top5[0].percentage).toBeGreaterThan(50);
+      expect(top5[0].percentage).toBeLessThanOrEqual(100);
+
+      expect(getLargestFlightChunks(chunks, 2)).toHaveLength(2);
+    });
+
+    it('falls back to index key and Unknown type when fields are omitted', () => {
+      const result = getLargestFlightChunks([{ content: { hello: 'world' } }], 5);
+      expect(result).toEqual([
+        expect.objectContaining({
+          key: '0',
+          type: 'Unknown',
+          label: 'Chunk #0 (Unknown)',
+          index: 0,
+        }),
+      ]);
     });
   });
 

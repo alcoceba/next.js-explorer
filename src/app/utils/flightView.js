@@ -1,4 +1,4 @@
-import { getObjSize } from './object';
+import { getObjSize, getValueByteSize } from './object';
 
 const FLIGHT_REF_REGEX = /^\$(?:L|@)?([0-9a-zA-Z]+)$/;
 const DEFAULT_MAX_DEPTH = 12;
@@ -109,6 +109,35 @@ export function summarizeFlightData(chunks) {
     countsByType,
     clientModules: Array.from(moduleSet),
   };
+}
+
+export function getLargestFlightChunks(chunks, limit = 5) {
+  if (!Array.isArray(chunks) || chunks.length === 0 || limit <= 0) {
+    return [];
+  }
+
+  const totalSize = getValueByteSize(chunks);
+
+  return chunks
+    .map((chunk, index) => {
+      const key =
+        chunk?.key !== undefined && chunk?.key !== null ? String(chunk.key) : String(index);
+      const type = chunk?.type || 'Unknown';
+      const bytes = getValueByteSize(chunk);
+      const percentage =
+        totalSize > 0 ? Math.min(100, Number(((bytes / totalSize) * 100).toFixed(1))) : 0;
+
+      return {
+        key,
+        type,
+        label: `Chunk #${key} (${type})`,
+        bytes,
+        percentage,
+        index,
+      };
+    })
+    .sort((a, b) => b.bytes - a.bytes || a.index - b.index)
+    .slice(0, limit);
 }
 
 export function resolveFlightData(

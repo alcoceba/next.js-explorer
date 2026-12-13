@@ -13,6 +13,15 @@ const InitialState = {
    * - nextjsPagePath: string - Current page path (e.g., "/products/[id]")
    * - nextjsPageQuery: object - URL query parameters (Pages Router only)
    * - nextjsPageAssetPrefix: string - Asset prefix configuration
+   * - buildId: string - Next.js build identifier
+   * - gssp: boolean - Pages Router getServerSideProps flag
+   * - gsp: boolean - Pages Router getStaticProps flag
+   * - isFallback: boolean - Pages Router fallback/ISR flag
+   * - locale: string - Active i18n locale (Pages Router)
+   * - defaultLocale: string - Default i18n locale (Pages Router)
+   * - locales: string[] - Configured i18n locales (Pages Router)
+   * - customServer: boolean - Custom Next.js server flag
+   * - insights: object - Passive page insights (env, buildId, features, serverTiming)
    * - reactVersion: string - React framework version (e.g., "18.2.0")
    * - pageDataKeys: number - Number of properties in page data
    * - pageDataSize: number - Size in bytes of page data
@@ -26,6 +35,15 @@ const InitialState = {
     nextjsPagePath: null,
     nextjsPageQuery: null,
     nextjsPageAssetPrefix: null,
+    buildId: null,
+    gssp: false,
+    gsp: false,
+    isFallback: false,
+    locale: null,
+    defaultLocale: null,
+    locales: null,
+    customServer: false,
+    insights: null,
     reactVersion: null,
     pageDataKeys: null,
     pageDataSize: null,
@@ -38,7 +56,7 @@ const InitialState = {
   theme: THEME.System,
 
   showSizes: false,
-  showPageInfo: false,
+  showPageInfo: true,
   sortMode: SORT_MODE.ORIGINAL,
 
   isCollapsed: false,

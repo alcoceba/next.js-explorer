@@ -10,6 +10,7 @@ import {
   refreshTabData,
 } from './utils/handlers';
 import decode from './utils/decode';
+import { normalizeInsights } from './utils/pageInsights';
 import { getStoredContextIds, removeContexts, setContext } from '../app/utils/context';
 
 let updateQueue = Promise.resolve();
@@ -125,14 +126,124 @@ const getRawData = async (tabId) => {
         window?.__next_f
       );
 
+      const pagesRawData = document.getElementById('__NEXT_DATA__')?.textContent;
+
+      let pagesBuildId = null;
+      try {
+        if (pagesRawData) {
+          const parsedPages = JSON.parse(pagesRawData);
+          if (typeof parsedPages?.buildId === 'string' && parsedPages.buildId.trim()) {
+            pagesBuildId = parsedPages.buildId.trim();
+          }
+        }
+      } catch {
+        pagesBuildId = null;
+      }
+
+      let buildId = pagesBuildId;
+      try {
+        if (!buildId) {
+          const buildIdRegex = /\/_next\/static\/([^/?#]+)\/_(?:build|ssg)Manifest\.js(?:[?#]|$)/;
+          const assets = document.querySelectorAll('script[src], link[href]');
+          for (const el of assets) {
+            const url = el.getAttribute('src') || el.getAttribute('href') || '';
+            const match = buildIdRegex.exec(url);
+            if (match && match[1]) {
+              buildId = match[1].trim();
+              break;
+            }
+          }
+        }
+      } catch {
+        // Ignore DOM scan failures
+      }
+
+      let env = 'production';
+      try {
+        const isDev =
+          Boolean(document.querySelector('nextjs-portal')) ||
+          Boolean(document.querySelector('script[src*="/_next/static/chunks/webpack.js"]')) ||
+          Boolean(document.querySelector('script[src*="_devMiddlewareManifest"]')) ||
+          pagesBuildId === 'development' ||
+          buildId === 'development';
+        env = isDev ? 'development' : 'production';
+      } catch {
+        env = 'production';
+      }
+
+      let images = 0;
+      try {
+        images = document.querySelectorAll('img[data-nimg], img[src*="/_next/image"]').length;
+      } catch {
+        images = 0;
+      }
+
+      let fonts = 0;
+      try {
+        fonts = document.querySelectorAll(
+          'link[rel="preload"][as="font"][href*="_next/static/media"], style[data-next-font]'
+        ).length;
+        if (fonts === 0) {
+          const fontTokens = new Set();
+          const fontElements = document.querySelectorAll(
+            '[class*="__className_"], [class*="__variable_"]'
+          );
+          for (const el of fontElements) {
+            const className = typeof el.className === 'string' ? el.className : '';
+            const matches = className.match(/(?:__className_|__variable_)[A-Za-z0-9_-]+/g);
+            if (matches) {
+              for (const token of matches) {
+                fontTokens.add(token);
+              }
+            }
+          }
+          fonts = fontTokens.size;
+        }
+      } catch {
+        fonts = 0;
+      }
+
+      let scripts = 0;
+      try {
+        scripts = document.querySelectorAll('script[data-nscript]').length;
+      } catch {
+        scripts = 0;
+      }
+
+      let serverTiming = [];
+      try {
+        const navEntry = performance?.getEntriesByType?.('navigation')?.[0];
+        const rawTiming = navEntry?.serverTiming;
+        if (rawTiming && typeof rawTiming.length === 'number') {
+          for (let i = 0; i < rawTiming.length && serverTiming.length < 5; i++) {
+            const entry = rawTiming[i];
+            if (entry && typeof entry.name === 'string' && entry.name.trim()) {
+              serverTiming.push({
+                name: entry.name.trim(),
+                duration: Number.isFinite(Number(entry.duration)) ? Number(entry.duration) : 0,
+                description: typeof entry.description === 'string' ? entry.description.trim() : '',
+              });
+            }
+          }
+        }
+      } catch {
+        serverTiming = [];
+      }
+
       return {
         appRawData: appRawData,
-        pagesRawData: document.getElementById('__NEXT_DATA__')?.textContent,
+        pagesRawData,
         isAppRouter: isAppRouter,
         reactVersion: getReactVersion(),
         nextVersion: window?.next?.version,
         pageUrl: window?.location?.href || '',
         pageTitle: document?.title || '',
+        insights: {
+          env,
+          buildId,
+          features: { images, fonts, scripts },
+          serverTiming,
+        },
       };
       // eslint-disable-next-line no-unused-vars
     } catch (e) {
@@ -157,15 +268,18 @@ const getRawData = async (tabId) => {
 const parseData = (data) => {
   if (!data) return null;
 
+  const decodedData = decode({
+    appRawData: data?.appRawData,
+    pagesRawData: data?.pagesRawData,
+  });
+
   return {
     data: {
       next: {
         router: data?.isAppRouter ? ROUTER.App : ROUTER.Pages,
         isAppRouter: !!data?.isAppRouter,
-        data: decode({
-          appRawData: data?.appRawData,
-          pagesRawData: data?.pagesRawData,
-        }),
+        data: decodedData,
+        insights: normalizeInsights(data?.insights, decodedData),
         v: data?.nextVersion,
       },
       react: {

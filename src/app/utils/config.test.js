@@ -33,6 +33,17 @@ describe('config utils', () => {
     expect(config.setShowSizes(true)).toBeInstanceOf(Promise);
   });
 
+  it('getShowInspector reads showInspector from browser.storage.local', async () => {
+    browser.storage.local.get.mockResolvedValueOnce({ showInspector: false });
+    await expect(config.getShowInspector()).resolves.toEqual({ showInspector: false });
+    expect(browser.storage.local.get).toHaveBeenCalledWith('showInspector');
+  });
+
+  it('setShowInspector persists showInspector to browser.storage.local', async () => {
+    await config.setShowInspector(false);
+    expect(browser.storage.local.set).toHaveBeenCalledWith({ showInspector: false });
+  });
+
   it('sanitizePinnedTools falls back to defaults for non-arrays and filters/orders valid IDs', () => {
     expect(config.sanitizePinnedTools(undefined)).toEqual(config.DEFAULT_PINNED_TOOLS);
     expect(config.sanitizePinnedTools(null)).toEqual(config.DEFAULT_PINNED_TOOLS);

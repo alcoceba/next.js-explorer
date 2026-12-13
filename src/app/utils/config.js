@@ -29,6 +29,10 @@ export const setTheme = async (theme) => browser.storage.local.set({ theme });
 export const getShowSizes = async () => browser.storage.local.get('sizes');
 export const setShowSizes = async (sizes) => browser.storage.local.set({ sizes });
 
+export const getShowInspector = async () => browser.storage.local.get('showInspector');
+export const setShowInspector = async (showInspector) =>
+  browser.storage.local.set({ showInspector });
+
 export const getPinnedTools = async () => {
   const result = await browser.storage.local.get('pinnedTools');
   return sanitizePinnedTools(result?.pinnedTools);
