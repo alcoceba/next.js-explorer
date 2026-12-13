@@ -348,4 +348,17 @@ describe('FlatRow Component', () => {
     await user.hover(screen.getByText('test'));
     expect(onFocusRow).toHaveBeenCalledWith(mockRow);
   });
+
+  it('should highlight keys and values using regex when useRegex is true', () => {
+    const regexRow = {
+      ...mockRow,
+      key: 'user_42',
+      value: 'order-123 and order-456',
+    };
+    const { container } = render(
+      <FlatRow lineNumber={1} row={regexRow} search={'\\d+'} searchType="both" useRegex />
+    );
+    const marks = Array.from(container.querySelectorAll('mark')).map((el) => el.textContent);
+    expect(marks).toEqual(['42', '123', '456']);
+  });
 });

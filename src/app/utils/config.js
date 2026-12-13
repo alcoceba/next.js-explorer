@@ -33,6 +33,10 @@ export const getShowInspector = async () => browser.storage.local.get('showInspe
 export const setShowInspector = async (showInspector) =>
   browser.storage.local.set({ showInspector });
 
+export const getSearchRegex = async () => browser.storage.local.get('searchRegex');
+export const setSearchRegex = async (enabled) =>
+  browser.storage.local.set({ searchRegex: Boolean(enabled) });
+
 export const getPinnedTools = async () => {
   const result = await browser.storage.local.get('pinnedTools');
   return sanitizePinnedTools(result?.pinnedTools);

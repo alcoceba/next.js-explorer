@@ -1,5 +1,6 @@
 import {
   DEFAULT_AUTO_EXPAND_MAX_NODES,
+  compileSearchRegex,
   flattenJson,
   formatJsonPath,
   getAllPaths,
@@ -331,12 +332,89 @@ describe('FlatTree Utils', () => {
         matchingPaths: new Set(),
         ancestorPaths: new Set(),
         totalResults: 0,
+        error: null,
       });
       expect(searchJson(null, 'test')).toEqual({
         matchingPaths: new Set(),
         ancestorPaths: new Set(),
         totalResults: 0,
+        error: null,
       });
+    });
+
+    it('should support case-insensitive regex matching when useRegex is true', () => {
+      const data = {
+        user_1: 'alpha123',
+        user_20: 'beta',
+        admin: {
+          token: 'ABC-999',
+          count: 42,
+        },
+        price$usd: '10.50',
+      };
+
+      const keyRegex = searchJson(data, '^user_\\d+$', 'keys', { useRegex: true });
+      expect(keyRegex.error).toBeNull();
+      expect(keyRegex.matchingPaths).toEqual(new Set(['user_1', 'user_20']));
+      expect(keyRegex.totalResults).toBe(2);
+
+      // Preserves uppercase shorthand classes like \D (non-digit)
+      const nonDigitValues = searchJson(data, '^\\D+$', 'values', { useRegex: true });
+      expect(nonDigitValues.error).toBeNull();
+      expect(nonDigitValues.matchingPaths).toEqual(new Set(['user_20']));
+
+      // Alternation across nested values populates ancestorPaths
+      const nestedRegex = searchJson(data, 'abc-\\d+|10\\.50', 'values', { useRegex: true });
+      expect(nestedRegex.error).toBeNull();
+      expect(nestedRegex.matchingPaths).toEqual(new Set(['admin.token', 'price$usd']));
+      expect(nestedRegex.ancestorPaths).toEqual(new Set(['admin']));
+    });
+
+    it('should return empty results and error message without throwing on invalid regex', () => {
+      const result = searchJson(mockData, '[unclosed', 'both', { useRegex: true });
+      expect(result.matchingPaths).toEqual(new Set());
+      expect(result.ancestorPaths).toEqual(new Set());
+      expect(result.totalResults).toBe(0);
+      expect(typeof result.error).toBe('string');
+      expect(result.error.length).toBeGreaterThan(0);
+    });
+
+    it('should treat regex metacharacters literally when useRegex is false', () => {
+      const data = { price$usd: '10.50', other: '10X50' };
+      const literalKey = searchJson(data, 'price$usd', 'keys', { useRegex: false });
+      expect(literalKey.error).toBeNull();
+      expect(literalKey.matchingPaths).toEqual(new Set(['price$usd']));
+
+      const literalVal = searchJson(data, '10.50', 'values', { useRegex: false });
+      expect(literalVal.error).toBeNull();
+      expect(literalVal.matchingPaths).toEqual(new Set(['price$usd']));
+    });
+  });
+
+  describe('compileSearchRegex', () => {
+    it('should compile case-insensitive non-global and global regexes safely', () => {
+      const single = compileSearchRegex('foo\\d+');
+      expect(single.error).toBeNull();
+      expect(single.regex).toBeInstanceOf(RegExp);
+      expect(single.regex.flags).toBe('i');
+      expect(single.regex.test('FOO42')).toBe(true);
+
+      const global = compileSearchRegex('foo\\d+', { global: true });
+      expect(global.error).toBeNull();
+      expect(global.regex).toBeInstanceOf(RegExp);
+      expect(global.regex.flags).toBe('gi');
+    });
+
+    it('should return null regex and error string on invalid syntax without throwing', () => {
+      const invalid = compileSearchRegex('(unclosed');
+      expect(invalid.regex).toBeNull();
+      expect(typeof invalid.error).toBe('string');
+      expect(invalid.error.length).toBeGreaterThan(0);
+    });
+
+    it('should return null regex and null error for empty or non-string pattern', () => {
+      expect(compileSearchRegex('')).toEqual({ regex: null, error: null });
+      expect(compileSearchRegex(null)).toEqual({ regex: null, error: null });
     });
   });
 

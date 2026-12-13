@@ -8,6 +8,7 @@ import Popover from '../popover/Popover';
 import Tooltip, { Position } from '../tooltip/Tooltip';
 import ChevronDownIcon from '../../../icons/ChevronDownIcon';
 import FilterIcon from '../../../icons/FilterIcon';
+import RegexIcon from '../../../icons/RegexIcon';
 import SearchIcon from '../../../icons/SearchIcon';
 import Spinner from '../spinner';
 
@@ -27,6 +28,9 @@ const Search = React.memo(
         onFilterChange,
         filterMatches = false,
         onFilterMatchesChange,
+        useRegex = false,
+        onUseRegexChange,
+        searchError = null,
         isSearching = false,
       },
       ref
@@ -53,9 +57,11 @@ const Search = React.memo(
       const handleFocus = () => setIsFocused(true);
       const handleBlur = () => setIsFocused(false);
 
+      const hasError = Boolean(searchError);
+
       const handleKeyDown = React.useCallback(
         (e) => {
-          if (e.key === 'Enter' && !e.isComposing && totalResults > 0) {
+          if (e.key === 'Enter' && !e.isComposing && !hasError && totalResults > 0) {
             const handler = e.shiftKey ? onPrevMatch : onNextMatch;
             if (handler) {
               e.preventDefault();
@@ -63,7 +69,7 @@ const Search = React.memo(
             }
           }
         },
-        [totalResults, onNextMatch, onPrevMatch]
+        [hasError, totalResults, onNextMatch, onPrevMatch]
       );
 
       const showSpinner = isSearching || isClearing;
@@ -94,7 +100,12 @@ const Search = React.memo(
 
       const inlineControls = value && (
         <div className={styles.inline}>
-          {!isSearching && totalResults !== undefined && (
+          {!isSearching && hasError && (
+            <div className={styles.error} role="alert" title={searchError}>
+              <span>Invalid regex</span>
+            </div>
+          )}
+          {!isSearching && !hasError && totalResults !== undefined && (
             <div
               className={`${styles.count} ${isZeroResults ? styles.zero : ''}`}
               role="status"
@@ -103,7 +114,7 @@ const Search = React.memo(
               <span>{resultText}</span>
             </div>
           )}
-          {!isSearching && totalResults > 0 && (onPrevMatch || onNextMatch) && (
+          {!isSearching && !hasError && totalResults > 0 && (onPrevMatch || onNextMatch) && (
             <div className={styles.nav}>
               {onPrevMatch && (
                 <Tooltip content="Previous match (Shift+Enter)" position={Position.BOTTOM}>
@@ -152,6 +163,7 @@ const Search = React.memo(
               contentLeft={searchIcon}
               contentRight={inlineControls}
               isFocused={isFocused || !!value}
+              hasError={hasError}
             />
           </div>
 
@@ -199,6 +211,27 @@ const Search = React.memo(
                 })}
               </div>
             </Popover>
+          )}
+
+          {onUseRegexChange && (
+            <Tooltip
+              content={
+                useRegex
+                  ? 'Regular expression enabled (click to disable)'
+                  : 'Use regular expression (case-insensitive)'
+              }
+              position={Position.BOTTOM}
+            >
+              <Button
+                onClick={() => onUseRegexChange(!useRegex)}
+                ariaLabel="Use regular expression"
+                aria-pressed={Boolean(useRegex)}
+                variant={useRegex ? Variant.ACCENT : Variant.DEFAULT}
+                className={styles.regex}
+              >
+                <RegexIcon />
+              </Button>
+            </Tooltip>
           )}
 
           {onFilterMatchesChange && (
@@ -257,6 +290,9 @@ Search.propTypes = {
   onFilterChange: PropTypes.func,
   filterMatches: PropTypes.bool,
   onFilterMatchesChange: PropTypes.func,
+  useRegex: PropTypes.bool,
+  onUseRegexChange: PropTypes.func,
+  searchError: PropTypes.string,
   isSearching: PropTypes.bool,
 };
 

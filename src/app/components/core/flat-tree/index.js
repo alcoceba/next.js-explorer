@@ -4,6 +4,7 @@ export { default as HighlightedText } from '../highlighted-text';
 export { default as Search } from '../search';
 export {
   DEFAULT_COPYABLE_TYPES,
+  compileSearchRegex,
   getAllPaths,
   flattenJson,
   formatJsonPath,

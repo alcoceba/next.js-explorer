@@ -9,7 +9,12 @@ import RadioGroup from './core/radio-group/RadioGroup';
 import Search from './core/search';
 import { Context } from '../context/context';
 import { SetShowPageInfo, SetIsSearching } from '../context/actions';
-import { getShowInspector, setShowInspector } from '../utils/config';
+import {
+  getSearchRegex,
+  getShowInspector,
+  setSearchRegex,
+  setShowInspector,
+} from '../utils/config';
 import { formatSize, getValueByteSize } from '../utils/object';
 import { ROUTER, SORT_MODE, THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
 import * as styles from './Viewer.module.css';
@@ -101,10 +106,12 @@ function Viewer({
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [searchType, setSearchType] = useState('both');
+  const [useRegex, setUseRegex] = useState(false);
   const [filterMatches, setFilterMatches] = useState(false);
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const searchInputRef = useRef(null);
   const hasUserToggledInspectorRef = useRef(false);
+  const hasUserModifiedRegexRef = useRef(false);
   const [{ showPageInfo, showSizes, appData, sortMode = SORT_MODE.ORIGINAL }, dispatch] =
     useContext(Context);
   const isAppRouter = appData?.nextjsRouter === ROUTER.App;
@@ -121,21 +128,51 @@ function Viewer({
   const isEmpty = useMemo(() => !json || !Object.entries(json)?.length, [json]);
 
   const handleSearchChange = useCallback((term) => {
-    setSearchTerm(term.toLowerCase());
+    setSearchTerm(term);
   }, []);
 
   const handleSearchTypeChange = useCallback((type) => {
     setSearchType(type);
   }, []);
 
+  const handleUseRegexChange = useCallback((next) => {
+    hasUserModifiedRegexRef.current = true;
+    const enabled = Boolean(next);
+    setUseRegex(enabled);
+    setSearchRegex(enabled);
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadSearchRegex = async () => {
+      try {
+        const config = await getSearchRegex();
+        if (
+          mounted &&
+          !hasUserModifiedRegexRef.current &&
+          typeof config?.searchRegex === 'boolean'
+        ) {
+          setUseRegex(config.searchRegex);
+        }
+      } catch {
+        // Keep default literal search mode if storage is unavailable
+      }
+    };
+
+    loadSearchRegex();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const searchResult = useMemo(
-    () => searchJson(json, debouncedSearchTerm, searchType),
-    [json, debouncedSearchTerm, searchType]
+    () => searchJson(json, debouncedSearchTerm, searchType, { useRegex }),
+    [json, debouncedSearchTerm, searchType, useRegex]
   );
 
   const totalResults = searchResult.totalResults;
   const showFilterEmptyState = Boolean(
-    !isEmpty && filterMatches && debouncedSearchTerm && !totalResults
+    !isEmpty && filterMatches && debouncedSearchTerm && !searchResult.error && !totalResults
   );
   const showEmptyState = Boolean(isEmpty || showFilterEmptyState);
   const safeActiveMatchIndex =
@@ -149,7 +186,7 @@ function Viewer({
 
   useEffect(() => {
     setActiveMatchIndex(0);
-  }, [json, sortMode, debouncedSearchTerm, searchType, filterMatches, totalResults]);
+  }, [json, sortMode, debouncedSearchTerm, searchType, useRegex, filterMatches, totalResults]);
 
   useEffect(() => {
     let mounted = true;
@@ -178,6 +215,10 @@ function Viewer({
       }
       if (typeof hotspot?.key === 'string' && hotspot.key.length > 0) {
         const lowerKey = hotspot.key.toLowerCase();
+        // Temporarily disable regex mode without overwriting persisted preference
+        // so hotspot keys containing metacharacters ($, ., [) match literally.
+        hasUserModifiedRegexRef.current = true;
+        setUseRegex(false);
         setSearchTerm(lowerKey);
         setDebouncedSearchTerm(lowerKey);
         setSearchType(isAppRouter && flightViewMode === 'raw' ? 'both' : 'keys');
@@ -263,6 +304,9 @@ function Viewer({
                 filterOptions={SEARCH_TYPE_OPTIONS}
                 filterValue={searchType}
                 onFilterChange={handleSearchTypeChange}
+                useRegex={useRegex}
+                onUseRegexChange={handleUseRegexChange}
+                searchError={searchResult.error}
                 filterMatches={filterMatches}
                 onFilterMatchesChange={setFilterMatches}
                 isSearching={searchTerm !== debouncedSearchTerm && !!searchTerm}
@@ -310,6 +354,7 @@ function Viewer({
               onCopyPath={onCopyPath}
               search={debouncedSearchTerm}
               searchType={searchType}
+              useRegex={useRegex}
               searchResult={searchResult}
               filterMatches={filterMatches}
               expandedPaths={expandedPaths}

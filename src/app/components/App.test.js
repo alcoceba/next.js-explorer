@@ -24,6 +24,8 @@ jest.mock('../utils/config', () => {
     setTheme: jest.fn(),
     getPinnedTools: jest.fn().mockResolvedValue(['refresh', 'sort', 'sizes']),
     setPinnedTools: jest.fn(),
+    getSearchRegex: jest.fn().mockResolvedValue({ searchRegex: false }),
+    setSearchRegex: jest.fn().mockResolvedValue(),
   };
 });
 

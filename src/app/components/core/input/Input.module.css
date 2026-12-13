@@ -17,6 +17,15 @@
   box-shadow: 0 0 0 2px var(--color-accent-soft);
 }
 
+.container.error {
+  border-color: var(--color-critical);
+}
+
+.container.error.focused {
+  border-color: var(--color-critical);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-critical) 20%, transparent);
+}
+
 .input {
   flex: 1;
   min-width: 0;
