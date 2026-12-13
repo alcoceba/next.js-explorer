@@ -1,7 +1,7 @@
 .info {
   border: none;
   border-bottom: 1px solid var(--color-bg-secondary);
-  max-width: 400px;
+  max-width: 520px;
 }
 
 .info th,
@@ -13,8 +13,36 @@
 .info th {
   text-align: right;
   color: var(--color-accent);
+  white-space: nowrap;
 }
 
 .info td {
   text-align: left;
+}
+
+.breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.chip {
+  display: inline-block;
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--border-radius);
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text);
+  font-size: 0.85rem;
+}
+
+.modules {
+  max-height: 180px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.entry {
+  word-break: break-all;
 }

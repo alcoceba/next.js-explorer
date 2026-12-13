@@ -62,14 +62,17 @@ describe('ControlBar Component', () => {
     expect(screen.getByRole('button', { name: /hide sizes/i })).toBeInTheDocument();
   });
 
-  it('should only render page details button for Pages Router', async () => {
+  it('should render page details button for both App Router and Pages Router when onShowInfo is provided', async () => {
     const onShowInfo = jest.fn();
     const user = userEvent.setup();
 
     const { rerender } = renderWithContext(
       <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onShowInfo={onShowInfo} />
     );
-    expect(screen.queryByRole('button', { name: /show page details/i })).not.toBeInTheDocument();
+    const appInfoButton = screen.getByRole('button', { name: /show page details/i });
+    expect(appInfoButton).toBeInTheDocument();
+    await user.click(appInfoButton);
+    expect(onShowInfo).toHaveBeenCalledTimes(1);
 
     const pagesContext = {
       ...mockContextValue,
@@ -81,10 +84,17 @@ describe('ControlBar Component', () => {
       </Context.Provider>
     );
 
-    const infoButton = screen.getByRole('button', { name: /show page details/i });
-    expect(infoButton).toBeInTheDocument();
-    await user.click(infoButton);
-    expect(onShowInfo).toHaveBeenCalledTimes(1);
+    const pagesInfoButton = screen.getByRole('button', { name: /show page details/i });
+    expect(pagesInfoButton).toBeInTheDocument();
+    await user.click(pagesInfoButton);
+    expect(onShowInfo).toHaveBeenCalledTimes(2);
+
+    rerender(
+      <Context.Provider value={[pagesContext, mockDispatch]}>
+        <ControlBar onCopy={jest.fn()} onExport={jest.fn()} />
+      </Context.Provider>
+    );
+    expect(screen.queryByRole('button', { name: /show page details/i })).not.toBeInTheDocument();
   });
 
   it('should call onCollapseAll when collapse is clicked', async () => {

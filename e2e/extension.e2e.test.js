@@ -142,7 +142,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(modalText).toContain('/heavy-assets');
     });
 
-    it('detects App Router v15 (window.__next_f), sets app icon, decodes flight chunks, and hides Pages info button', async () => {
+    it('detects App Router v15 (window.__next_f), sets app icon, decodes flight chunks, and shows RSC details + Resolved view toggle', async () => {
       const { page, actionResult, previousExplorerUrls } = await openFixtureAndTrigger(
         browser,
         server.baseUrl,
@@ -172,11 +172,45 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(state.bodyText).toContain('$Sreact.fragment');
       expect(state.bodyText).toContain('./components/Header.js');
       expect(state.bodyText).toContain('first-item');
-      expect(state.hasPageDetailsButton).toBe(false);
+      expect(state.bodyText).toContain('Raw Flight');
+      expect(state.bodyText).toContain('Resolved');
+      expect(state.hasPageDetailsButton).toBe(true);
       expect(state.docsLink).toBe('https://nextjs.org/docs/app');
 
       await scrollTreeToBottom(explorerPage);
       await waitForText(explorerPage, 'Legacy text chunk');
+
+      // Open RSC details modal and verify payload size, chunk breakdown, and client module
+      await clickByAriaLabel(explorerPage, 'Show page details');
+      await waitForText(explorerPage, 'Payload Size');
+      const modalText = await explorerPage.evaluate(() => document.body.innerText);
+      expect(modalText).toMatch(/\d+(\.\d+)?\s+(bytes|Kb)/);
+      expect(modalText).toContain('Total Chunks');
+      expect(modalText).toContain('5');
+      expect(modalText).toContain('Chunk Breakdown');
+      expect(modalText).toContain('Data: 1');
+      expect(modalText).toContain('Instance: 1');
+      expect(modalText).toContain('Client Modules');
+      expect(modalText).toContain('./components/Header.js');
+
+      await explorerPage.keyboard.press('Escape');
+      await waitForNoText(explorerPage, 'Chunk Breakdown');
+
+      // Toggle from Raw Flight to Resolved view -> $3 and $L4 references resolve inline & are searchable
+      await clickByText(explorerPage, 'label, span, button', 'Resolved');
+      await waitForNoText(explorerPage, '"$3"');
+      await waitForText(explorerPage, 'first-item');
+      await waitForText(explorerPage, 'Legacy text chunk');
+
+      const searchSelector = 'input[placeholder="Search keys and values..."]';
+      await explorerPage.type(searchSelector, 'Legacy text chunk');
+      await waitForText(explorerPage, '1 / 1');
+      await waitForText(explorerPage, 'Legacy text chunk');
+      await clickByAriaLabel(explorerPage, 'Clear search');
+
+      // Toggle back to Raw Flight -> raw pointer "$3" reappears
+      await clickByText(explorerPage, 'label, span, button', 'Raw Flight');
+      await waitForText(explorerPage, '"$3"');
     });
 
     it('detects App Router v16+ script tag pushes including base64 binary chunks and hex-length text', async () => {
@@ -206,6 +240,14 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(bodyText).toContain('./lazy.js');
       expect(bodyText).toContain('Hello Next16');
       expect(bodyText).toContain('Next.js 16 binary payload — català');
+
+      await clickByAriaLabel(explorerPage, 'Show page details');
+      await waitForText(explorerPage, 'Payload Size');
+      const modalText = await explorerPage.evaluate(() => document.body.innerText);
+      expect(modalText).toContain('./lazy.js');
+      expect(modalText).toContain('Module: 1');
+      await explorerPage.keyboard.press('Escape');
+      await waitForNoText(explorerPage, 'Payload Size');
     });
 
     it('shows "No data was found" when App Router has empty flight payload', async () => {
@@ -315,6 +357,8 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(modalText).toContain('/dashboard/[slug]');
       expect(modalText).toContain('{"slug":"overview","tab":"metrics"}');
       expect(modalText).toContain('https://cdn.example.com/static');
+      expect(modalText).not.toContain('Raw Flight');
+      expect(modalText).not.toContain('Resolved');
 
       await explorerPage.keyboard.press('Escape');
       await waitForNoText(explorerPage, '/dashboard/[slug]');

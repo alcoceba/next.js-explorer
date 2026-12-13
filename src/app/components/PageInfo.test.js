@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import PageInfo from './PageInfo';
 import { Context } from '../context/context';
-import { DEFAULT_SIZE } from '../../helpers/constants';
+import { DEFAULT_SIZE, ROUTER } from '../../helpers/constants';
 
 describe('PageInfo Component', () => {
   const renderPageInfo = (appData) =>
@@ -54,5 +54,64 @@ describe('PageInfo Component', () => {
     expect(screen.getByText('Page')).toBeInTheDocument();
     expect(screen.getByText('Query')).toBeInTheDocument();
     expect(screen.getByText('Assets')).toBeInTheDocument();
+  });
+
+  it('should render App Router RSC summary with payload size, chunk breakdown, and client modules', () => {
+    renderPageInfo({
+      nextjsRouter: ROUTER.App,
+      nextjsPageData: [
+        { type: 'Symbol', key: '0', value: '$Sreact.fragment' },
+        { type: 'Instance', key: '1', content: ['./components/Header.js', ['c1'], 'default'] },
+        { type: 'Module', key: '2', content: { id: './lazy.js' } },
+        { type: 'Data', key: '3', content: { title: 'RSC Page' } },
+      ],
+    });
+
+    expect(screen.getByText('Payload Size')).toBeInTheDocument();
+    expect(screen.getByText('Total Chunks')).toBeInTheDocument();
+    expect(screen.getByText('4')).toBeInTheDocument();
+    expect(screen.getByText('Chunk Breakdown')).toBeInTheDocument();
+    expect(screen.getByText(/Data:\s*1/)).toBeInTheDocument();
+    expect(screen.getByText(/Instance:\s*1/)).toBeInTheDocument();
+    expect(screen.getByText('Client Modules')).toBeInTheDocument();
+    expect(screen.getByText('./components/Header.js')).toBeInTheDocument();
+    expect(screen.getByText('./lazy.js')).toBeInTheDocument();
+  });
+
+  it('should render graceful fallback when App Router payload has no client modules or chunks', () => {
+    const { rerender } = renderPageInfo({
+      nextjsRouter: ROUTER.App,
+      nextjsPageData: [{ type: 'Data', key: '0', content: { hello: 'world' } }],
+    });
+
+    expect(screen.getByText('None detected')).toBeInTheDocument();
+
+    rerender(
+      <Context.Provider
+        value={[
+          {
+            appData: {
+              nextjsRouter: ROUTER.App,
+              nextjsPageData: [],
+            },
+          },
+          jest.fn(),
+        ]}
+      >
+        <PageInfo />
+      </Context.Provider>
+    );
+    expect(screen.getByText('None')).toBeInTheDocument();
+  });
+
+  it('should render red indicator for oversized App Router RSC payload', () => {
+    renderPageInfo({
+      nextjsRouter: ROUTER.App,
+      nextjsPageData: [
+        { type: 'Data', key: '0', content: { big: 'x'.repeat(DEFAULT_SIZE + 500) } },
+      ],
+    });
+
+    expect(screen.getByText('🔴')).toBeInTheDocument();
   });
 });

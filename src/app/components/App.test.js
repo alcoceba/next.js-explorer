@@ -505,4 +505,49 @@ describe('App Component', () => {
     expect(copyHelper.copyToClipboard).toHaveBeenCalledWith('pageProps.count');
     expect(screen.getByText('Path copied to clipboard!')).toBeInTheDocument();
   });
+
+  it('should toggle App Router between Raw Flight and Resolved views and copy/export active view', async () => {
+    const user = userEvent.setup();
+    helpers.getContext.mockResolvedValueOnce({
+      next: {
+        v: '15.2.0',
+        router: ROUTER.App,
+        data: [
+          { type: 'Data', key: '1', content: { title: 'RSC Title', items: '$2' } },
+          { type: 'List', key: '2', content: ['resolved-item'] },
+        ],
+      },
+      react: { v: '19.0.0' },
+    });
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText('"RSC Title"')).toBeInTheDocument();
+    });
+
+    // Default Raw Flight view displays raw pointer "$2"
+    expect(screen.getByText('"$2"')).toBeInTheDocument();
+
+    await user.click(screen.getByText('Resolved'));
+    await waitFor(() => {
+      expect(screen.queryByText('"$2"')).not.toBeInTheDocument();
+      expect(screen.getByText('"resolved-item"')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /copy json/i }));
+    expect(copyHelper.copyToClipboard).toHaveBeenCalledWith(
+      JSON.stringify({ 1: { title: 'RSC Title', items: ['resolved-item'] } })
+    );
+
+    await user.click(screen.getByRole('button', { name: /export raw/i }));
+    expect(objectHelpers.exportJson).toHaveBeenCalledWith(
+      { 1: { title: 'RSC Title', items: ['resolved-item'] } },
+      0
+    );
+
+    await user.click(screen.getByText('Raw Flight'));
+    await waitFor(() => {
+      expect(screen.getByText('"$2"')).toBeInTheDocument();
+    });
+  });
 });

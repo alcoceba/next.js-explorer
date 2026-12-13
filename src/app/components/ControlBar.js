@@ -1,7 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import { getShowSizes, setShowSizes } from '../utils/config';
-import { ROUTER } from '../../helpers/constants';
 import { SetShowSizes } from '../context/actions';
 import { Context } from '../context/context';
 import Button from './core/button/Button';
@@ -24,8 +23,7 @@ function ControlBar({
   onRefresh,
   isRefreshing = false,
 }) {
-  const [{ showSizes, appData, isSearching }, dispatch] = React.useContext(Context);
-  const isPagesRouter = appData.nextjsRouter === ROUTER.Pages;
+  const [{ showSizes, isSearching }, dispatch] = React.useContext(Context);
 
   const handleOnShowSizesClick = () => {
     setShowSizes(!showSizes);
@@ -60,7 +58,7 @@ function ControlBar({
           </Button>
         </Tooltip>
       )}
-      {isPagesRouter && (
+      {onShowInfo && (
         <Tooltip content="Show page details" position={Position.BOTTOM}>
           <Button onClick={onShowInfo} ariaLabel="Show page details">
             <InfoIcon />

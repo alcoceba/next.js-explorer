@@ -3,11 +3,14 @@ import React from 'react';
 import * as styles from './RadioGroup.module.css';
 import Tooltip, { Position } from '../tooltip/Tooltip';
 
-function RadioGroup({ options, value, onChange, label }) {
+function RadioGroup({ options, value, onChange, label, name, ariaLabel }) {
+  const generatedId = React.useId();
+  const groupName = name || label || generatedId;
+
   return (
     <div className={styles.container}>
       {label && <span className={styles.label}>{label}</span>}
-      <div className={styles.group}>
+      <div className={styles.group} role="radiogroup" aria-label={ariaLabel || label}>
         {options.map((option) => {
           const buttonContent = <span className={styles.button}>{option.label}</span>;
 
@@ -19,7 +22,7 @@ function RadioGroup({ options, value, onChange, label }) {
             >
               <input
                 type="radio"
-                name={label}
+                name={groupName}
                 value={option.value}
                 checked={isChecked}
                 onChange={(e) => onChange(e.target.value)}
@@ -51,6 +54,8 @@ RadioGroup.propTypes = {
   value: PropTypes.string.isRequired,
   onChange: PropTypes.func.isRequired,
   label: PropTypes.string,
+  name: PropTypes.string,
+  ariaLabel: PropTypes.string,
 };
 
 export default RadioGroup;

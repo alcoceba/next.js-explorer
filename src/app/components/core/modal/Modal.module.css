@@ -21,6 +21,8 @@
   z-index: 1001;
   min-width: 320px;
   max-width: 90vw;
+  max-height: 90vh;
+  overflow-y: auto;
   animation: fadeInUp 0.2s ease-in-out;
 }
 

@@ -4,11 +4,12 @@ import Modal from './core/modal/Modal';
 import PageInfo from './PageInfo';
 import ControlBar from './ControlBar';
 import { FlatTree, searchJson } from './core/flat-tree';
+import RadioGroup from './core/radio-group/RadioGroup';
 import Search from './core/search';
 import { Context } from '../context/context';
 import { SetShowPageInfo, SetIsSearching } from '../context/actions';
-import { getObjSize } from '../utils/object';
-import { THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
+import { formatSize, getObjSize } from '../utils/object';
+import { ROUTER, THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
 import * as styles from './Viewer.module.css';
 
 const SEARCH_DEBOUNCE_INITIAL_MS = 400;
@@ -20,14 +21,17 @@ const SEARCH_TYPE_OPTIONS = [
   { value: 'both', label: 'Keys & Values', tooltip: 'Search in both keys and values' },
 ];
 
+const FLIGHT_VIEW_OPTIONS = [
+  { value: 'raw', label: 'Raw Flight', tooltip: 'Inspect raw RSC Flight chunks' },
+  { value: 'resolved', label: 'Resolved', tooltip: 'Resolve Flight $ references inline' },
+];
+
 const getSizeColor = (size) => {
   if (size > THRESHOLD_MODEL_SIZE.CRITICAL) return styles.critical;
   if (size > THRESHOLD_MODEL_SIZE.ALERT) return styles.alert;
   if (size > THRESHOLD_MODEL_SIZE.WARN) return styles.warn;
   return '';
 };
-
-const formatSize = (size) => (size < 1000 ? `${size} bytes` : `${(size / 1000).toFixed(1)} Kb`);
 
 const isEditableElement = (target) => {
   if (!target || typeof target !== 'object') return false;
@@ -81,12 +85,16 @@ function Viewer({
   onCollapseAll,
   onRefresh,
   isRefreshing,
+  flightViewMode = 'raw',
+  onFlightViewModeChange,
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [searchType, setSearchType] = useState('both');
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const searchInputRef = useRef(null);
-  const [{ showPageInfo, showSizes }, dispatch] = useContext(Context);
+  const [{ showPageInfo, showSizes, appData }, dispatch] = useContext(Context);
+  const showFlightViewToggle =
+    appData?.nextjsRouter === ROUTER.App && Boolean(onFlightViewModeChange);
 
   // Debounce search: 400ms for first 4 chars, 200ms after
   const debouncedSearchTerm = useDebouncedValue(
@@ -116,7 +124,7 @@ function Viewer({
 
   useEffect(() => {
     setActiveMatchIndex(0);
-  }, [debouncedSearchTerm, searchType, totalResults]);
+  }, [json, debouncedSearchTerm, searchType, totalResults]);
 
   const handleNextMatch = useCallback(() => {
     if (totalResults <= 0) return;
@@ -180,20 +188,32 @@ function Viewer({
       {!isEmpty && (
         <>
           <div className={styles.controls}>
-            <Search
-              ref={searchInputRef}
-              value={searchTerm}
-              onChange={handleSearchChange}
-              placeholder="Search keys and values..."
-              totalResults={totalResults}
-              activeMatchIndex={safeActiveMatchIndex >= 0 ? safeActiveMatchIndex : undefined}
-              onNextMatch={handleNextMatch}
-              onPrevMatch={handlePrevMatch}
-              filterOptions={SEARCH_TYPE_OPTIONS}
-              filterValue={searchType}
-              onFilterChange={handleSearchTypeChange}
-              isSearching={searchTerm !== debouncedSearchTerm && !!searchTerm}
-            />
+            <div className={styles.search}>
+              <Search
+                ref={searchInputRef}
+                value={searchTerm}
+                onChange={handleSearchChange}
+                placeholder="Search keys and values..."
+                totalResults={totalResults}
+                activeMatchIndex={safeActiveMatchIndex >= 0 ? safeActiveMatchIndex : undefined}
+                onNextMatch={handleNextMatch}
+                onPrevMatch={handlePrevMatch}
+                filterOptions={SEARCH_TYPE_OPTIONS}
+                filterValue={searchType}
+                onFilterChange={handleSearchTypeChange}
+                isSearching={searchTerm !== debouncedSearchTerm && !!searchTerm}
+              />
+            </div>
+            {showFlightViewToggle && (
+              <div className={styles.toggle}>
+                <RadioGroup
+                  options={FLIGHT_VIEW_OPTIONS}
+                  value={flightViewMode}
+                  onChange={onFlightViewModeChange}
+                  ariaLabel="Flight view mode"
+                />
+              </div>
+            )}
             <ControlBar
               onExport={onExport}
               onCopy={onCopyJson}
@@ -237,7 +257,7 @@ function Viewer({
 }
 
 Viewer.propTypes = {
-  json: PropTypes.object,
+  json: PropTypes.oneOfType([PropTypes.object, PropTypes.array]),
   onCopy: PropTypes.func,
   onCopyPath: PropTypes.func,
   onExport: PropTypes.func,
@@ -248,6 +268,8 @@ Viewer.propTypes = {
   onCollapseAll: PropTypes.func,
   onRefresh: PropTypes.func,
   isRefreshing: PropTypes.bool,
+  flightViewMode: PropTypes.oneOf(['raw', 'resolved']),
+  onFlightViewModeChange: PropTypes.func,
 };
 
 export default memo(Viewer);

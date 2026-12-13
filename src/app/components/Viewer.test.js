@@ -439,4 +439,56 @@ describe('Viewer Component', () => {
     await user.keyboard('{Escape}');
     expect(searchInput).toHaveValue('');
   });
+
+  it('should show Raw Flight / Resolved toggle on App Router and hide it on Pages Router', async () => {
+    const user = userEvent.setup();
+    const onFlightViewModeChange = jest.fn();
+    const chunks = [
+      { type: 'Data', key: '1', content: { title: 'Home', list: '$2' } },
+      { type: 'List', key: '2', content: ['one', 'two'] },
+    ];
+
+    const { rerender } = renderWithContext(
+      <Viewer
+        json={chunks}
+        onCopyJson={jest.fn()}
+        onExport={jest.fn()}
+        flightViewMode="raw"
+        onFlightViewModeChange={onFlightViewModeChange}
+      />,
+      { appData: { nextjsRouter: ROUTER.App } }
+    );
+
+    expect(screen.getByText('Raw Flight')).toBeInTheDocument();
+    expect(screen.getByText('Resolved')).toBeInTheDocument();
+
+    await user.click(screen.getByText('Resolved'));
+    expect(onFlightViewModeChange).toHaveBeenCalledWith('resolved');
+
+    rerender(
+      <Context.Provider
+        value={[
+          {
+            theme: 'dark',
+            showSizes: false,
+            showPageInfo: false,
+            isSearching: false,
+            appData: { nextjsRouter: ROUTER.Pages },
+          },
+          jest.fn(),
+        ]}
+      >
+        <Viewer
+          json={{ pageProps: { ok: true } }}
+          onCopyJson={jest.fn()}
+          onExport={jest.fn()}
+          flightViewMode="raw"
+          onFlightViewModeChange={onFlightViewModeChange}
+        />
+      </Context.Provider>
+    );
+
+    expect(screen.queryByText('Raw Flight')).not.toBeInTheDocument();
+    expect(screen.queryByText('Resolved')).not.toBeInTheDocument();
+  });
 });

@@ -74,3 +74,8 @@
 .input:not(:checked) + .button:hover {
   opacity: 0.8;
 }
+
+.option:has(.input:focus-visible) .button {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}

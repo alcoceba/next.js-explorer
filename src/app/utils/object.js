@@ -60,6 +60,9 @@ const computeJsonByteSize = (value) => {
 
 export const getObjSize = (obj) => obj && computeJsonByteSize(obj);
 
+export const formatSize = (size) =>
+  size < 1000 ? `${size} bytes` : `${(size / 1000).toFixed(1)} Kb`;
+
 export const getObjKeysCount = (obj) => obj && (JSON.stringify(obj).match(/[^\\]":/g) || []).length;
 
 export const isObjectAndNotEmpty = (v) => {

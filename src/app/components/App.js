@@ -2,6 +2,7 @@ import React from 'react';
 import { ROUTER } from '../../helpers/constants';
 import { getContext, refreshTabContext } from '../utils/context';
 import { copyToClipboard, serializeValueForCopy } from '../utils/copy';
+import { resolveFlightData } from '../utils/flightView';
 import { exportJson, getObjKeysCount, getObjSize } from '../utils/object';
 import { getAllPaths, getInitialExpandedPaths } from './core/flat-tree';
 import ContextProvider, { Context } from '../context/context';
@@ -70,17 +71,45 @@ const ToastHost = React.forwardRef(function ToastHost(_props, ref) {
   );
 });
 
+const hasAppRouterChunks = (router, data) =>
+  router === ROUTER.App && Array.isArray(data) && data.length > 0;
+
 function AppContent() {
   const [{ appData, expandedPaths }, dispatch] = React.useContext(Context);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
+  const [flightViewMode, setFlightViewMode] = React.useState('raw');
+  const flightViewModeRef = React.useRef('raw');
+  const resolvedCacheRef = React.useRef({ source: null, resolved: null });
   const isRefreshingRef = React.useRef(false);
   const toastRef = React.useRef(null);
 
-  const json = appData.nextjsPageData;
+  const getCachedResolved = React.useCallback((chunks) => {
+    if (resolvedCacheRef.current.source === chunks) {
+      return resolvedCacheRef.current.resolved;
+    }
+    const resolved = resolveFlightData(chunks);
+    resolvedCacheRef.current = { source: chunks, resolved };
+    return resolved;
+  }, []);
+
+  const rawJson = appData.nextjsPageData;
+  const isAppRouterWithChunks = hasAppRouterChunks(appData.nextjsRouter, rawJson);
+  const resolvedJson = React.useMemo(
+    () =>
+      isAppRouterWithChunks && flightViewMode === 'resolved' ? getCachedResolved(rawJson) : null,
+    [isAppRouterWithChunks, flightViewMode, rawJson, getCachedResolved]
+  );
+  const json = isAppRouterWithChunks && flightViewMode === 'resolved' ? resolvedJson : rawJson;
 
   const applyRawAppData = React.useCallback(
     (rawAppData) => {
       const jsonData = rawAppData?.next?.data?.props || rawAppData?.next?.data;
+      const isAppChunks = hasAppRouterChunks(rawAppData?.next?.router, jsonData);
+      const activeData =
+        isAppChunks && flightViewModeRef.current === 'resolved'
+          ? getCachedResolved(jsonData)
+          : jsonData;
+
       dispatch(
         SetAppData({
           nextjsVersion: rawAppData?.next?.v,
@@ -97,11 +126,24 @@ function AppContent() {
         })
       );
 
-      if (jsonData) {
-        dispatch(SetExpandedPaths(getInitialExpandedPaths(jsonData)));
+      if (activeData) {
+        dispatch(SetExpandedPaths(getInitialExpandedPaths(activeData)));
       }
     },
-    [dispatch]
+    [dispatch, getCachedResolved]
+  );
+
+  const handleFlightViewModeChange = React.useCallback(
+    (mode) => {
+      if (mode === flightViewModeRef.current) return;
+      flightViewModeRef.current = mode;
+      setFlightViewMode(mode);
+      if (isAppRouterWithChunks) {
+        const nextData = mode === 'resolved' ? getCachedResolved(rawJson) : rawJson;
+        dispatch(SetExpandedPaths(getInitialExpandedPaths(nextData)));
+      }
+    },
+    [isAppRouterWithChunks, rawJson, dispatch, getCachedResolved]
   );
 
   const handleOnCopy = React.useCallback(async ({ value }) => {
@@ -201,6 +243,8 @@ function AppContent() {
             onCollapseAll={handleCollapseAll}
             onRefresh={handleRefresh}
             isRefreshing={isRefreshing}
+            flightViewMode={flightViewMode}
+            onFlightViewModeChange={isAppRouterWithChunks ? handleFlightViewModeChange : undefined}
           />
 
           <ToastHost ref={toastRef} />

@@ -54,7 +54,10 @@ const APP_ROUTER_V15_CHUNKS = [
   [0],
   [1, '0:"$Sreact.fragment"\n'],
   [1, '1:I["./components/Header.js",["chunk-1"],"default"]\n'],
-  [1, '2:{"title":"App Router v15 Page","section":"hero","featured":true}\n'],
+  [
+    1,
+    '2:{"title":"App Router v15 Page","section":"hero","featured":true,"items":"$3","note":"$L4"}\n',
+  ],
   [1, '3:L["first-item","second-item"]\n'],
   [1, '4:T"Legacy text chunk"\n'],
 ];
