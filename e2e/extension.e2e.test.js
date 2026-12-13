@@ -1165,14 +1165,15 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
         );
         btn?.click();
       });
-      await waitForText(explorerLarge, '1 / 1');
-      // Docked drawer stays open alongside the tree and Escape clears search without closing it
+      await explorerLarge.waitForFunction(() => {
+        const nav = document.querySelector('nav[aria-label="JSON path breadcrumb"]');
+        return Boolean(nav && nav.textContent.includes('largePayload'));
+      });
+      // Docked drawer stays open alongside the tree without populating search
       const stillOpen = await explorerLarge.evaluate(
         () => !!document.querySelector('aside[aria-label="Page Inspector"]')
       );
       expect(stillOpen).toBe(true);
-      await explorerLarge.keyboard.press('Escape');
-      await waitForText(explorerLarge, 'Largest properties');
     });
 
     it('declutters toolbar behind Tools menu and persists pinned tools across reload', async () => {

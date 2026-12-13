@@ -486,7 +486,7 @@ describe('Viewer Component', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('should keep Inspector Drawer open and focus search when clicking a hotspot property', async () => {
+  it('should jump directly to the hotspot property in the tree without polluting search', async () => {
     const user = userEvent.setup();
     const pageJson = {
       pageProps: {
@@ -509,8 +509,9 @@ describe('Viewer Component', () => {
 
     await user.click(screen.getByRole('button', { name: /pageProps\.largePayload/i }));
     expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Search keys and values...')).toHaveValue('largepayload');
-    expect(screen.getByRole('button', { name: /search scope: keys/i })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search keys and values...')).toHaveValue('');
+    const breadcrumb = screen.getByRole('navigation', { name: 'JSON path breadcrumb' });
+    expect(within(breadcrumb).getByText('largePayload')).toBeInTheDocument();
   });
 
   it('should report 0 rows via onRowCountChange when filter mode search has no matches', async () => {
@@ -621,7 +622,7 @@ describe('Viewer Component', () => {
     expect(aside).toHaveStyle('--drawer-width: 356px');
   });
 
-  it('should focus and search App Router chunk key when clicking a Largest Chunks hotspot', async () => {
+  it('should jump directly to the exact chunk row when clicking an App Router Largest Chunks hotspot', async () => {
     const user = userEvent.setup();
     const chunks = [
       { type: 'Symbol', key: '0', value: '$Sreact.fragment' },
@@ -639,8 +640,38 @@ describe('Viewer Component', () => {
     );
 
     await user.click(screen.getByRole('button', { name: /Chunk #b2 \(Data\)/i }));
-    expect(screen.getByPlaceholderText('Search keys and values...')).toHaveValue('b2');
-    expect(screen.getByRole('button', { name: /search scope: all/i })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search keys and values...')).toHaveValue('');
+    const breadcrumb = screen.getByRole('navigation', { name: 'JSON path breadcrumb' });
+    expect(within(breadcrumb).getByText('[1]')).toBeInTheDocument();
+  });
+
+  it('should switch to Raw Flight and jump directly when clicking an inlined App Router chunk from Resolved view', async () => {
+    const user = userEvent.setup();
+    const onFlightViewModeChange = jest.fn();
+    const chunks = [
+      { type: 'Data', key: '0', content: { nested: '$b2' } },
+      { type: 'Data', key: 'b2', content: { payload: 'x'.repeat(2000) } },
+    ];
+
+    renderWithContext(
+      <Viewer
+        json={{ 0: { nested: { payload: 'x'.repeat(2000) } } }}
+        onCopyJson={jest.fn()}
+        onExport={jest.fn()}
+        flightViewMode="resolved"
+        onFlightViewModeChange={onFlightViewModeChange}
+      />,
+      {
+        appData: {
+          nextjsRouter: ROUTER.App,
+          nextjsPageData: chunks,
+        },
+      }
+    );
+
+    await user.click(screen.getByRole('button', { name: /Chunk #b2 \(Data\)/i }));
+    expect(onFlightViewModeChange).toHaveBeenCalledWith('raw');
+    expect(screen.getByPlaceholderText('Search keys and values...')).toHaveValue('');
   });
 
   it('should preserve pattern case for regex classes like \\D, show alert on invalid regex, and persist toggle', async () => {
@@ -688,7 +719,7 @@ describe('Viewer Component', () => {
     expect(searchInput).toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('should load persisted regex preference on mount and disable regex temporarily when clicking a hotspot with metacharacters', async () => {
+  it('should load persisted regex preference on mount and preserve it when jumping directly to a hotspot with metacharacters', async () => {
     const user = userEvent.setup();
     config.getSearchRegex.mockResolvedValueOnce({ searchRegex: true });
 
@@ -717,10 +748,11 @@ describe('Viewer Component', () => {
     });
 
     await user.click(screen.getByRole('button', { name: /\$meta\.key/i }));
-    expect(regexBtn).toHaveAttribute('aria-pressed', 'false');
-    // Should not overwrite persisted preference
+    expect(regexBtn).toHaveAttribute('aria-pressed', 'true');
     expect(config.setSearchRegex).not.toHaveBeenCalled();
-    expect(screen.getByText('1 / 1')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search keys and values...')).toHaveValue('');
+    const breadcrumb = screen.getByRole('navigation', { name: 'JSON path breadcrumb' });
+    expect(within(breadcrumb).getByText('$meta.key')).toBeInTheDocument();
   });
 
   it('should forward AI copy summary result to both ControlBar Tools menu and PageInfo split button', async () => {

@@ -119,6 +119,8 @@ function Viewer({
   const [inspectorWidth, setInspectorWidthState] = useState(DEFAULT_INSPECTOR_WIDTH);
   const [aiCopyBudget, setAiCopyBudgetState] = useState(DEFAULT_AI_COPY_BUDGET);
   const [aiCopyFocusContext, setAiCopyFocusContext] = useState(false);
+  const [jumpTarget, setJumpTarget] = useState(null);
+  const jumpNonceRef = useRef(0);
   const searchInputRef = useRef(null);
   const hasUserResizedInspectorRef = useRef(false);
   const hasUserModifiedRegexRef = useRef(false);
@@ -129,7 +131,7 @@ function Viewer({
   const inspectorTitle = isAppRouter ? 'RSC Inspector' : 'Page Inspector';
 
   // Debounce search: 400ms for first 4 chars, 200ms after
-  const [debouncedSearchTerm, setDebouncedSearchTerm] = useDebouncedValue(
+  const [debouncedSearchTerm] = useDebouncedValue(
     searchTerm,
     SEARCH_DEBOUNCE_INITIAL_MS,
     SEARCH_DEBOUNCE_MS
@@ -310,20 +312,60 @@ function Viewer({
 
   const handleSelectHotspot = useCallback(
     (hotspot) => {
-      if (typeof hotspot?.key === 'string' && hotspot.key.length > 0) {
-        const lowerKey = hotspot.key.toLowerCase();
-        // Temporarily disable regex mode without overwriting persisted preference
-        // so hotspot keys containing metacharacters ($, ., [) match literally.
-        hasUserModifiedRegexRef.current = true;
-        setUseRegex(false);
-        setSearchTerm(lowerKey);
-        setDebouncedSearchTerm(lowerKey);
-        setSearchType(isAppRouter && flightViewMode === 'raw' ? 'both' : 'keys');
-        setActiveMatchIndex(0);
-        searchInputRef.current?.focus();
+      if (!hotspot) return;
+
+      // Ensure filter-only search does not hide the destination node
+      if (filterMatches) {
+        setFilterMatches(false);
+      }
+
+      jumpNonceRef.current += 1;
+      const nonce = jumpNonceRef.current;
+
+      if (isAppRouter) {
+        const hasIndex = typeof hotspot.index === 'number' && Number.isInteger(hotspot.index);
+        const keyStr = hotspot.key !== undefined && hotspot.key !== null ? String(hotspot.key) : '';
+
+        if (flightViewMode === 'resolved') {
+          if (
+            json &&
+            !Array.isArray(json) &&
+            keyStr &&
+            Object.prototype.hasOwnProperty.call(json, keyStr)
+          ) {
+            setJumpTarget({ rawPath: keyStr, path: keyStr, expandPaths: [keyStr], nonce });
+            return;
+          }
+          // Chunk was inlined inside another root in Resolved view: switch to Raw Flight and jump directly to it
+          if (hasIndex && onFlightViewModeChange) {
+            const indexStr = String(hotspot.index);
+            onFlightViewModeChange('raw');
+            setJumpTarget({ rawPath: indexStr, expandPaths: [indexStr], nonce });
+          }
+          return;
+        }
+
+        if (hasIndex) {
+          const indexStr = String(hotspot.index);
+          setJumpTarget({ rawPath: indexStr, expandPaths: [indexStr], nonce });
+        }
+        return;
+      }
+
+      if (typeof hotspot.path === 'string' && hotspot.path.length > 0) {
+        const isUnderPageProps =
+          hotspot.path.startsWith('pageProps.') || hotspot.path.startsWith('pageProps[');
+        const rawPath =
+          isUnderPageProps && typeof hotspot.key === 'string'
+            ? `pageProps.${hotspot.key}`
+            : typeof hotspot.key === 'string'
+              ? hotspot.key
+              : hotspot.path;
+        const expandPaths = isUnderPageProps ? ['pageProps', rawPath] : [rawPath];
+        setJumpTarget({ path: hotspot.path, rawPath, expandPaths, nonce });
       }
     },
-    [setDebouncedSearchTerm, isAppRouter, flightViewMode]
+    [filterMatches, isAppRouter, flightViewMode, json, onFlightViewModeChange]
   );
 
   const handleInspectorWidthChange = useCallback((nextWidth) => {
@@ -486,6 +528,7 @@ function Viewer({
               getSize={getValueByteSize}
               sortMode={sortMode}
               activeMatchIndex={safeActiveMatchIndex}
+              jumpTarget={jumpTarget}
               onRowCountChange={onRowCountChange}
             />
           </div>

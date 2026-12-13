@@ -35,31 +35,41 @@ function FlatTree({
   rowHeight = DEFAULT_ROW_HEIGHT,
   overscan = DEFAULT_OVERSCAN,
   activeMatchIndex = -1,
+  jumpTarget = null,
   sortMode = 'original',
   onRowCountChange,
 }) {
   const containerRef = useRef(null);
   const trailRef = useRef(null);
   const rowCountRef = useRef(0);
+  const lastAppliedJumpRef = useRef(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
   const [focusedPath, setFocusedPath] = useState(null);
+  const [jumpedRowPath, setJumpedRowPath] = useState(null);
 
   const computedSearchResult = useMemo(
     () => searchResult || searchJson(data, search, searchType, { useRegex }),
     [searchResult, data, search, searchType, useRegex]
   );
 
-  // Merge search ancestor paths into a derived Set so collapsed matches open during search
-  // without mutating the user's stored expandedPaths.
+  // Merge search ancestor paths and any direct jump ancestors into a derived Set
+  // so collapsed targets open cleanly without mutating stored expandedPaths.
   const effectivePaths = useMemo(() => {
-    if (!search || !computedSearchResult?.ancestorPaths?.size) {
+    const hasSearchAncestors = Boolean(search && computedSearchResult?.ancestorPaths?.size);
+    const hasJumpExpand = Boolean(jumpTarget?.expandPaths?.length);
+    if (!hasSearchAncestors && !hasJumpExpand) {
       return expandedPaths;
     }
     const merged = new Set(expandedPaths);
-    computedSearchResult.ancestorPaths.forEach((p) => merged.add(p));
+    if (hasSearchAncestors) {
+      computedSearchResult.ancestorPaths.forEach((p) => merged.add(p));
+    }
+    if (hasJumpExpand) {
+      jumpTarget.expandPaths.forEach((p) => merged.add(p));
+    }
     return merged;
-  }, [expandedPaths, search, computedSearchResult]);
+  }, [expandedPaths, search, computedSearchResult, jumpTarget]);
 
   const rows = useMemo(
     () => flattenJson(data, effectivePaths, { sortMode, getSize }),
@@ -111,15 +121,17 @@ function FlatTree({
 
   rowCountRef.current = displayRows.length;
 
-  const rowIndexByPath = useMemo(() => {
-    const map = new Map();
+  const { rowIndexByPath, rowIndexByRawPath } = useMemo(() => {
+    const byCanonical = new Map();
+    const byRaw = new Map();
     for (let i = 0; i < displayRows.length; i++) {
       const row = displayRows[i];
       if (!row.isClosing) {
-        map.set(getCanonicalPath(row), i);
+        byCanonical.set(getCanonicalPath(row), i);
+        byRaw.set(row.path, i);
       }
     }
-    return map;
+    return { rowIndexByPath: byCanonical, rowIndexByRawPath: byRaw };
   }, [displayRows]);
 
   useEffect(() => {
@@ -148,10 +160,14 @@ function FlatTree({
 
   useEffect(() => {
     setFocusedPath(activeMatchCanonicalPath || null);
+    if (search) {
+      setJumpedRowPath(null);
+    }
   }, [activeMatchCanonicalPath, activeMatchIndex, search]);
 
   useEffect(() => {
     setFocusedPath(null);
+    setJumpedRowPath(null);
   }, [data]);
 
   const breadcrumbRow = useMemo(() => {
@@ -241,6 +257,28 @@ function FlatTree({
       scrollToRowIndex(activeMatchRowIndex);
     }
   }, [search, activeMatchIndex, activeMatchRowIndex, scrollToRowIndex]);
+
+  // Direct jump to a specific row path (e.g. clicking an Inspector hotspot)
+  useEffect(() => {
+    if (!jumpTarget || jumpTarget.nonce === lastAppliedJumpRef.current) return;
+
+    let targetIndex;
+    if (typeof jumpTarget.rawPath === 'string') {
+      targetIndex = rowIndexByRawPath.get(jumpTarget.rawPath);
+    }
+    if (typeof targetIndex !== 'number' && typeof jumpTarget.path === 'string') {
+      targetIndex = rowIndexByPath.get(jumpTarget.path);
+    }
+    if (typeof targetIndex !== 'number') return;
+
+    const targetRow = displayRows[targetIndex];
+    if (!targetRow) return;
+
+    lastAppliedJumpRef.current = jumpTarget.nonce;
+    scrollToRowIndex(targetIndex);
+    setFocusedPath(getCanonicalPath(targetRow));
+    setJumpedRowPath(targetRow.path);
+  }, [jumpTarget, rowIndexByRawPath, rowIndexByPath, displayRows, scrollToRowIndex]);
 
   // Keep DOM scroll position synced when the row list shrinks below the previous scrollTop
   useEffect(() => {
@@ -398,7 +436,10 @@ function FlatTree({
                 formatSize={formatSize}
                 getSize={getSize}
                 copyableTypes={copyableTypes}
-                isActiveMatch={!row.isClosing && row.path === activeMatchPath}
+                isActiveMatch={
+                  !row.isClosing &&
+                  (row.path === activeMatchPath || (!search && row.path === jumpedRowPath))
+                }
               />
             ))}
           </div>
@@ -432,6 +473,12 @@ FlatTree.propTypes = {
   rowHeight: PropTypes.number,
   overscan: PropTypes.number,
   activeMatchIndex: PropTypes.number,
+  jumpTarget: PropTypes.shape({
+    path: PropTypes.string,
+    rawPath: PropTypes.string,
+    expandPaths: PropTypes.arrayOf(PropTypes.string),
+    nonce: PropTypes.number,
+  }),
   sortMode: PropTypes.oneOf(['original', 'size', 'alpha']),
   onRowCountChange: PropTypes.func,
 };
