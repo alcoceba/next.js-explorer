@@ -964,5 +964,107 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
         `context_${tabIdA}`
       );
     });
+
+    it('cycles sort modes (size, alpha, original) without mutating exports and navigates PageInfo hotspots', async () => {
+      const { page: page1, previousExplorerUrls: prev1 } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page1);
+      const explorer1 = trackPage(await waitForExplorerPage(browser, prev1));
+      await waitForText(explorer1, 'Welcome to Next.js Pages');
+
+      const getPagePropsChildKeys = () =>
+        explorer1.evaluate(() => {
+          const viewport = document.querySelector('[data-testid="flat-tree-viewport"]');
+          const rows = Array.from(viewport?.children || []);
+          const keys = [];
+          for (const row of rows) {
+            const text = row.textContent || '';
+            const match = text.match(/(title|user|items|searchKeyOnly|unrelatedKey|count):/);
+            if (match) keys.push(match[1]);
+          }
+          return keys;
+        });
+
+      const initialKeys = await getPagePropsChildKeys();
+
+      // Cycle Original -> Size (heaviest first: user object is largest, count=42 is smallest)
+      await clickByAriaLabel(explorer1, 'Sort: Original (click for Largest first)');
+      await explorer1.waitForSelector('[aria-label="Sort: Largest first (click for A-Z)"]', {
+        timeout: 5000,
+      });
+      const sizeOrderedKeys = await getPagePropsChildKeys();
+      expect(sizeOrderedKeys[0]).toBe('user');
+      expect(sizeOrderedKeys[sizeOrderedKeys.length - 1]).toBe('count');
+
+      // Verify array indices stay ordered 0, 1, 2 while sorting by size
+      const arrayOrder = await explorer1.evaluate(() => {
+        const text = document.body.innerText;
+        return [text.indexOf('"alpha"'), text.indexOf('"beta"'), text.indexOf('"gamma"')];
+      });
+      expect(arrayOrder[0]).toBeLessThan(arrayOrder[1]);
+      expect(arrayOrder[1]).toBeLessThan(arrayOrder[2]);
+
+      // Verify exported JSON remains valid and unmutated while sort mode is active
+      await explorer1.evaluate(() => {
+        window.__sortedExport = null;
+        HTMLAnchorElement.prototype.click = function () {
+          window.__sortedExport = fetch(this.href).then((r) => r.text());
+        };
+      });
+      await clickByAriaLabel(explorer1, 'Export raw');
+      const exportedJson = await explorer1.evaluate(async () =>
+        JSON.parse(await window.__sortedExport)
+      );
+      expect(exportedJson).toEqual(PAGES_ROUTER_DATA.props);
+
+      // Cycle Size -> A-Z -> Original
+      await clickByAriaLabel(explorer1, 'Sort: Largest first (click for A-Z)');
+      await explorer1.waitForSelector('[aria-label="Sort: A-Z (click for Original)"]', {
+        timeout: 5000,
+      });
+      const alphaKeys = await getPagePropsChildKeys();
+      expect(alphaKeys).toEqual([
+        'count',
+        'items',
+        'searchKeyOnly',
+        'title',
+        'unrelatedKey',
+        'user',
+      ]);
+
+      await clickByAriaLabel(explorer1, 'Sort: A-Z (click for Original)');
+      await explorer1.waitForSelector('[aria-label="Sort: Original (click for Largest first)"]', {
+        timeout: 5000,
+      });
+      expect(await getPagePropsChildKeys()).toEqual(initialKeys);
+
+      // Open PageInfo on /pages-router-large and click Top 5 hotspot largePayload
+      const { page: pageLarge, previousExplorerUrls: prevLarge } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router-large'
+      );
+      trackPage(pageLarge);
+      const explorerLarge = trackPage(await waitForExplorerPage(browser, prevLarge));
+      await waitForText(explorerLarge, 'Heavy Page');
+
+      await clickByAriaLabel(explorerLarge, 'Show page details');
+      await waitForText(explorerLarge, 'Largest properties');
+      const modalText = await explorerLarge.evaluate(() => document.body.innerText);
+      expect(modalText).toContain('pageProps.largePayload');
+      expect(modalText).toMatch(/140\.0 Kb\s*\((9\d\.\d|100)%\)/);
+
+      await explorerLarge.evaluate(() => {
+        const btn = Array.from(document.querySelectorAll('button')).find((el) =>
+          el.textContent.includes('pageProps.largePayload')
+        );
+        btn?.click();
+      });
+      await waitForNoText(explorerLarge, 'Largest properties');
+      await waitForText(explorerLarge, '1 / 1');
+    });
   });
 });

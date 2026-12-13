@@ -53,20 +53,38 @@ export function formatJsonPath(pathSegments) {
   return result;
 }
 
+const compareKeys = (keyA, keyB) =>
+  keyA.localeCompare(keyB, undefined, { sensitivity: 'base' }) || keyA.localeCompare(keyB);
+
 /**
  * Flattens JSON data into an array of row objects
  * @param {object|array} data - The JSON data to flatten
  * @param {Set} expandedPaths - Set of paths that are expanded
+ * @param {{ sortMode?: 'original'|'size'|'alpha', getSize?: Function }} [options] - Optional display sorting
  * @returns {Array} Array of row objects
  */
-export function flattenJson(data, expandedPaths = new Set()) {
+export function flattenJson(data, expandedPaths = new Set(), options = {}) {
+  const { sortMode = 'original', getSize } = options;
   const rows = [];
 
   const traverse = (obj, depth = 0, parentPath = '', parentSegments = []) => {
     if (!obj || typeof obj !== 'object') return;
 
     const isArray = Array.isArray(obj);
-    const entries = isArray ? obj.map((v, i) => [i, v]) : Object.entries(obj);
+    let entries;
+    if (isArray) {
+      entries = obj.map((v, i) => [i, v]);
+    } else {
+      entries = Object.entries(obj);
+      if (sortMode === 'alpha') {
+        entries.sort(([keyA], [keyB]) => compareKeys(keyA, keyB));
+      } else if (sortMode === 'size' && typeof getSize === 'function') {
+        entries = entries
+          .map(([key, value]) => [key, value, Number(getSize(value)) || 0])
+          .sort((a, b) => b[2] - a[2] || compareKeys(a[0], b[0]))
+          .map(([key, value]) => [key, value]);
+      }
+    }
 
     entries.forEach(([key, value]) => {
       const path = parentPath ? `${parentPath}.${key}` : String(key);

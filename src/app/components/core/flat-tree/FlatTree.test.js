@@ -333,4 +333,42 @@ describe('FlatTree Component', () => {
       expect(onCopyPath).toHaveBeenCalledWith({ path: 'pageProps.items[0].title' });
     });
   });
+
+  describe('sortMode display sorting', () => {
+    it('reorders rendered object rows by size and alpha while keeping arrays in index order', () => {
+      const data = {
+        zebra: 'x'.repeat(200),
+        items: ['small', 'much-longer-element'],
+        alpha: 'a',
+      };
+      const expanded = new Set(['items']);
+      const getSize = (v) => JSON.stringify(v).length;
+
+      const { rerender } = render(
+        <FlatTree data={data} expandedPaths={expanded} sortMode="size" getSize={getSize} />
+      );
+      const getKeysOrder = () =>
+        Array.from(screen.getByTestId('flat-tree-viewport').children)
+          .map((row) => row.textContent.match(/\d+(?:▶)?(zebra|items|alpha):/)?.[1])
+          .filter(Boolean);
+      const getArrayOrder = () =>
+        Array.from(screen.getByTestId('flat-tree-viewport').children)
+          .map((row) => row.textContent.match(/"(small|much-longer-element)"/)?.[1])
+          .filter(Boolean);
+
+      expect(getKeysOrder()).toEqual(['zebra', 'items', 'alpha']);
+      expect(getArrayOrder()).toEqual(['small', 'much-longer-element']);
+
+      rerender(
+        <FlatTree data={data} expandedPaths={expanded} sortMode="alpha" getSize={getSize} />
+      );
+      expect(getKeysOrder()).toEqual(['alpha', 'items', 'zebra']);
+      expect(getArrayOrder()).toEqual(['small', 'much-longer-element']);
+
+      rerender(
+        <FlatTree data={data} expandedPaths={expanded} sortMode="original" getSize={getSize} />
+      );
+      expect(getKeysOrder()).toEqual(['zebra', 'items', 'alpha']);
+    });
+  });
 });

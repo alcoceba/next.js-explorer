@@ -1,16 +1,22 @@
+import PropTypes from 'prop-types';
 import React from 'react';
 import { Context } from '../context/context';
 import * as styles from './PageInfo.module.css';
 import { DEFAULT_SIZE, ROUTER } from '../../helpers/constants';
 import { summarizeFlightData } from '../utils/flightView';
-import { formatSize } from '../utils/object';
+import { formatSize, getLargestProps } from '../utils/object';
 
-function PageInfo() {
+function PageInfo({ onSelectHotspot }) {
   const [{ appData }] = React.useContext(Context);
   const isAppRouter = appData.nextjsRouter === ROUTER.App;
 
   const flightSummary = React.useMemo(
     () => (isAppRouter ? summarizeFlightData(appData.nextjsPageData) : null),
+    [isAppRouter, appData.nextjsPageData]
+  );
+
+  const hotspots = React.useMemo(
+    () => (!isAppRouter ? getLargestProps(appData.nextjsPageData, 5) || [] : []),
     [isAppRouter, appData.nextjsPageData]
   );
 
@@ -94,9 +100,37 @@ function PageInfo() {
           <th scope="row">Assets</th>
           <td>{assetPrefix}</td>
         </tr>
+        {hotspots.length > 0 && (
+          <tr>
+            <th scope="row">Largest properties</th>
+            <td>
+              <ul className={styles.hotspots}>
+                {hotspots.map((hotspot) => (
+                  <li key={hotspot.path}>
+                    <button
+                      type="button"
+                      className={styles.hotspot}
+                      onClick={() => onSelectHotspot?.(hotspot)}
+                      title={`Inspect ${hotspot.path}`}
+                    >
+                      <span className={styles.path}>{hotspot.path}</span>
+                      <span className={styles.meta}>
+                        {formatSize(hotspot.bytes)} ({hotspot.percentage}%)
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </td>
+          </tr>
+        )}
       </tbody>
     </table>
   );
 }
+
+PageInfo.propTypes = {
+  onSelectHotspot: PropTypes.func,
+};
 
 export default PageInfo;

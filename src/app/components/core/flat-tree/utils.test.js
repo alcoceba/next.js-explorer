@@ -336,4 +336,40 @@ describe('FlatTree Utils', () => {
       expect(formatJsonPath(leafRow.pathSegments)).toBe('["a.b"].items[0]["my-prop"]');
     });
   });
+
+  describe('flattenJson display sorting', () => {
+    it('sorts object keys distinctly by size descending vs case-insensitive alpha without reordering arrays or mutating source', () => {
+      const data = {
+        zebra: { smallChild: 'a', bigChild: 'x'.repeat(200) },
+        Beta: 'medium-text',
+        alpha: 'a',
+        items: ['tiny', 'much-larger-array-element', 'b'],
+      };
+      const originalKeys = Object.keys(data);
+      const expanded = getAllPaths(data);
+      const getSize = (val) => JSON.stringify(val).length;
+
+      const sizeRows = flattenJson(data, expanded, { sortMode: 'size', getSize }).filter(
+        (r) => !r.isClosing
+      );
+      const topSizeKeys = sizeRows.filter((r) => r.depth === 0).map((r) => r.key);
+      expect(topSizeKeys).toEqual(['zebra', 'items', 'Beta', 'alpha']);
+
+      // Nested object keys also sort by size descending
+      const nestedSizeKeys = sizeRows.filter((r) => r.path.startsWith('zebra.')).map((r) => r.key);
+      expect(nestedSizeKeys).toEqual(['bigChild', 'smallChild']);
+
+      // Array element indices remain strictly 0, 1, 2
+      const arrayKeys = sizeRows.filter((r) => r.path.startsWith('items.')).map((r) => r.key);
+      expect(arrayKeys).toEqual(['0', '1', '2']);
+
+      const alphaRows = flattenJson(data, expanded, { sortMode: 'alpha', getSize }).filter(
+        (r) => !r.isClosing
+      );
+      const topAlphaKeys = alphaRows.filter((r) => r.depth === 0).map((r) => r.key);
+      expect(topAlphaKeys).toEqual(['alpha', 'Beta', 'items', 'zebra']);
+
+      expect(Object.keys(data)).toEqual(originalKeys);
+    });
+  });
 });

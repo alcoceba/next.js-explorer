@@ -46,3 +46,47 @@
 .entry {
   word-break: break-all;
 }
+
+.hotspots {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.hotspot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--color-bg-secondary);
+  border-radius: var(--border-radius);
+  background-color: var(--color-bg-primary);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hotspot:hover,
+.hotspot:focus-visible {
+  border-color: var(--color-accent);
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text);
+  outline: none;
+}
+
+.path {
+  min-width: 0;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  flex-shrink: 0;
+  opacity: 0.8;
+}

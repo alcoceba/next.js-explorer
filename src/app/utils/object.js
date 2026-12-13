@@ -60,8 +60,58 @@ const computeJsonByteSize = (value) => {
 
 export const getObjSize = (obj) => obj && computeJsonByteSize(obj);
 
+export const getValueByteSize = (value) => computeJsonByteSize(value) ?? 0;
+
 export const formatSize = (size) =>
   size < 1000 ? `${size} bytes` : `${(size / 1000).toFixed(1)} Kb`;
+
+const IDENTIFIER_REGEX = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+const formatPropPath = (prefix, key) => {
+  if (IDENTIFIER_REGEX.test(key)) {
+    return prefix ? `${prefix}.${key}` : key;
+  }
+  const bracket = `[${JSON.stringify(key)}]`;
+  return prefix ? `${prefix}${bracket}` : bracket;
+};
+
+export const getLargestProps = (data, limit = 5) => {
+  if (!data || typeof data !== 'object' || Array.isArray(data) || limit <= 0) {
+    return [];
+  }
+
+  const hasPageProps =
+    data.pageProps !== null &&
+    typeof data.pageProps === 'object' &&
+    !Array.isArray(data.pageProps) &&
+    Object.keys(data.pageProps).length > 0;
+  const target = hasPageProps ? data.pageProps : data;
+  const prefix = hasPageProps ? 'pageProps' : '';
+
+  const totalSize = getValueByteSize(data);
+  const entries = Object.entries(target);
+  if (entries.length === 0) return [];
+
+  return entries
+    .map(([key, value]) => {
+      const bytes = getValueByteSize(value);
+      const percentage =
+        totalSize > 0 ? Math.min(100, Number(((bytes / totalSize) * 100).toFixed(1))) : 0;
+      return {
+        key,
+        path: formatPropPath(prefix, key),
+        bytes,
+        percentage,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.bytes - a.bytes ||
+        a.key.localeCompare(b.key, undefined, { sensitivity: 'base' }) ||
+        a.key.localeCompare(b.key)
+    )
+    .slice(0, limit);
+};
 
 export const getObjKeysCount = (obj) => obj && (JSON.stringify(obj).match(/[^\\]":/g) || []).length;
 

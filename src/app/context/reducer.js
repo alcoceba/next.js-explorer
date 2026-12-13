@@ -8,6 +8,7 @@ import {
   TOGGLE_EXPANDED_PATH,
   SET_EXPANDED_PATHS,
   SET_IS_SEARCHING,
+  SET_SORT_MODE,
 } from './actions';
 
 const reducer = (state, action) => {
@@ -22,6 +23,7 @@ const reducer = (state, action) => {
     case SET_APP_DATA:
     case SET_EXPANDED_PATHS:
     case SET_IS_SEARCHING:
+    case SET_SORT_MODE:
       return { ...state, ...data };
     case TOGGLE_EXPANDED_PATH: {
       const newPaths = new Set(state.expandedPaths);

@@ -7,6 +7,7 @@ export const SET_APP_DATA = 'SET_APP_DATA';
 export const TOGGLE_EXPANDED_PATH = 'TOGGLE_EXPANDED_PATH';
 export const SET_EXPANDED_PATHS = 'SET_EXPANDED_PATHS';
 export const SET_IS_SEARCHING = 'SET_IS_SEARCHING';
+export const SET_SORT_MODE = 'SET_SORT_MODE';
 
 export const SetTheme = (payload) => {
   return {
@@ -83,6 +84,15 @@ export const SetIsSearching = (payload) => {
     type: SET_IS_SEARCHING,
     data: {
       isSearching: payload,
+    },
+  };
+};
+
+export const SetSortMode = (payload) => {
+  return {
+    type: SET_SORT_MODE,
+    data: {
+      sortMode: payload,
     },
   };
 };

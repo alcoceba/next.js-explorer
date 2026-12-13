@@ -19,3 +19,9 @@ export const ROUTER = {
 export const MESSAGE_TYPE = {
   REFRESH_TAB_DATA: 'refresh-tab-data',
 };
+
+export const SORT_MODE = {
+  ORIGINAL: 'original',
+  SIZE: 'size',
+  ALPHA: 'alpha',
+};

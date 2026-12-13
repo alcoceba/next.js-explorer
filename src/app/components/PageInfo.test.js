@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import PageInfo from './PageInfo';
 import { Context } from '../context/context';
 import { DEFAULT_SIZE, ROUTER } from '../../helpers/constants';
@@ -113,5 +114,45 @@ describe('PageInfo Component', () => {
     });
 
     expect(screen.getByText('🔴')).toBeInTheDocument();
+  });
+
+  it('should render Top 5 Largest properties on Pages Router and invoke onSelectHotspot on click', async () => {
+    const user = userEvent.setup();
+    const onSelectHotspot = jest.fn();
+
+    render(
+      <Context.Provider
+        value={[
+          {
+            appData: {
+              nextjsRouter: ROUTER.Pages,
+              pageDataSize: 5000,
+              pageDataKeys: 10,
+              nextjsPagePath: '/heavy',
+              nextjsPageQuery: {},
+              nextjsPageAssetPrefix: '',
+              nextjsPageData: {
+                pageProps: {
+                  title: 'Heavy',
+                  largePayload: 'x'.repeat(3000),
+                  mediumProp: 'y'.repeat(500),
+                },
+              },
+            },
+          },
+          jest.fn(),
+        ]}
+      >
+        <PageInfo onSelectHotspot={onSelectHotspot} />
+      </Context.Provider>
+    );
+
+    expect(screen.getByText('Largest properties')).toBeInTheDocument();
+    const topButton = screen.getByRole('button', { name: /pageProps\.largePayload/i });
+    expect(topButton).toBeInTheDocument();
+    await user.click(topButton);
+    expect(onSelectHotspot).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'largePayload', path: 'pageProps.largePayload' })
+    );
   });
 });

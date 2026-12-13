@@ -9,8 +9,9 @@ import {
   ToggleExpandedPath,
   SetExpandedPaths,
   SetIsSearching,
+  SetSortMode,
 } from './actions';
-import { THEME } from '../../helpers/constants';
+import { SORT_MODE, THEME } from '../../helpers/constants';
 
 describe('Context Reducer', () => {
   const initialState = {
@@ -58,6 +59,9 @@ describe('Context Reducer', () => {
 
     state = reducer(state, SetIsSearching(true));
     expect(state.isSearching).toBe(true);
+
+    state = reducer(state, SetSortMode(SORT_MODE.SIZE));
+    expect(state.sortMode).toBe(SORT_MODE.SIZE);
   });
 
   it('should handle SET_EXPANDED_PATHS action', () => {

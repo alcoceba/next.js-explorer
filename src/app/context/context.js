@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import React from 'react';
-import { THEME } from '../../helpers/constants';
+import { SORT_MODE, THEME } from '../../helpers/constants';
 import reducer from './reducer';
 
 const InitialState = {
@@ -39,6 +39,7 @@ const InitialState = {
 
   showSizes: false,
   showPageInfo: false,
+  sortMode: SORT_MODE.ORIGINAL,
 
   isCollapsed: false,
   isInit: false,

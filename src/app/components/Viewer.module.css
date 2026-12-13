@@ -42,8 +42,8 @@
 }
 
 .search {
-  flex: 1 1 320px;
-  min-width: 0;
+  flex: 1 1 480px;
+  min-width: min(300px, 100%);
 }
 
 .toggle {

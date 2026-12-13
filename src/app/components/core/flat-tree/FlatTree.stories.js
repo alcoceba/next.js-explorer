@@ -54,6 +54,11 @@ export default {
       control: 'number',
       description: 'Zero-based index of the currently focused search match',
     },
+    sortMode: {
+      control: 'select',
+      options: ['original', 'size', 'alpha'],
+      description: 'Display sort order for object keys (arrays always preserve index order)',
+    },
   },
   decorators: [
     (Story) => (
@@ -201,5 +206,31 @@ export const SearchAutoExpandAndActiveMatch = {
     showSizes: false,
     expandedPaths: new Set(),
     activeMatchIndex: 1,
+  },
+};
+
+const getStorySize = (value) => new TextEncoder().encode(JSON.stringify(value) ?? '').length;
+
+export const SortedBySize = {
+  args: {
+    data: sampleData,
+    search: '',
+    searchType: 'both',
+    showSizes: true,
+    sortMode: 'size',
+    getSize: getStorySize,
+    expandedPaths: new Set(['user']),
+  },
+};
+
+export const SortedAlphabetically = {
+  args: {
+    data: sampleData,
+    search: '',
+    searchType: 'both',
+    showSizes: false,
+    sortMode: 'alpha',
+    getSize: getStorySize,
+    expandedPaths: new Set(['user']),
   },
 };

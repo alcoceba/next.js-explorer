@@ -8,8 +8,8 @@ import RadioGroup from './core/radio-group/RadioGroup';
 import Search from './core/search';
 import { Context } from '../context/context';
 import { SetShowPageInfo, SetIsSearching } from '../context/actions';
-import { formatSize, getObjSize } from '../utils/object';
-import { ROUTER, THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
+import { formatSize, getValueByteSize } from '../utils/object';
+import { ROUTER, SORT_MODE, THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
 import * as styles from './Viewer.module.css';
 
 const SEARCH_DEBOUNCE_INITIAL_MS = 400;
@@ -70,7 +70,7 @@ function useDebouncedValue(value, initialDelay, shortDelay, threshold = 3) {
     };
   }, [value, initialDelay, shortDelay, threshold]);
 
-  return debouncedValue;
+  return [debouncedValue, setDebouncedValue];
 }
 
 function Viewer({
@@ -92,12 +92,13 @@ function Viewer({
   const [searchType, setSearchType] = useState('both');
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const searchInputRef = useRef(null);
-  const [{ showPageInfo, showSizes, appData }, dispatch] = useContext(Context);
+  const [{ showPageInfo, showSizes, appData, sortMode = SORT_MODE.ORIGINAL }, dispatch] =
+    useContext(Context);
   const showFlightViewToggle =
     appData?.nextjsRouter === ROUTER.App && Boolean(onFlightViewModeChange);
 
   // Debounce search: 400ms for first 4 chars, 200ms after
-  const debouncedSearchTerm = useDebouncedValue(
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useDebouncedValue(
     searchTerm,
     SEARCH_DEBOUNCE_INITIAL_MS,
     SEARCH_DEBOUNCE_MS
@@ -124,7 +125,22 @@ function Viewer({
 
   useEffect(() => {
     setActiveMatchIndex(0);
-  }, [json, debouncedSearchTerm, searchType, totalResults]);
+  }, [json, sortMode, debouncedSearchTerm, searchType, totalResults]);
+
+  const handleSelectHotspot = useCallback(
+    (hotspot) => {
+      dispatch(SetShowPageInfo(false));
+      if (typeof hotspot?.key === 'string' && hotspot.key.length > 0) {
+        const lowerKey = hotspot.key.toLowerCase();
+        setSearchTerm(lowerKey);
+        setDebouncedSearchTerm(lowerKey);
+        setSearchType('keys');
+        setActiveMatchIndex(0);
+        searchInputRef.current?.focus();
+      }
+    },
+    [dispatch, setDebouncedSearchTerm]
+  );
 
   const handleNextMatch = useCallback(() => {
     if (totalResults <= 0) return;
@@ -226,7 +242,7 @@ function Viewer({
           </div>
 
           <Modal open={!!showPageInfo} onClose={() => dispatch(SetShowPageInfo(false))}>
-            <PageInfo />
+            <PageInfo onSelectHotspot={handleSelectHotspot} />
           </Modal>
         </>
       )}
@@ -247,7 +263,8 @@ function Viewer({
             showSizes={showSizes}
             getSizeColor={getSizeColor}
             formatSize={formatSize}
-            getSize={getObjSize}
+            getSize={getValueByteSize}
+            sortMode={sortMode}
             activeMatchIndex={safeActiveMatchIndex}
           />
         </div>

@@ -2,8 +2,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ControlBar from './ControlBar';
 import { Context } from '../context/context';
-import { ROUTER } from '../../helpers/constants';
-import { SetShowSizes } from '../context/actions';
+import { ROUTER, SORT_MODE } from '../../helpers/constants';
+import { SetShowSizes, SetSortMode } from '../context/actions';
 import { getShowSizes, setShowSizes } from '../utils/config';
 
 jest.mock('../utils/config', () => ({
@@ -190,5 +190,32 @@ describe('ControlBar Component', () => {
       </Context.Provider>
     );
     expect(screen.getByRole('button', { name: /refresh page data/i })).toBeDisabled();
+  });
+
+  it('should cycle sort mode from original -> size -> alpha -> original with descriptive labels', async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} />, {
+      ...mockContextValue,
+      sortMode: SORT_MODE.ORIGINAL,
+    });
+
+    await user.click(screen.getByRole('button', { name: /sort: original/i }));
+    expect(mockDispatch).toHaveBeenCalledWith(SetSortMode(SORT_MODE.SIZE));
+
+    rerender(
+      <Context.Provider value={[{ ...mockContextValue, sortMode: SORT_MODE.SIZE }, mockDispatch]}>
+        <ControlBar onCopy={jest.fn()} onExport={jest.fn()} />
+      </Context.Provider>
+    );
+    await user.click(screen.getByRole('button', { name: /sort: largest first/i }));
+    expect(mockDispatch).toHaveBeenCalledWith(SetSortMode(SORT_MODE.ALPHA));
+
+    rerender(
+      <Context.Provider value={[{ ...mockContextValue, sortMode: SORT_MODE.ALPHA }, mockDispatch]}>
+        <ControlBar onCopy={jest.fn()} onExport={jest.fn()} />
+      </Context.Provider>
+    );
+    await user.click(screen.getByRole('button', { name: /sort: a-z/i }));
+    expect(mockDispatch).toHaveBeenCalledWith(SetSortMode(SORT_MODE.ORIGINAL));
   });
 });

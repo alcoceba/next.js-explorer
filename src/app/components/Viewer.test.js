@@ -491,4 +491,37 @@ describe('Viewer Component', () => {
     expect(screen.queryByText('Raw Flight')).not.toBeInTheDocument();
     expect(screen.queryByText('Resolved')).not.toBeInTheDocument();
   });
+
+  it('should close PageInfo modal and filter tree when clicking a hotspot property', async () => {
+    const user = userEvent.setup();
+    const mockDispatch = jest.fn();
+    const pageJson = {
+      pageProps: {
+        title: 'Heavy',
+        largePayload: 'x'.repeat(2000),
+      },
+    };
+
+    renderWithContext(
+      <Viewer json={pageJson} onCopyJson={jest.fn()} onExport={jest.fn()} />,
+      {
+        showPageInfo: true,
+        appData: {
+          nextjsRouter: ROUTER.Pages,
+          nextjsPagePath: '/heavy',
+          nextjsPageQuery: {},
+          nextjsPageAssetPrefix: '',
+          pageDataSize: 2100,
+          pageDataKeys: 3,
+          nextjsPageData: pageJson,
+        },
+      },
+      mockDispatch
+    );
+
+    await user.click(screen.getByRole('button', { name: /pageProps\.largePayload/i }));
+    expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(false));
+    expect(screen.getByPlaceholderText('Search keys and values...')).toHaveValue('largepayload');
+    expect(screen.getByRole('radio', { name: /^Keys Search in keys only$/i })).toBeChecked();
+  });
 });

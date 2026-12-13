@@ -1,4 +1,12 @@
-import { getObjSize, getObjKeysCount, isObjectAndNotEmpty, exportJson } from './object';
+import {
+  getObjSize,
+  getValueByteSize,
+  formatSize,
+  getLargestProps,
+  getObjKeysCount,
+  isObjectAndNotEmpty,
+  exportJson,
+} from './object';
 
 describe('object utils', () => {
   beforeAll(() => {
@@ -103,5 +111,55 @@ describe('object utils', () => {
       clickSpy.mockRestore();
       jest.useRealTimers();
     }
+  });
+
+  it('getValueByteSize returns accurate UTF-8 JSON byte sizes for all values including falsy primitives', () => {
+    expect(getValueByteSize(0)).toBe(1);
+    expect(getValueByteSize(false)).toBe(5);
+    expect(getValueByteSize(null)).toBe(4);
+    expect(getValueByteSize('')).toBe(2);
+    expect(getValueByteSize('hello')).toBe(7);
+    expect(getValueByteSize(undefined)).toBe(0);
+    expect(formatSize(500)).toBe('500 bytes');
+    expect(formatSize(2500)).toBe('2.5 Kb');
+  });
+
+  it('getLargestProps ranks top properties by byte size and percentage, respecting limit', () => {
+    const data = {
+      pageProps: {
+        tiny: 1,
+        huge: 'x'.repeat(1000),
+        medium: 'm'.repeat(300),
+        small: 's'.repeat(50),
+        extraA: 'a'.repeat(20),
+        extraB: 'b'.repeat(10),
+      },
+    };
+
+    const top5 = getLargestProps(data, 5);
+    expect(top5).toHaveLength(5);
+    expect(top5[0].key).toBe('huge');
+    expect(top5[0].path).toBe('pageProps.huge');
+    expect(top5[0].bytes).toBe(1002);
+    expect(top5[0].percentage).toBeGreaterThan(60);
+    expect(top5[1].key).toBe('medium');
+    expect(top5[2].key).toBe('small');
+
+    const rootHotspots = getLargestProps({ a: 'short', 'my-prop': 'b'.repeat(100) }, 2);
+    expect(rootHotspots[0]).toMatchObject({ key: 'my-prop', path: '["my-prop"]' });
+
+    const bracketPageProps = getLargestProps(
+      { pageProps: { 'a.b': 'x'.repeat(80), normal: 'y' } },
+      2
+    );
+    expect(bracketPageProps[0]).toMatchObject({ key: 'a.b', path: 'pageProps["a.b"]' });
+
+    // Empty pageProps falls back to root properties
+    const emptyPageProps = getLargestProps({ pageProps: {}, fallbackProp: 'value' }, 2);
+    expect(emptyPageProps[0]).toMatchObject({ key: 'fallbackProp', path: 'fallbackProp' });
+
+    expect(getLargestProps(null)).toEqual([]);
+    expect(getLargestProps([])).toEqual([]);
+    expect(getLargestProps(data, 0)).toEqual([]);
   });
 });

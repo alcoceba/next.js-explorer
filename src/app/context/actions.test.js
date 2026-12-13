@@ -8,6 +8,7 @@ import {
   TOGGLE_EXPANDED_PATH,
   SET_EXPANDED_PATHS,
   SET_IS_SEARCHING,
+  SET_SORT_MODE,
   SetTheme,
   SetShowSizes,
   SetIsCollapsed,
@@ -17,8 +18,9 @@ import {
   ToggleExpandedPath,
   SetExpandedPaths,
   SetIsSearching,
+  SetSortMode,
 } from './actions';
-import { THEME } from '../../helpers/constants';
+import { SORT_MODE, THEME } from '../../helpers/constants';
 
 describe('Context Actions', () => {
   it('should create SET_THEME action', () => {
@@ -95,6 +97,13 @@ describe('Context Actions', () => {
     expect(SetIsSearching(true)).toEqual({
       type: SET_IS_SEARCHING,
       data: { isSearching: true },
+    });
+  });
+
+  it('should create SET_SORT_MODE action', () => {
+    expect(SetSortMode(SORT_MODE.SIZE)).toEqual({
+      type: SET_SORT_MODE,
+      data: { sortMode: SORT_MODE.SIZE },
     });
   });
 });

@@ -26,6 +26,7 @@ function FlatTree({
   rowHeight = DEFAULT_ROW_HEIGHT,
   overscan = DEFAULT_OVERSCAN,
   activeMatchIndex = -1,
+  sortMode = 'original',
 }) {
   const containerRef = useRef(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -47,7 +48,10 @@ function FlatTree({
     return merged;
   }, [expandedPaths, search, computedSearchResult]);
 
-  const rows = useMemo(() => flattenJson(data, effectivePaths), [data, effectivePaths]);
+  const rows = useMemo(
+    () => flattenJson(data, effectivePaths, { sortMode, getSize }),
+    [data, effectivePaths, sortMode, getSize]
+  );
 
   const displayRows = useMemo(() => {
     if (!search) return rows;
@@ -157,7 +161,15 @@ function FlatTree({
     if (containerRef.current) {
       containerRef.current.scrollTop = 0;
     }
-  }, [search, searchType, activeMatchIndex, activeMatchRowIndex, displayRows.length, rowHeight]);
+  }, [
+    search,
+    searchType,
+    sortMode,
+    activeMatchIndex,
+    activeMatchRowIndex,
+    displayRows.length,
+    rowHeight,
+  ]);
 
   // Keep DOM scroll position synced when the row list shrinks below the previous scrollTop
   useEffect(() => {
@@ -264,6 +276,7 @@ FlatTree.propTypes = {
   rowHeight: PropTypes.number,
   overscan: PropTypes.number,
   activeMatchIndex: PropTypes.number,
+  sortMode: PropTypes.oneOf(['original', 'size', 'alpha']),
 };
 
 export default memo(FlatTree);
