@@ -3,7 +3,7 @@ import React from 'react';
 import { Context } from '../context/context';
 import Badge, { Variant } from './core/badge/Badge';
 import Popover from './core/popover/Popover';
-import FlightHelp from './FlightHelp';
+import FlightHelp, { CHUNK_TYPE_DESCRIPTIONS } from './FlightHelp';
 import CheckIcon from '../icons/CheckIcon';
 import ChevronDownIcon from '../icons/ChevronDownIcon';
 import CopyIcon from '../icons/CopyIcon';
@@ -368,11 +368,20 @@ function PageInfo({
         )}
 
         <section className={styles.section}>
-          <h3 className={styles.heading}>Chunk Breakdown</h3>
+          <div className={styles.sectionheader}>
+            <h3 className={styles.heading}>Chunk Breakdown</h3>
+            <span className={styles.hint}>
+              RSC stream entries by protocol type (hover for details)
+            </span>
+          </div>
           {breakdownEntries.length > 0 ? (
             <div className={styles.breakdown}>
               {breakdownEntries.map(([type, count]) => (
-                <span key={type} className={styles.chip}>
+                <span
+                  key={type}
+                  className={styles.chip}
+                  title={CHUNK_TYPE_DESCRIPTIONS[type] || CHUNK_TYPE_DESCRIPTIONS.Unknown}
+                >
                   {type}: {count}
                 </span>
               ))}
@@ -383,7 +392,12 @@ function PageInfo({
         </section>
 
         <section className={styles.section}>
-          <h3 className={styles.heading}>Client Modules</h3>
+          <div className={styles.sectionheader}>
+            <h3 className={styles.heading}>Client Modules</h3>
+            <span className={styles.hint}>
+              &apos;use client&apos; boundaries hydrated in the browser
+            </span>
+          </div>
           {flightSummary.clientModules.length > 0 ? (
             <ul className={styles.modules}>
               {flightSummary.clientModules.map((mod) => (
@@ -410,7 +424,7 @@ function PageInfo({
         )}
 
         <details className={styles.guide}>
-          <summary className={styles.summary}>About Raw Flight vs Resolved</summary>
+          <summary className={styles.summary}>Flight, Chunks &amp; Client Modules Guide</summary>
           <div className={styles.body}>
             <FlightHelp compact />
           </div>

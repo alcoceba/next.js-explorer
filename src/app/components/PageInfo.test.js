@@ -33,7 +33,7 @@ describe('PageInfo Component', () => {
     expect(screen.getByText('/home')).toBeInTheDocument();
     expect(screen.getByText('{"id":"123"}')).toBeInTheDocument();
     expect(screen.getByText('/_next/')).toBeInTheDocument();
-    expect(screen.queryByText('About Raw Flight vs Resolved')).not.toBeInTheDocument();
+    expect(screen.queryByText('Flight, Chunks & Client Modules Guide')).not.toBeInTheDocument();
   });
 
   it('should render red indicator when size exceeds DEFAULT_SIZE threshold', () => {
@@ -81,13 +81,20 @@ describe('PageInfo Component', () => {
     expect(screen.getByText('Total Chunks')).toBeInTheDocument();
     expect(screen.getByText('4')).toBeInTheDocument();
     expect(screen.getByText('Chunk Breakdown')).toBeInTheDocument();
-    expect(screen.getByText(/Data:\s*1/)).toBeInTheDocument();
-    expect(screen.getByText(/Instance:\s*1/)).toBeInTheDocument();
-    expect(screen.getByText('Client Modules')).toBeInTheDocument();
+    const dataChip = screen.getByText(/Data:\s*1/);
+    const instanceChip = screen.getByText(/Instance:\s*1/);
+    expect(dataChip).toHaveAttribute('title', 'Serialized React trees, props, and JSON payloads');
+    expect(instanceChip).toHaveAttribute(
+      'title',
+      "Client component import ('use client' boundary)"
+    );
+    expect(screen.getByRole('heading', { name: 'Client Modules' })).toBeInTheDocument();
+    expect(screen.getByText("'use client' boundaries hydrated in the browser")).toBeInTheDocument();
     expect(screen.getByText('./components/Header.js')).toBeInTheDocument();
     expect(screen.getByText('./lazy.js')).toBeInTheDocument();
-    expect(screen.getByText('About Raw Flight vs Resolved')).toBeInTheDocument();
+    expect(screen.getByText('Flight, Chunks & Client Modules Guide')).toBeInTheDocument();
     expect(screen.getByText('Flight Token Legend')).toBeInTheDocument();
+    expect(screen.getByText('Chunk Types')).toBeInTheDocument();
   });
 
   it('should render graceful fallback when App Router payload has no client modules or chunks', () => {

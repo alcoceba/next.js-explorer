@@ -50,6 +50,12 @@
   gap: 0.5rem;
 }
 
+.sectionheader {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
 .heading {
   margin: 0;
   font-size: 12px;
@@ -80,6 +86,12 @@
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1.2;
+  cursor: help;
+  transition: border-color 0.15s ease;
+}
+
+.chip:hover {
+  border-color: var(--color-border-strong);
 }
 
 .modules {

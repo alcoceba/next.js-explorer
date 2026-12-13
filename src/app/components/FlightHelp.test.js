@@ -41,6 +41,20 @@ describe('FlightHelp Component', () => {
     expect(link.querySelector('svg')).toBeInTheDocument();
   });
 
+  it('renders chunk types and client modules explanations', () => {
+    render(<FlightHelp />);
+
+    expect(screen.getByText('Chunk Types')).toBeInTheDocument();
+    expect(screen.getByText('Data')).toBeInTheDocument();
+    expect(
+      screen.getByText(/serialized react trees, props, and json payloads/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText('Hints')).toBeInTheDocument();
+    expect(screen.getByText('Binary')).toBeInTheDocument();
+    expect(screen.getByText('Client Modules')).toBeInTheDocument();
+    expect(screen.getByText(/bundles referenced by server components/i)).toBeInTheDocument();
+  });
+
   it('supports compact layout mode for the inspector drawer', () => {
     const { container } = render(<FlightHelp compact />);
     expect(container.firstChild).toHaveAttribute('data-compact', 'true');
