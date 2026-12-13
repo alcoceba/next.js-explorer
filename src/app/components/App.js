@@ -104,7 +104,11 @@ function AppContent() {
 
   const applyRawAppData = React.useCallback(
     (rawAppData) => {
-      const jsonData = rawAppData?.next?.data?.props || rawAppData?.next?.data;
+      const nextData = rawAppData?.next?.data;
+      const pagesMeta =
+        nextData && typeof nextData === 'object' && !Array.isArray(nextData) ? nextData : null;
+      const rawInsights = rawAppData?.next?.insights || null;
+      const jsonData = pagesMeta?.props || nextData;
       const isAppChunks = hasAppRouterChunks(rawAppData?.next?.router, jsonData);
       const activeData =
         isAppChunks && flightViewModeRef.current === 'resolved'
@@ -116,12 +120,21 @@ function AppContent() {
           nextjsVersion: rawAppData?.next?.v,
           nextjsRouter: rawAppData?.next?.router,
           nextjsPageData: jsonData,
-          nextjsPagePath: rawAppData?.next?.data?.page,
-          nextjsPageQuery: rawAppData?.next?.data?.query,
-          nextjsPageAssetPrefix: rawAppData?.next?.data?.assetPrefix,
+          nextjsPagePath: pagesMeta?.page,
+          nextjsPageQuery: pagesMeta?.query,
+          nextjsPageAssetPrefix: pagesMeta?.assetPrefix,
+          buildId: pagesMeta?.buildId || rawInsights?.buildId || null,
+          gssp: Boolean(pagesMeta?.gssp),
+          gsp: Boolean(pagesMeta?.gsp),
+          isFallback: Boolean(pagesMeta?.isFallback),
+          locale: pagesMeta?.locale || null,
+          defaultLocale: pagesMeta?.defaultLocale || null,
+          locales: Array.isArray(pagesMeta?.locales) ? pagesMeta.locales : null,
+          customServer: Boolean(pagesMeta?.customServer),
+          insights: rawInsights,
           reactVersion: rawAppData?.react?.v,
-          pageDataKeys: getObjKeysCount(rawAppData?.next?.data?.props),
-          pageDataSize: getObjSize(rawAppData?.next?.data?.props),
+          pageDataKeys: getObjKeysCount(pagesMeta?.props),
+          pageDataSize: getObjSize(pagesMeta?.props),
           pageUrl: rawAppData?.page?.url || null,
           pageTitle: rawAppData?.page?.title || null,
         })

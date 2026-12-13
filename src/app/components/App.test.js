@@ -18,6 +18,8 @@ jest.mock('../utils/config', () => {
     ...actual,
     getShowSizes: jest.fn().mockResolvedValue({ sizes: false }),
     setShowSizes: jest.fn(),
+    getShowInspector: jest.fn().mockResolvedValue({}),
+    setShowInspector: jest.fn(),
     getTheme: jest.fn().mockResolvedValue({ theme: 'dark' }),
     setTheme: jest.fn(),
     getPinnedTools: jest.fn().mockResolvedValue(['refresh', 'sort', 'sizes']),
@@ -303,7 +305,7 @@ describe('App Component', () => {
       expect(screen.getByText('Page data refreshed!')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: /toggle inspector/i }));
+    // Inspector drawer is open by default and reflects the refreshed page metadata immediately
     expect(screen.getByText('/updated')).toBeInTheDocument();
   });
 
@@ -568,5 +570,54 @@ describe('App Component', () => {
     await waitFor(() => {
       expect(screen.getByText('"$2"')).toBeInTheDocument();
     });
+  });
+
+  it('should open Inspector Drawer by default and preserve Pages Router metadata and insights in appData', async () => {
+    helpers.getContext.mockResolvedValueOnce({
+      next: {
+        v: '15.2.0',
+        router: ROUTER.Pages,
+        data: {
+          page: '/insights',
+          query: {},
+          assetPrefix: '',
+          buildId: 'build-xyz',
+          gssp: true,
+          locale: 'es',
+          defaultLocale: 'en',
+          locales: ['en', 'es'],
+          customServer: true,
+          props: {
+            pageProps: {
+              heading: 'Insights Ready',
+            },
+          },
+        },
+        insights: {
+          env: 'production',
+          buildId: 'build-xyz',
+          features: { images: 2, fonts: 1, scripts: 0 },
+          serverTiming: [{ name: 'ssr', duration: 25, description: 'SSR Render' }],
+        },
+      },
+      react: { v: '19.0.0' },
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('"Insights Ready"')).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
+    expect(screen.getByText('Build & Features')).toBeInTheDocument();
+    expect(screen.getByText('Production')).toBeInTheDocument();
+    expect(screen.getByText('SSR')).toBeInTheDocument();
+    expect(screen.getByText('build-xyz')).toBeInTheDocument();
+    expect(screen.getByText('es')).toBeInTheDocument();
+    expect(screen.getByText('en')).toBeInTheDocument();
+    expect(screen.getByText('next/image · 2')).toBeInTheDocument();
+    expect(screen.getByText('next/font · 1')).toBeInTheDocument();
+    expect(screen.getByText('25 ms')).toBeInTheDocument();
   });
 });

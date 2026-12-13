@@ -3,6 +3,12 @@ import userEvent from '@testing-library/user-event';
 import PageInfo from './PageInfo';
 import { Context } from '../context/context';
 import { DEFAULT_SIZE, ROUTER } from '../../helpers/constants';
+import { copyToClipboard } from '../utils/copy';
+
+jest.mock('../utils/copy', () => ({
+  ...jest.requireActual('../utils/copy'),
+  copyToClipboard: jest.fn().mockResolvedValue(true),
+}));
 
 describe('PageInfo Component', () => {
   const renderPageInfo = (appData) =>
@@ -155,6 +161,162 @@ describe('PageInfo Component', () => {
     await user.click(topButton);
     expect(onSelectHotspot).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'largePayload', path: 'pageProps.largePayload' })
+    );
+  });
+
+  it('should render Build & Features on Pages Router with env, strategy, Build ID copy, locale, features, and server timing', async () => {
+    const user = userEvent.setup();
+    const onCopy = jest.fn().mockResolvedValue(true);
+
+    render(
+      <Context.Provider
+        value={[
+          {
+            appData: {
+              nextjsRouter: ROUTER.Pages,
+              pageDataSize: 4000,
+              pageDataKeys: 8,
+              nextjsPagePath: '/products/[id]',
+              nextjsPageQuery: { id: '9' },
+              nextjsPageAssetPrefix: '',
+              buildId: 'prod-build-42',
+              gssp: true,
+              locale: 'ca',
+              defaultLocale: 'en',
+              insights: {
+                env: 'production',
+                buildId: 'prod-build-42',
+                features: { images: 3, fonts: 2, scripts: 1 },
+                serverTiming: [
+                  { name: 'db', duration: 14.2, description: 'Postgres' },
+                  { name: 'render', duration: 8.5, description: '' },
+                ],
+              },
+            },
+          },
+          jest.fn(),
+        ]}
+      >
+        <PageInfo onCopy={onCopy} />
+      </Context.Provider>
+    );
+
+    expect(screen.getByText('Build & Features')).toBeInTheDocument();
+    expect(screen.getByText('Production')).toBeInTheDocument();
+    expect(screen.getByText('SSR')).toBeInTheDocument();
+    expect(screen.getByText('prod-build-42')).toBeInTheDocument();
+    expect(screen.getByText('ca')).toBeInTheDocument();
+    expect(screen.getByText('en')).toBeInTheDocument();
+    expect(screen.getByText('next/image · 3')).toBeInTheDocument();
+    expect(screen.getByText('next/font · 2')).toBeInTheDocument();
+    expect(screen.getByText('next/script · 1')).toBeInTheDocument();
+    expect(screen.getByText('Server Timing')).toBeInTheDocument();
+    expect(screen.getByText('db')).toBeInTheDocument();
+    expect(screen.getByText('14.2 ms')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /copy build id/i }));
+    expect(onCopy).toHaveBeenCalledWith({ value: 'prod-build-42' });
+    expect(screen.getByText('Copied')).toBeInTheDocument();
+  });
+
+  it('should render SSG, ISR / Fallback, and CSR rendering strategies and copy Build ID directly when onCopy is omitted', async () => {
+    const user = userEvent.setup();
+    copyToClipboard.mockClear();
+
+    const { rerender } = renderPageInfo({
+      nextjsRouter: ROUTER.Pages,
+      buildId: 'ssg-build-1',
+      gsp: true,
+      insights: { env: 'development', buildId: 'ssg-build-1', features: {}, serverTiming: [] },
+    });
+
+    expect(screen.getByText('Development')).toBeInTheDocument();
+    expect(screen.getByText('SSG')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /copy build id/i }));
+    expect(copyToClipboard).toHaveBeenCalledWith('ssg-build-1');
+
+    rerender(
+      <Context.Provider
+        value={[
+          {
+            appData: {
+              nextjsRouter: ROUTER.Pages,
+              gsp: true,
+              isFallback: true,
+            },
+          },
+          jest.fn(),
+        ]}
+      >
+        <PageInfo />
+      </Context.Provider>
+    );
+    expect(screen.getByText('ISR / Fallback')).toBeInTheDocument();
+
+    rerender(
+      <Context.Provider
+        value={[
+          {
+            appData: {
+              nextjsRouter: ROUTER.Pages,
+            },
+          },
+          jest.fn(),
+        ]}
+      >
+        <PageInfo />
+      </Context.Provider>
+    );
+    expect(screen.getByText('CSR')).toBeInTheDocument();
+  });
+
+  it('should render Build & Features and Top 5 Largest Chunks on App Router and invoke onSelectHotspot', async () => {
+    const user = userEvent.setup();
+    const onSelectHotspot = jest.fn();
+
+    render(
+      <Context.Provider
+        value={[
+          {
+            appData: {
+              nextjsRouter: ROUTER.App,
+              insights: {
+                env: 'production',
+                buildId: 'app-build-99',
+                features: { images: 2, fonts: 0, scripts: 1 },
+                serverTiming: [],
+              },
+              nextjsPageData: [
+                { type: 'Symbol', key: '0', value: '$Sreact.fragment' },
+                { type: 'Data', key: 'big', content: { payload: 'a'.repeat(3000) } },
+                { type: 'List', key: '2', content: ['item-1', 'item-2'] },
+              ],
+            },
+          },
+          jest.fn(),
+        ]}
+      >
+        <PageInfo onSelectHotspot={onSelectHotspot} />
+      </Context.Provider>
+    );
+
+    expect(screen.getByText('Build & Features')).toBeInTheDocument();
+    expect(screen.getByText('Production')).toBeInTheDocument();
+    expect(screen.getByText('app-build-99')).toBeInTheDocument();
+    expect(screen.getByText('next/image · 2')).toBeInTheDocument();
+    expect(screen.queryByText(/next\/font/)).not.toBeInTheDocument();
+    expect(screen.getByText('next/script · 1')).toBeInTheDocument();
+
+    expect(screen.getByText('Largest Chunks')).toBeInTheDocument();
+    const chunkButton = screen.getByRole('button', { name: /Chunk #big \(Data\)/i });
+    expect(chunkButton).toBeInTheDocument();
+    await user.click(chunkButton);
+    expect(onSelectHotspot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: 'big',
+        type: 'Data',
+        label: 'Chunk #big (Data)',
+      })
     );
   });
 });

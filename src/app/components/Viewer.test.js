@@ -4,6 +4,7 @@ import Viewer from './Viewer';
 import { Context } from '../context/context';
 import { ROUTER } from '../../helpers/constants';
 import { SetShowPageInfo, SetIsSearching } from '../context/actions';
+import * as config from '../utils/config';
 
 jest.mock('../utils/config', () => {
   const actual = jest.requireActual('../utils/config');
@@ -11,6 +12,8 @@ jest.mock('../utils/config', () => {
     ...actual,
     getShowSizes: jest.fn().mockResolvedValue({ sizes: false }),
     setShowSizes: jest.fn(),
+    getShowInspector: jest.fn().mockResolvedValue({}),
+    setShowInspector: jest.fn(),
     getPinnedTools: jest.fn().mockResolvedValue(['refresh', 'sort', 'sizes']),
     setPinnedTools: jest.fn(),
   };
@@ -45,6 +48,13 @@ const renderWithContext = (component, contextValue = {}, mockDispatch = jest.fn(
 };
 
 describe('Viewer Component', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    config.getShowSizes.mockResolvedValue({ sizes: false });
+    config.getShowInspector.mockResolvedValue({});
+    config.getPinnedTools.mockResolvedValue(['refresh', 'sort', 'sizes']);
+  });
+
   it('should render tree structure when json is provided', () => {
     const mockJson = {
       prop1: 'value1',
@@ -604,6 +614,7 @@ describe('Viewer Component', () => {
 
       await user.click(screen.getByRole('button', { name: /pageProps\.largePayload/i }));
       expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(false));
+      expect(config.setShowInspector).not.toHaveBeenCalled();
     } finally {
       Object.defineProperty(window, 'innerWidth', {
         configurable: true,
@@ -644,5 +655,50 @@ describe('Viewer Component', () => {
     await waitFor(() => {
       expect(onRowCountChange).toHaveBeenLastCalledWith(0);
     });
+  });
+
+  it('should load persisted showInspector preference on mount and persist explicit toggle/close actions', async () => {
+    const user = userEvent.setup();
+    config.getShowInspector.mockResolvedValueOnce({ showInspector: false });
+
+    const { mockDispatch } = renderWithContext(
+      <Viewer json={{ alpha: 'beta' }} onCopyJson={jest.fn()} onExport={jest.fn()} />,
+      { showPageInfo: true }
+    );
+
+    await waitFor(() => {
+      expect(config.getShowInspector).toHaveBeenCalledTimes(1);
+      expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(false));
+    });
+
+    await user.click(screen.getByRole('button', { name: /toggle inspector/i }));
+    expect(config.setShowInspector).toHaveBeenCalledWith(false);
+    expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(false));
+
+    await user.keyboard('{Escape}');
+    expect(config.setShowInspector).toHaveBeenLastCalledWith(false);
+  });
+
+  it('should focus and search App Router chunk key when clicking a Largest Chunks hotspot', async () => {
+    const user = userEvent.setup();
+    const chunks = [
+      { type: 'Symbol', key: '0', value: '$Sreact.fragment' },
+      { type: 'Data', key: 'b2', content: { payload: 'x'.repeat(2000) } },
+    ];
+
+    renderWithContext(
+      <Viewer json={chunks} onCopyJson={jest.fn()} onExport={jest.fn()} flightViewMode="raw" />,
+      {
+        showPageInfo: true,
+        appData: {
+          nextjsRouter: ROUTER.App,
+          nextjsPageData: chunks,
+        },
+      }
+    );
+
+    await user.click(screen.getByRole('button', { name: /Chunk #b2 \(Data\)/i }));
+    expect(screen.getByPlaceholderText('Search keys and values...')).toHaveValue('b2');
+    expect(screen.getByRole('button', { name: /search scope: all/i })).toBeInTheDocument();
   });
 });

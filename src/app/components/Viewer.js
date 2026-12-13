@@ -9,6 +9,7 @@ import RadioGroup from './core/radio-group/RadioGroup';
 import Search from './core/search';
 import { Context } from '../context/context';
 import { SetShowPageInfo, SetIsSearching } from '../context/actions';
+import { getShowInspector, setShowInspector } from '../utils/config';
 import { formatSize, getValueByteSize } from '../utils/object';
 import { ROUTER, SORT_MODE, THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
 import * as styles from './Viewer.module.css';
@@ -103,6 +104,7 @@ function Viewer({
   const [filterMatches, setFilterMatches] = useState(false);
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const searchInputRef = useRef(null);
+  const hasUserToggledInspectorRef = useRef(false);
   const [{ showPageInfo, showSizes, appData, sortMode = SORT_MODE.ORIGINAL }, dispatch] =
     useContext(Context);
   const isAppRouter = appData?.nextjsRouter === ROUTER.App;
@@ -149,6 +151,26 @@ function Viewer({
     setActiveMatchIndex(0);
   }, [json, sortMode, debouncedSearchTerm, searchType, filterMatches, totalResults]);
 
+  useEffect(() => {
+    let mounted = true;
+    const loadInspectorPreference = async () => {
+      try {
+        const stored = await getShowInspector();
+        if (!mounted || hasUserToggledInspectorRef.current) return;
+        if (typeof stored?.showInspector === 'boolean') {
+          dispatch(SetShowPageInfo(stored.showInspector));
+        }
+      } catch {
+        // Keep default inspector state if storage is unavailable
+      }
+    };
+
+    loadInspectorPreference();
+    return () => {
+      mounted = false;
+    };
+  }, [dispatch]);
+
   const handleSelectHotspot = useCallback(
     (hotspot) => {
       if (isNarrowViewport()) {
@@ -158,19 +180,24 @@ function Viewer({
         const lowerKey = hotspot.key.toLowerCase();
         setSearchTerm(lowerKey);
         setDebouncedSearchTerm(lowerKey);
-        setSearchType('keys');
+        setSearchType(isAppRouter && flightViewMode === 'raw' ? 'both' : 'keys');
         setActiveMatchIndex(0);
         searchInputRef.current?.focus();
       }
     },
-    [dispatch, setDebouncedSearchTerm]
+    [dispatch, setDebouncedSearchTerm, isAppRouter, flightViewMode]
   );
 
   const handleToggleInspector = useCallback(() => {
-    dispatch(SetShowPageInfo(!showPageInfo));
+    hasUserToggledInspectorRef.current = true;
+    const nextValue = !showPageInfo;
+    setShowInspector(nextValue);
+    dispatch(SetShowPageInfo(nextValue));
   }, [dispatch, showPageInfo]);
 
   const handleCloseInspector = useCallback(() => {
+    hasUserToggledInspectorRef.current = true;
+    setShowInspector(false);
     dispatch(SetShowPageInfo(false));
   }, [dispatch]);
 
@@ -300,7 +327,7 @@ function Viewer({
 
         {!isEmpty && (
           <Drawer open={!!showPageInfo} onClose={handleCloseInspector} title={inspectorTitle}>
-            <PageInfo onSelectHotspot={handleSelectHotspot} />
+            <PageInfo onSelectHotspot={handleSelectHotspot} onCopy={onCopy} />
           </Drawer>
         )}
       </div>

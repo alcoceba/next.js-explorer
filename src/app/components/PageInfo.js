@@ -1,10 +1,21 @@
 import PropTypes from 'prop-types';
 import React from 'react';
 import { Context } from '../context/context';
+import Badge, { Variant } from './core/badge/Badge';
+import CopyIcon from '../icons/CopyIcon';
 import * as styles from './PageInfo.module.css';
 import { DEFAULT_SIZE, ROUTER, THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
-import { summarizeFlightData } from '../utils/flightView';
+import { deriveRenderingStrategy } from '../../background/utils/pageInsights';
+import { copyToClipboard } from '../utils/copy';
+import { getLargestFlightChunks, summarizeFlightData } from '../utils/flightView';
 import { formatSize, getLargestProps } from '../utils/object';
+
+const STRATEGY_VARIANT = {
+  SSR: Variant.INFO,
+  SSG: Variant.PRIMARY,
+  'ISR / Fallback': Variant.ACCENT,
+  CSR: Variant.DEFAULT,
+};
 
 const getBarToneClass = (bytes) => {
   if (bytes > THRESHOLD_MODEL_SIZE.CRITICAL) return styles.critical;
@@ -13,12 +24,165 @@ const getBarToneClass = (bytes) => {
   return styles.normal;
 };
 
-function PageInfo({ onSelectHotspot }) {
+const formatTimingDuration = (duration) => {
+  const num = Number(duration);
+  if (!Number.isFinite(num) || num <= 0) return '0 ms';
+  return `${Number(num.toFixed(1))} ms`;
+};
+
+function BuildFeaturesSection({ appData, isAppRouter, onCopy }) {
+  const [copiedBuildId, setCopiedBuildId] = React.useState(false);
+  const copyTimeoutRef = React.useRef(null);
+
+  React.useEffect(() => () => clearTimeout(copyTimeoutRef.current), []);
+
+  const insights = appData.insights || null;
+  const buildId = appData.buildId || insights?.buildId || null;
+  const env = insights?.env || (buildId === 'development' ? 'development' : null);
+  const strategy = !isAppRouter
+    ? deriveRenderingStrategy({
+        gssp: appData.gssp,
+        gsp: appData.gsp,
+        isFallback: appData.isFallback,
+      })
+    : null;
+  const locale = !isAppRouter ? appData.locale || null : null;
+  const defaultLocale = !isAppRouter ? appData.defaultLocale || null : null;
+  const features = insights?.features || null;
+
+  const featureChips = [];
+  if (features?.images > 0) featureChips.push(`next/image · ${features.images}`);
+  if (features?.fonts > 0) featureChips.push(`next/font · ${features.fonts}`);
+  if (features?.scripts > 0) featureChips.push(`next/script · ${features.scripts}`);
+
+  const serverTiming = Array.isArray(insights?.serverTiming)
+    ? insights.serverTiming.filter((entry) => entry?.name)
+    : [];
+
+  const hasBadges = Boolean(env || strategy);
+  const hasMetadataRows = Boolean(buildId || locale || defaultLocale);
+  const hasContent =
+    hasBadges || hasMetadataRows || featureChips.length > 0 || serverTiming.length > 0;
+
+  if (!hasContent) return null;
+
+  const handleCopyBuildId = async () => {
+    if (!buildId) return;
+    if (onCopy) {
+      await onCopy({ value: buildId });
+    } else {
+      await copyToClipboard(buildId);
+    }
+    setCopiedBuildId(true);
+    clearTimeout(copyTimeoutRef.current);
+    copyTimeoutRef.current = setTimeout(() => setCopiedBuildId(false), 1500);
+  };
+
+  return (
+    <section className={styles.section}>
+      <h3 className={styles.heading}>Build &amp; Features</h3>
+
+      {hasBadges && (
+        <div className={styles.badges}>
+          {env && (
+            <Badge variant={env === 'development' ? Variant.ACCENT : Variant.PRIMARY}>
+              {env === 'development' ? 'Development' : 'Production'}
+            </Badge>
+          )}
+          {strategy && (
+            <Badge variant={STRATEGY_VARIANT[strategy] || Variant.DEFAULT}>{strategy}</Badge>
+          )}
+        </div>
+      )}
+
+      {hasMetadataRows && (
+        <dl className={styles.list}>
+          {buildId && (
+            <div className={styles.row}>
+              <dt className={styles.term}>Build ID</dt>
+              <dd className={styles.action}>
+                <span className={styles.buildid} title={buildId}>
+                  {buildId}
+                </span>
+                <button
+                  type="button"
+                  className={styles.copy}
+                  onClick={handleCopyBuildId}
+                  aria-label="Copy Build ID"
+                  title={copiedBuildId ? 'Copied!' : 'Copy Build ID'}
+                >
+                  <CopyIcon width="13" height="13" />
+                  {copiedBuildId && <span className={styles.copied}>Copied</span>}
+                </button>
+              </dd>
+            </div>
+          )}
+          {locale && (
+            <div className={styles.row}>
+              <dt className={styles.term}>Locale</dt>
+              <dd className={styles.detail}>{locale}</dd>
+            </div>
+          )}
+          {defaultLocale && (
+            <div className={styles.row}>
+              <dt className={styles.term}>Default Locale</dt>
+              <dd className={styles.detail}>{defaultLocale}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+
+      {featureChips.length > 0 && (
+        <div className={styles.breakdown}>
+          {featureChips.map((chip) => (
+            <span key={chip} className={styles.chip}>
+              {chip}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {serverTiming.length > 0 && (
+        <div className={styles.timing}>
+          <span className={styles.subheading}>Server Timing</span>
+          <dl className={styles.list}>
+            {serverTiming.map((entry, idx) => (
+              <div
+                key={`${entry.name}-${idx}`}
+                className={styles.row}
+                title={entry.description || entry.name}
+              >
+                <dt className={styles.metric}>
+                  <span>{entry.name}</span>
+                  {entry.description && <span className={styles.desc}>{entry.description}</span>}
+                </dt>
+                <dd className={styles.detail}>{formatTimingDuration(entry.duration)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+    </section>
+  );
+}
+
+BuildFeaturesSection.propTypes = {
+  appData: PropTypes.object.isRequired,
+  isAppRouter: PropTypes.bool.isRequired,
+  onCopy: PropTypes.func,
+};
+
+function PageInfo({ onSelectHotspot, onCopy }) {
   const [{ appData }] = React.useContext(Context);
   const isAppRouter = appData.nextjsRouter === ROUTER.App;
 
   const flightSummary = React.useMemo(
     () => (isAppRouter ? summarizeFlightData(appData.nextjsPageData) : null),
+    [isAppRouter, appData.nextjsPageData]
+  );
+
+  const largestChunks = React.useMemo(
+    () => (isAppRouter ? getLargestFlightChunks(appData.nextjsPageData, 5) : []),
     [isAppRouter, appData.nextjsPageData]
   );
 
@@ -48,6 +212,42 @@ function PageInfo({ onSelectHotspot }) {
             <span className={styles.hint}>Flight stream entries</span>
           </div>
         </div>
+
+        <BuildFeaturesSection appData={appData} isAppRouter={true} onCopy={onCopy} />
+
+        {largestChunks.length > 0 && (
+          <section className={styles.section}>
+            <h3 className={styles.heading}>Largest Chunks</h3>
+            <ul className={styles.hotspots}>
+              {largestChunks.map((chunk) => {
+                const barWidth = Math.max(4, Math.min(100, Number(chunk.percentage) || 0));
+                return (
+                  <li key={`${chunk.key}-${chunk.index}`}>
+                    <button
+                      type="button"
+                      className={styles.hotspot}
+                      onClick={() => onSelectHotspot?.(chunk)}
+                      title={`Inspect ${chunk.label}`}
+                    >
+                      <div className={styles.top}>
+                        <span className={styles.path}>{chunk.label}</span>
+                        <span className={styles.meta}>
+                          {formatSize(chunk.bytes)} ({chunk.percentage}%)
+                        </span>
+                      </div>
+                      <div className={styles.track} aria-hidden="true">
+                        <div
+                          className={`${styles.fill} ${getBarToneClass(chunk.bytes)}`}
+                          style={{ width: `${barWidth}%` }}
+                        />
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
         <section className={styles.section}>
           <h3 className={styles.heading}>Chunk Breakdown</h3>
@@ -106,6 +306,8 @@ function PageInfo({ onSelectHotspot }) {
         </div>
       </div>
 
+      <BuildFeaturesSection appData={appData} isAppRouter={false} onCopy={onCopy} />
+
       <section className={styles.section}>
         <h3 className={styles.heading}>Page Metadata</h3>
         <dl className={styles.list}>
@@ -163,6 +365,7 @@ function PageInfo({ onSelectHotspot }) {
 
 PageInfo.propTypes = {
   onSelectHotspot: PropTypes.func,
+  onCopy: PropTypes.func,
 };
 
 export default PageInfo;

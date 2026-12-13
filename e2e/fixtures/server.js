@@ -18,6 +18,7 @@ const PAGES_ROUTER_DATA = {
   page: '/dashboard/[slug]',
   query: { slug: 'overview', tab: 'metrics' },
   buildId: 'e2e-build-123',
+  gssp: true,
   assetPrefix: 'https://cdn.example.com/static',
 };
 
@@ -74,6 +75,8 @@ const FIXTURES = {
   <head><title>Next.js Pages Router Fixture</title></head>
   <body>
     <h1>Pages Router Fixture</h1>
+    <img data-nimg="1" alt="fixture" />
+    <script data-nscript="afterInteractive"></script>
     <script>
       window.next = { version: '15.2.0' };
       window.React = { version: '19.1.0' };
@@ -110,7 +113,10 @@ const FIXTURES = {
 
   '/app-router-v15': `<!doctype html>
 <html lang="en">
-  <head><title>App Router v15 Fixture</title></head>
+  <head>
+    <title>App Router v15 Fixture</title>
+    <link rel="alternate" href="/_next/static/app-e2e-build/_buildManifest.js" />
+  </head>
   <body>
     <h1>App Router v15 Fixture</h1>
     <script>
