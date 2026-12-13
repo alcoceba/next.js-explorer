@@ -190,7 +190,7 @@ describe('Viewer Component', () => {
     expect(screen.getByText('other')).toBeInTheDocument();
   });
 
-  it('should open and close PageInfo modal on Pages Router', async () => {
+  it('should open and close Page Inspector drawer on Pages Router', async () => {
     const user = userEvent.setup();
     const mockDispatch = jest.fn();
     const { rerender } = renderWithContext(
@@ -209,7 +209,7 @@ describe('Viewer Component', () => {
       mockDispatch
     );
 
-    await user.click(screen.getByRole('button', { name: /show page details/i }));
+    await user.click(screen.getByRole('button', { name: /toggle inspector/i }));
     expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(true));
 
     rerender(
@@ -236,6 +236,7 @@ describe('Viewer Component', () => {
       </Context.Provider>
     );
 
+    expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
     expect(screen.getByText('/products')).toBeInTheDocument();
     expect(screen.getByText('{"id":"42"}')).toBeInTheDocument();
     expect(screen.getByText('/static')).toBeInTheDocument();
@@ -354,7 +355,7 @@ describe('Viewer Component', () => {
     expect(searchInput.selectionEnd).toBe(5);
   });
 
-  it('should focus search on Ctrl+K and /, and clear search on Escape only when modal is closed', async () => {
+  it('should focus search on Ctrl+K and / even while drawer is open, and clear search on Escape only when drawer is closed', async () => {
     const user = userEvent.setup();
     const mockDispatch = jest.fn();
     const { rerender } = renderWithContext(
@@ -382,7 +383,7 @@ describe('Viewer Component', () => {
     await user.keyboard('{Control>}k{/Control}');
     expect(searchInput).toHaveFocus();
 
-    // When modal is open, Escape should NOT clear the active search term
+    // When drawer is open, Ctrl+K and / still focus search, while Escape closes drawer without clearing search
     rerender(
       <Context.Provider
         value={[
@@ -407,11 +408,19 @@ describe('Viewer Component', () => {
       </Context.Provider>
     );
 
+    searchInput.blur();
+    await user.keyboard('{Control>}k{/Control}');
+    expect(searchInput).toHaveFocus();
+
+    searchInput.blur();
+    await user.keyboard('/');
+    expect(searchInput).toHaveFocus();
+
     await user.keyboard('{Escape}');
     expect(searchInput).toHaveValue('alpha/');
     expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(false));
 
-    // When modal is closed, Escape clears the active search term
+    // When drawer is closed, Escape clears the active search term
     rerender(
       <Context.Provider
         value={[
@@ -492,9 +501,10 @@ describe('Viewer Component', () => {
     expect(screen.queryByText('Resolved')).not.toBeInTheDocument();
   });
 
-  it('should close PageInfo modal and filter tree when clicking a hotspot property', async () => {
+  it('should keep Inspector Drawer open on desktop and close on narrow viewport when clicking a hotspot property', async () => {
     const user = userEvent.setup();
     const mockDispatch = jest.fn();
+    const originalInnerWidth = window.innerWidth;
     const pageJson = {
       pageProps: {
         title: 'Heavy',
@@ -502,27 +512,70 @@ describe('Viewer Component', () => {
       },
     };
 
-    renderWithContext(
-      <Viewer json={pageJson} onCopyJson={jest.fn()} onExport={jest.fn()} />,
-      {
-        showPageInfo: true,
-        appData: {
-          nextjsRouter: ROUTER.Pages,
-          nextjsPagePath: '/heavy',
-          nextjsPageQuery: {},
-          nextjsPageAssetPrefix: '',
-          pageDataSize: 2100,
-          pageDataKeys: 3,
-          nextjsPageData: pageJson,
-        },
-      },
-      mockDispatch
-    );
+    try {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        writable: true,
+        value: 1280,
+      });
 
-    await user.click(screen.getByRole('button', { name: /pageProps\.largePayload/i }));
-    expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(false));
-    expect(screen.getByPlaceholderText('Search keys and values...')).toHaveValue('largepayload');
-    expect(screen.getByRole('radio', { name: /^Keys Search in keys only$/i })).toBeChecked();
+      const { unmount } = renderWithContext(
+        <Viewer json={pageJson} onCopyJson={jest.fn()} onExport={jest.fn()} />,
+        {
+          showPageInfo: true,
+          appData: {
+            nextjsRouter: ROUTER.Pages,
+            nextjsPagePath: '/heavy',
+            nextjsPageQuery: {},
+            nextjsPageAssetPrefix: '',
+            pageDataSize: 2100,
+            pageDataKeys: 3,
+            nextjsPageData: pageJson,
+          },
+        },
+        mockDispatch
+      );
+
+      await user.click(screen.getByRole('button', { name: /pageProps\.largePayload/i }));
+      expect(mockDispatch).not.toHaveBeenCalledWith(SetShowPageInfo(false));
+      expect(screen.getByPlaceholderText('Search keys and values...')).toHaveValue('largepayload');
+      expect(screen.getByRole('radio', { name: /^Keys Search in keys only$/i })).toBeChecked();
+
+      unmount();
+      mockDispatch.mockClear();
+
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        writable: true,
+        value: 760,
+      });
+
+      renderWithContext(
+        <Viewer json={pageJson} onCopyJson={jest.fn()} onExport={jest.fn()} />,
+        {
+          showPageInfo: true,
+          appData: {
+            nextjsRouter: ROUTER.Pages,
+            nextjsPagePath: '/heavy',
+            nextjsPageQuery: {},
+            nextjsPageAssetPrefix: '',
+            pageDataSize: 2100,
+            pageDataKeys: 3,
+            nextjsPageData: pageJson,
+          },
+        },
+        mockDispatch
+      );
+
+      await user.click(screen.getByRole('button', { name: /pageProps\.largePayload/i }));
+      expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(false));
+    } finally {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        writable: true,
+        value: originalInnerWidth,
+      });
+    }
   });
 
   it('should report 0 rows via onRowCountChange when empty or when search has no matches', async () => {

@@ -1,6 +1,6 @@
 import React, { useMemo, memo, useState, useCallback, useContext, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import Modal from './core/modal/Modal';
+import Drawer from './core/drawer/Drawer';
 import PageInfo from './PageInfo';
 import ControlBar from './ControlBar';
 import { FlatTree, searchJson } from './core/flat-tree';
@@ -32,6 +32,14 @@ const getSizeColor = (size) => {
   if (size > THRESHOLD_MODEL_SIZE.WARN) return styles.warn;
   return '';
 };
+
+const NARROW_VIEWPORT_BREAKPOINT = 900;
+
+const isNarrowViewport = () =>
+  typeof window !== 'undefined' &&
+  typeof window.innerWidth === 'number' &&
+  window.innerWidth > 0 &&
+  window.innerWidth < NARROW_VIEWPORT_BREAKPOINT;
 
 const isEditableElement = (target) => {
   if (!target || typeof target !== 'object') return false;
@@ -95,8 +103,9 @@ function Viewer({
   const searchInputRef = useRef(null);
   const [{ showPageInfo, showSizes, appData, sortMode = SORT_MODE.ORIGINAL }, dispatch] =
     useContext(Context);
-  const showFlightViewToggle =
-    appData?.nextjsRouter === ROUTER.App && Boolean(onFlightViewModeChange);
+  const isAppRouter = appData?.nextjsRouter === ROUTER.App;
+  const showFlightViewToggle = isAppRouter && Boolean(onFlightViewModeChange);
+  const inspectorTitle = isAppRouter ? 'RSC Inspector' : 'Page Inspector';
 
   // Debounce search: 400ms for first 4 chars, 200ms after
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useDebouncedValue(
@@ -137,7 +146,9 @@ function Viewer({
 
   const handleSelectHotspot = useCallback(
     (hotspot) => {
-      dispatch(SetShowPageInfo(false));
+      if (isNarrowViewport()) {
+        dispatch(SetShowPageInfo(false));
+      }
       if (typeof hotspot?.key === 'string' && hotspot.key.length > 0) {
         const lowerKey = hotspot.key.toLowerCase();
         setSearchTerm(lowerKey);
@@ -149,6 +160,14 @@ function Viewer({
     },
     [dispatch, setDebouncedSearchTerm]
   );
+
+  const handleToggleInspector = useCallback(() => {
+    dispatch(SetShowPageInfo(!showPageInfo));
+  }, [dispatch, showPageInfo]);
+
+  const handleCloseInspector = useCallback(() => {
+    dispatch(SetShowPageInfo(false));
+  }, [dispatch]);
 
   const handleNextMatch = useCallback(() => {
     if (totalResults <= 0) return;
@@ -170,34 +189,21 @@ function Viewer({
     if (isEmpty) return undefined;
 
     const handleGlobalKeyDown = (e) => {
-      if (
-        !showPageInfo &&
-        (e.metaKey || e.ctrlKey) &&
-        !e.shiftKey &&
-        !e.altKey &&
-        e.key?.toLowerCase() === 'k'
-      ) {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key?.toLowerCase() === 'k') {
         e.preventDefault();
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
         return;
       }
 
-      if (
-        !showPageInfo &&
-        e.key === '/' &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        !isEditableElement(e.target)
-      ) {
+      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !isEditableElement(e.target)) {
         e.preventDefault();
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
         return;
       }
 
-      if (e.key === 'Escape' && !showPageInfo && hasSearchTerm) {
+      if (e.key === 'Escape' && !e.isComposing && !showPageInfo && hasSearchTerm) {
         e.preventDefault();
         setSearchTerm('');
       }
@@ -241,24 +247,20 @@ function Viewer({
             <ControlBar
               onExport={onExport}
               onCopy={onCopyJson}
-              onShowInfo={() => dispatch(SetShowPageInfo(true))}
+              onShowInfo={handleToggleInspector}
               onExpandAll={onExpandAll}
               onCollapseAll={onCollapseAll}
               onRefresh={onRefresh}
               isRefreshing={isRefreshing}
             />
           </div>
-
-          <Modal open={!!showPageInfo} onClose={() => dispatch(SetShowPageInfo(false))}>
-            <PageInfo onSelectHotspot={handleSelectHotspot} />
-          </Modal>
         </>
       )}
 
-      {showEmptyState ? (
-        <div className={styles.loading}>No data was found</div>
-      ) : (
-        <div className={styles.workspace}>
+      <div className={styles.workspace}>
+        {showEmptyState ? (
+          <div className={styles.loading}>No data was found</div>
+        ) : (
           <div className={styles.treeWrapper}>
             <FlatTree
               data={json}
@@ -278,8 +280,14 @@ function Viewer({
               onRowCountChange={onRowCountChange}
             />
           </div>
-        </div>
-      )}
+        )}
+
+        {!isEmpty && (
+          <Drawer open={!!showPageInfo} onClose={handleCloseInspector} title={inspectorTitle}>
+            <PageInfo onSelectHotspot={handleSelectHotspot} />
+          </Drawer>
+        )}
+      </div>
     </div>
   );
 }

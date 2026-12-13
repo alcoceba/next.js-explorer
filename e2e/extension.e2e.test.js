@@ -133,13 +133,14 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
       await waitForText(explorerPage, 'Heavy Page');
 
-      await clickByAriaLabel(explorerPage, 'Show page details');
+      await clickByAriaLabel(explorerPage, 'Toggle inspector');
       await waitForText(explorerPage, '/heavy');
 
-      const modalText = await explorerPage.evaluate(() => document.body.innerText);
-      expect(modalText).toContain('🔴');
-      expect(modalText).toContain('{"large":"true"}');
-      expect(modalText).toContain('/heavy-assets');
+      const drawerText = await explorerPage.evaluate(() => document.body.innerText);
+      expect(drawerText).toContain('Page Inspector');
+      expect(drawerText).toContain('🔴');
+      expect(drawerText).toContain('{"large":"true"}');
+      expect(drawerText).toContain('/heavy-assets');
     });
 
     it('detects App Router v15 (window.__next_f), sets app icon, decodes flight chunks, and shows RSC details + Resolved view toggle', async () => {
@@ -162,7 +163,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
 
       const state = await explorerPage.evaluate(() => ({
         bodyText: document.body.innerText,
-        hasPageDetailsButton: !!document.querySelector('[aria-label="Show page details"]'),
+        hasInspectorButton: !!document.querySelector('[aria-label="Toggle inspector"]'),
         docsLink: document.querySelector('a[href*="nextjs.org/docs"]')?.getAttribute('href'),
       }));
 
@@ -174,24 +175,25 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(state.bodyText).toContain('first-item');
       expect(state.bodyText).toContain('Raw Flight');
       expect(state.bodyText).toContain('Resolved');
-      expect(state.hasPageDetailsButton).toBe(true);
+      expect(state.hasInspectorButton).toBe(true);
       expect(state.docsLink).toBe('https://nextjs.org/docs/app');
 
       await scrollTreeToBottom(explorerPage);
       await waitForText(explorerPage, 'Legacy text chunk');
 
-      // Open RSC details modal and verify payload size, chunk breakdown, and client module
-      await clickByAriaLabel(explorerPage, 'Show page details');
+      // Open RSC Inspector drawer and verify payload size, chunk breakdown, and client module
+      await clickByAriaLabel(explorerPage, 'Toggle inspector');
       await waitForText(explorerPage, 'Payload Size');
-      const modalText = await explorerPage.evaluate(() => document.body.innerText);
-      expect(modalText).toMatch(/\d+(\.\d+)?\s+(bytes|Kb)/);
-      expect(modalText).toContain('Total Chunks');
-      expect(modalText).toContain('5');
-      expect(modalText).toContain('Chunk Breakdown');
-      expect(modalText).toContain('Data: 1');
-      expect(modalText).toContain('Instance: 1');
-      expect(modalText).toContain('Client Modules');
-      expect(modalText).toContain('./components/Header.js');
+      const drawerText = await explorerPage.evaluate(() => document.body.innerText);
+      expect(drawerText).toContain('RSC Inspector');
+      expect(drawerText).toMatch(/\d+(\.\d+)?\s+(bytes|Kb)/);
+      expect(drawerText).toContain('Total Chunks');
+      expect(drawerText).toContain('5');
+      expect(drawerText).toContain('Chunk Breakdown');
+      expect(drawerText).toContain('Data: 1');
+      expect(drawerText).toContain('Instance: 1');
+      expect(drawerText).toContain('Client Modules');
+      expect(drawerText).toContain('./components/Header.js');
 
       await explorerPage.keyboard.press('Escape');
       await waitForNoText(explorerPage, 'Chunk Breakdown');
@@ -241,11 +243,11 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(bodyText).toContain('Hello Next16');
       expect(bodyText).toContain('Next.js 16 binary payload — català');
 
-      await clickByAriaLabel(explorerPage, 'Show page details');
+      await clickByAriaLabel(explorerPage, 'Toggle inspector');
       await waitForText(explorerPage, 'Payload Size');
-      const modalText = await explorerPage.evaluate(() => document.body.innerText);
-      expect(modalText).toContain('./lazy.js');
-      expect(modalText).toContain('Module: 1');
+      const drawerText = await explorerPage.evaluate(() => document.body.innerText);
+      expect(drawerText).toContain('./lazy.js');
+      expect(drawerText).toContain('Module: 1');
       await explorerPage.keyboard.press('Escape');
       await waitForNoText(explorerPage, 'Payload Size');
     });
@@ -339,7 +341,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
   });
 
   describe('Explorer UI Interactions', () => {
-    it('opens and closes PageInfo modal with green indicator and metadata', async () => {
+    it('opens and closes Page Inspector drawer with green indicator and metadata', async () => {
       const { page, previousExplorerUrls } = await openFixtureAndTrigger(
         browser,
         server.baseUrl,
@@ -349,16 +351,17 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
       await waitForText(explorerPage, 'Welcome to Next.js Pages');
 
-      await clickByAriaLabel(explorerPage, 'Show page details');
+      await clickByAriaLabel(explorerPage, 'Toggle inspector');
       await waitForText(explorerPage, '/dashboard/[slug]');
 
-      const modalText = await explorerPage.evaluate(() => document.body.innerText);
-      expect(modalText).toContain('🟢');
-      expect(modalText).toContain('/dashboard/[slug]');
-      expect(modalText).toContain('{"slug":"overview","tab":"metrics"}');
-      expect(modalText).toContain('https://cdn.example.com/static');
-      expect(modalText).not.toContain('Raw Flight');
-      expect(modalText).not.toContain('Resolved');
+      const drawerText = await explorerPage.evaluate(() => document.body.innerText);
+      expect(drawerText).toContain('Page Inspector');
+      expect(drawerText).toContain('🟢');
+      expect(drawerText).toContain('/dashboard/[slug]');
+      expect(drawerText).toContain('{"slug":"overview","tab":"metrics"}');
+      expect(drawerText).toContain('https://cdn.example.com/static');
+      expect(drawerText).not.toContain('Raw Flight');
+      expect(drawerText).not.toContain('Resolved');
 
       await explorerPage.keyboard.press('Escape');
       await waitForNoText(explorerPage, '/dashboard/[slug]');
@@ -806,8 +809,8 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await waitForText(explorerPage, '1 / 1');
       await waitForText(explorerPage, 'Ada Lovelace');
 
-      // Open PageInfo modal and press Escape -> closes modal only, preserving search
-      await clickByAriaLabel(explorerPage, 'Show page details');
+      // Open Inspector drawer and press Escape -> closes drawer only, preserving search
+      await clickByAriaLabel(explorerPage, 'Toggle inspector');
       await waitForText(explorerPage, '/dashboard/[slug]');
       await explorerPage.keyboard.press('Escape');
       await waitForNoText(explorerPage, '/dashboard/[slug]');
@@ -1051,11 +1054,11 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       const explorerLarge = trackPage(await waitForExplorerPage(browser, prevLarge));
       await waitForText(explorerLarge, 'Heavy Page');
 
-      await clickByAriaLabel(explorerLarge, 'Show page details');
+      await clickByAriaLabel(explorerLarge, 'Toggle inspector');
       await waitForText(explorerLarge, 'Largest properties');
-      const modalText = await explorerLarge.evaluate(() => document.body.innerText);
-      expect(modalText).toContain('pageProps.largePayload');
-      expect(modalText).toMatch(/140\.0 Kb\s*\((9\d\.\d|100)%\)/);
+      const drawerText = await explorerLarge.evaluate(() => document.body.innerText);
+      expect(drawerText).toContain('pageProps.largePayload');
+      expect(drawerText).toMatch(/140\.0 Kb\s*\((9\d\.\d|100)%\)/);
 
       await explorerLarge.evaluate(() => {
         const btn = Array.from(document.querySelectorAll('button')).find((el) =>
@@ -1063,8 +1066,14 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
         );
         btn?.click();
       });
-      await waitForNoText(explorerLarge, 'Largest properties');
       await waitForText(explorerLarge, '1 / 1');
+      // Docked drawer stays open on desktop alongside the filtered tree
+      const stillOpen = await explorerLarge.evaluate(
+        () => !!document.querySelector('aside[aria-label="Page Inspector"]')
+      );
+      expect(stillOpen).toBe(true);
+      await explorerLarge.keyboard.press('Escape');
+      await waitForNoText(explorerLarge, 'Largest properties');
     });
   });
 });

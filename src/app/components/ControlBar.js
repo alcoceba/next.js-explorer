@@ -9,7 +9,7 @@ import CollapseIcon from '../icons/CollapseIcon';
 import ExpandIcon from '../icons/ExpandIcon';
 import Tooltip, { Position } from './core/tooltip/Tooltip';
 import CopyIcon from '../icons/CopyIcon';
-import InfoIcon from '../icons/InfoIcon';
+import PanelRightIcon from '../icons/PanelRightIcon';
 import RefreshIcon from '../icons/RefreshIcon';
 import SizesIcon from '../icons/SizesIcon';
 import SortIcon from '../icons/SortIcon';
@@ -40,7 +40,7 @@ function ControlBar({
   onRefresh,
   isRefreshing = false,
 }) {
-  const [{ showSizes, isSearching, sortMode = SORT_MODE.ORIGINAL }, dispatch] =
+  const [{ showSizes, isSearching, showPageInfo, sortMode = SORT_MODE.ORIGINAL }, dispatch] =
     React.useContext(Context);
   const currentSort = SORT_CYCLE[sortMode] || SORT_CYCLE[SORT_MODE.ORIGINAL];
 
@@ -78,13 +78,6 @@ function ControlBar({
         >
           <Button onClick={onRefresh} ariaLabel="Refresh page data" disabled={isRefreshing}>
             <RefreshIcon />
-          </Button>
-        </Tooltip>
-      )}
-      {onShowInfo && (
-        <Tooltip content="Show page details" position={Position.BOTTOM}>
-          <Button onClick={onShowInfo} ariaLabel="Show page details">
-            <InfoIcon />
           </Button>
         </Tooltip>
       )}
@@ -135,6 +128,22 @@ function ControlBar({
       <Button onClick={handleOnExportFormattedClick} ariaLabel="Export formatted JSON">
         export formatted
       </Button>
+      {onShowInfo && (
+        <Tooltip
+          content={showPageInfo ? 'Close inspector panel' : 'Open inspector panel'}
+          position={Position.BOTTOM}
+        >
+          <Button
+            onClick={onShowInfo}
+            ariaLabel="Toggle inspector"
+            aria-expanded={Boolean(showPageInfo)}
+            variant={showPageInfo ? Variant.ACCENT : Variant.DEFAULT}
+          >
+            <PanelRightIcon />
+            <span>Inspector</span>
+          </Button>
+        </Tooltip>
+      )}
     </div>
   );
 }

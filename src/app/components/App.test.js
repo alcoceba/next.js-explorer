@@ -289,7 +289,7 @@ describe('App Component', () => {
       expect(screen.getByText('Page data refreshed!')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: /show page details/i }));
+    await user.click(screen.getByRole('button', { name: /toggle inspector/i }));
     expect(screen.getByText('/updated')).toBeInTheDocument();
   });
 

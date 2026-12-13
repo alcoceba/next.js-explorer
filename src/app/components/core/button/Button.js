@@ -24,17 +24,21 @@ function Button({
   variant = Variant.DEFAULT,
   size = Size.DEFAULT,
   disabled = false,
+  type = 'button',
+  ...rest
 }) {
   const variantClass = styles[`button_${variant}`] || '';
   const sizeClass = styles[`button_${size}`] || '';
 
   return (
     <button
+      type={type}
       onClick={onClick}
       className={classNames(styles.button, variantClass, sizeClass, className)}
       title={title}
       aria-label={ariaLabel}
       disabled={disabled}
+      {...rest}
     >
       {children}
     </button>
@@ -50,6 +54,7 @@ Button.propTypes = {
   variant: PropTypes.oneOf(Object.values(Variant)),
   size: PropTypes.oneOf(Object.values(Size)),
   disabled: PropTypes.bool,
+  type: PropTypes.oneOf(['button', 'submit', 'reset']),
 };
 
 export default Button;

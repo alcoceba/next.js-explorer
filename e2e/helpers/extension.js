@@ -40,8 +40,9 @@ async function launchBrowserWithExtension(browserName = getBrowserName()) {
       browser: 'chrome',
       headless,
       pipe: true,
+      defaultViewport: { width: 1280, height: 800 },
       enableExtensions: [extensionPath],
-      args: ['--no-sandbox', '--disable-setuid-sandbox'],
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--window-size=1280,800'],
     });
     await browser.waitForTarget((target) => target.type() === 'service_worker', {
       timeout: 15000,

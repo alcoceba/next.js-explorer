@@ -62,20 +62,22 @@ describe('ControlBar Component', () => {
     expect(screen.getByRole('button', { name: /hide sizes/i })).toBeInTheDocument();
   });
 
-  it('should render page details button for both App Router and Pages Router when onShowInfo is provided', async () => {
+  it('should render Inspector toggle button for both App Router and Pages Router when onShowInfo is provided', async () => {
     const onShowInfo = jest.fn();
     const user = userEvent.setup();
 
     const { rerender } = renderWithContext(
       <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onShowInfo={onShowInfo} />
     );
-    const appInfoButton = screen.getByRole('button', { name: /show page details/i });
+    const appInfoButton = screen.getByRole('button', { name: /toggle inspector/i });
     expect(appInfoButton).toBeInTheDocument();
+    expect(appInfoButton).toHaveAttribute('aria-expanded', 'false');
     await user.click(appInfoButton);
     expect(onShowInfo).toHaveBeenCalledTimes(1);
 
     const pagesContext = {
       ...mockContextValue,
+      showPageInfo: true,
       appData: { ...mockContextValue.appData, nextjsRouter: ROUTER.Pages },
     };
     rerender(
@@ -84,8 +86,9 @@ describe('ControlBar Component', () => {
       </Context.Provider>
     );
 
-    const pagesInfoButton = screen.getByRole('button', { name: /show page details/i });
+    const pagesInfoButton = screen.getByRole('button', { name: /toggle inspector/i });
     expect(pagesInfoButton).toBeInTheDocument();
+    expect(pagesInfoButton).toHaveAttribute('aria-expanded', 'true');
     await user.click(pagesInfoButton);
     expect(onShowInfo).toHaveBeenCalledTimes(2);
 
@@ -94,7 +97,7 @@ describe('ControlBar Component', () => {
         <ControlBar onCopy={jest.fn()} onExport={jest.fn()} />
       </Context.Provider>
     );
-    expect(screen.queryByRole('button', { name: /show page details/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /toggle inspector/i })).not.toBeInTheDocument();
   });
 
   it('should call onCollapseAll when collapse is clicked', async () => {

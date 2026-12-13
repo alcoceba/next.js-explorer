@@ -114,4 +114,15 @@ describe('Button', () => {
     const button = container.querySelector('button');
     expect(button).toHaveClass('custom-class');
   });
+
+  it('defaults type to button and forwards additional attributes', () => {
+    render(
+      <Button onClick={() => {}} aria-expanded={true} data-testid="toggle-btn">
+        Toggle
+      </Button>
+    );
+    const button = screen.getByTestId('toggle-btn');
+    expect(button).toHaveAttribute('type', 'button');
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+  });
 });

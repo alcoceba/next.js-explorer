@@ -22,7 +22,8 @@ describe('PageInfo Component', () => {
     });
 
     expect(screen.getByText(/🟢/)).toBeInTheDocument();
-    expect(screen.getByText(/5 Kb \/ 10 keys/)).toBeInTheDocument();
+    expect(screen.getByText(/5 Kb/)).toBeInTheDocument();
+    expect(screen.getByText('10 keys')).toBeInTheDocument();
     expect(screen.getByText('/home')).toBeInTheDocument();
     expect(screen.getByText('{"id":"123"}')).toBeInTheDocument();
     expect(screen.getByText('/_next/')).toBeInTheDocument();
@@ -39,7 +40,8 @@ describe('PageInfo Component', () => {
     });
 
     expect(screen.getByText(/🔴/)).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(`${largeSize / 1000} Kb / 50 keys`))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`${largeSize / 1000} Kb`))).toBeInTheDocument();
+    expect(screen.getByText('50 keys')).toBeInTheDocument();
   });
 
   it('should handle null metadata values gracefully', () => {
