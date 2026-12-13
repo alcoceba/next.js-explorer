@@ -54,8 +54,7 @@ describe('App Component', () => {
     objectHelpers.getObjSize.mockReturnValue(1000);
     objectHelpers.exportJson.mockImplementation(() => JSON.stringify(mockContextData.next));
 
-    delete window.location;
-    window.location = { search: '?id=123' };
+    window.history.replaceState({}, '', '/?id=123');
   });
 
   afterEach(() => {
