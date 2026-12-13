@@ -7,9 +7,16 @@ jest.mock('webextension-polyfill', () => ({
   },
 }));
 
+import browser from 'webextension-polyfill';
 import * as config from './config';
 
 describe('config utils', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    browser.storage.local.get.mockResolvedValue({});
+    browser.storage.local.set.mockResolvedValue();
+  });
+
   it('getTheme returns a Promise', () => {
     expect(config.getTheme()).toBeInstanceOf(Promise);
   });
@@ -24,5 +31,32 @@ describe('config utils', () => {
 
   it('setShowSizes returns a Promise', () => {
     expect(config.setShowSizes(true)).toBeInstanceOf(Promise);
+  });
+
+  it('sanitizePinnedTools falls back to defaults for non-arrays and filters/orders valid IDs', () => {
+    expect(config.sanitizePinnedTools(undefined)).toEqual(config.DEFAULT_PINNED_TOOLS);
+    expect(config.sanitizePinnedTools(null)).toEqual(config.DEFAULT_PINNED_TOOLS);
+    expect(config.sanitizePinnedTools('invalid')).toEqual(config.DEFAULT_PINNED_TOOLS);
+    expect(config.sanitizePinnedTools([])).toEqual([]);
+    expect(config.sanitizePinnedTools(['copy', 'unknown', 'refresh', 'copy'])).toEqual([
+      'refresh',
+      'copy',
+    ]);
+  });
+
+  it('getPinnedTools returns defaults when unset and sanitized stored IDs when set', async () => {
+    await expect(config.getPinnedTools()).resolves.toEqual(['refresh', 'sort', 'sizes']);
+
+    browser.storage.local.get.mockResolvedValueOnce({
+      pinnedTools: ['exportRaw', 'sort', 'bogus'],
+    });
+    await expect(config.getPinnedTools()).resolves.toEqual(['sort', 'exportRaw']);
+  });
+
+  it('setPinnedTools persists sanitized tool IDs to browser.storage.local', async () => {
+    await config.setPinnedTools(['copy', 'invalid', 'refresh']);
+    expect(browser.storage.local.set).toHaveBeenCalledWith({
+      pinnedTools: ['refresh', 'copy'],
+    });
   });
 });

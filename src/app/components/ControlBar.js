@@ -1,32 +1,47 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import { getShowSizes, setShowSizes } from '../utils/config';
+import {
+  DEFAULT_PINNED_TOOLS,
+  getPinnedTools,
+  getShowSizes,
+  sanitizePinnedTools,
+  setPinnedTools,
+  setShowSizes,
+} from '../utils/config';
 import { SORT_MODE } from '../../helpers/constants';
 import { SetShowSizes, SetSortMode } from '../context/actions';
 import { Context } from '../context/context';
 import Button, { Variant } from './core/button/Button';
-import CollapseIcon from '../icons/CollapseIcon';
-import ExpandIcon from '../icons/ExpandIcon';
+import Popover from './core/popover/Popover';
 import Tooltip, { Position } from './core/tooltip/Tooltip';
+import ChevronDownIcon from '../icons/ChevronDownIcon';
+import CollapseIcon from '../icons/CollapseIcon';
 import CopyIcon from '../icons/CopyIcon';
+import DownloadIcon from '../icons/DownloadIcon';
+import ExpandIcon from '../icons/ExpandIcon';
 import PanelRightIcon from '../icons/PanelRightIcon';
+import PinIcon from '../icons/PinIcon';
 import RefreshIcon from '../icons/RefreshIcon';
 import SizesIcon from '../icons/SizesIcon';
 import SortIcon from '../icons/SortIcon';
+import ToolsIcon from '../icons/ToolsIcon';
 
 import * as styles from './ControlBar.module.css';
 
 const SORT_CYCLE = {
   [SORT_MODE.ORIGINAL]: {
     next: SORT_MODE.SIZE,
+    badge: 'Original',
     label: 'Sort: Original (click for Largest first)',
   },
   [SORT_MODE.SIZE]: {
     next: SORT_MODE.ALPHA,
+    badge: 'Largest',
     label: 'Sort: Largest first (click for A-Z)',
   },
   [SORT_MODE.ALPHA]: {
     next: SORT_MODE.ORIGINAL,
+    badge: 'A-Z',
     label: 'Sort: A-Z (click for Original)',
   },
 };
@@ -42,92 +57,272 @@ function ControlBar({
 }) {
   const [{ showSizes, isSearching, showPageInfo, sortMode = SORT_MODE.ORIGINAL }, dispatch] =
     React.useContext(Context);
+  const [toolsOpen, setToolsOpen] = React.useState(false);
+  const [pinnedTools, setPinnedToolsState] = React.useState(DEFAULT_PINNED_TOOLS);
+  const pinnedToolsRef = React.useRef(DEFAULT_PINNED_TOOLS);
+  const hasUserModifiedPinsRef = React.useRef(false);
   const currentSort = SORT_CYCLE[sortMode] || SORT_CYCLE[SORT_MODE.ORIGINAL];
 
-  const handleOnShowSizesClick = () => {
+  const handleCloseTools = React.useCallback(() => setToolsOpen(false), []);
+
+  const handleOnShowSizesClick = React.useCallback(() => {
     setShowSizes(!showSizes);
     dispatch(SetShowSizes(!showSizes));
-  };
+  }, [showSizes, dispatch]);
 
-  const handleOnSortClick = () => {
+  const handleOnSortClick = React.useCallback(() => {
     dispatch(SetSortMode(currentSort.next));
-  };
+  }, [currentSort.next, dispatch]);
 
-  const handleOnCollapseClick = () => onCollapseAll?.();
-  const handleOnExpandClick = () => onExpandAll?.();
-  const handleOnCopy = () => onCopy?.();
+  const handleOnCollapseClick = React.useCallback(() => onCollapseAll?.(), [onCollapseAll]);
+  const handleOnExpandClick = React.useCallback(() => onExpandAll?.(), [onExpandAll]);
+  const handleOnCopy = React.useCallback(() => onCopy?.(), [onCopy]);
+  const handleOnExportRawClick = React.useCallback(() => onExport?.(0), [onExport]);
+  const handleOnExportFormattedClick = React.useCallback(() => onExport?.(2), [onExport]);
 
-  const handleOnExportRawClick = () => onExport?.(0);
-  const handleOnExportFormattedClick = () => onExport?.(2);
+  const handleTogglePin = React.useCallback((toolId, event) => {
+    event.stopPropagation();
+    hasUserModifiedPinsRef.current = true;
+    const prev = pinnedToolsRef.current;
+    const next = prev.includes(toolId)
+      ? prev.filter((id) => id !== toolId)
+      : sanitizePinnedTools([...prev, toolId]);
+    pinnedToolsRef.current = next;
+    setPinnedToolsState(next);
+    setPinnedTools(next);
+  }, []);
 
   React.useEffect(() => {
+    let mounted = true;
     const handleInit = async () => {
-      const showSizes = await getShowSizes();
-      dispatch(SetShowSizes(showSizes?.sizes));
+      const [sizesConfig, storedPins] = await Promise.all([getShowSizes(), getPinnedTools()]);
+      if (!mounted) return;
+      dispatch(SetShowSizes(sizesConfig?.sizes));
+      if (!hasUserModifiedPinsRef.current) {
+        const sanitized = sanitizePinnedTools(storedPins);
+        pinnedToolsRef.current = sanitized;
+        setPinnedToolsState(sanitized);
+      }
     };
 
     handleInit();
-  }, []);
+    return () => {
+      mounted = false;
+    };
+  }, [dispatch]);
+
+  const tools = React.useMemo(() => {
+    const list = [];
+    if (onRefresh) {
+      list.push({
+        id: 'refresh',
+        group: 'tree',
+        label: 'Refresh data',
+        ariaLabel: 'Refresh page data',
+        tooltip: isRefreshing ? 'Refreshing page data...' : 'Refresh page data',
+        icon: <RefreshIcon />,
+        onClick: onRefresh,
+        disabled: isRefreshing,
+        closeOnClick: true,
+      });
+    }
+
+    list.push(
+      {
+        id: 'sort',
+        group: 'tree',
+        label: 'Sort keys',
+        ariaLabel: currentSort.label,
+        tooltip: currentSort.label,
+        icon: <SortIcon />,
+        status: currentSort.badge,
+        active: sortMode !== SORT_MODE.ORIGINAL,
+        onClick: handleOnSortClick,
+        closeOnClick: false,
+      },
+      {
+        id: 'sizes',
+        group: 'tree',
+        label: 'Show byte sizes',
+        shortLabel: 'Sizes',
+        ariaLabel: showSizes ? 'Hide sizes' : 'Show sizes',
+        tooltip: showSizes ? 'Hide sizes in tree' : 'Show sizes in tree',
+        icon: <SizesIcon />,
+        status: showSizes ? 'On' : 'Off',
+        active: Boolean(showSizes),
+        onClick: handleOnShowSizesClick,
+        closeOnClick: false,
+      },
+      {
+        id: 'expand',
+        group: 'tree',
+        label: 'Expand all',
+        ariaLabel: 'Expand all',
+        tooltip: isSearching ? 'Expand all (disabled during search)' : 'Expand all',
+        icon: <ExpandIcon />,
+        disabled: isSearching,
+        onClick: handleOnExpandClick,
+        closeOnClick: true,
+      },
+      {
+        id: 'collapse',
+        group: 'tree',
+        label: 'Collapse all',
+        ariaLabel: 'Collapse all',
+        tooltip: isSearching ? 'Collapse all (disabled during search)' : 'Collapse all',
+        icon: <CollapseIcon />,
+        disabled: isSearching,
+        onClick: handleOnCollapseClick,
+        closeOnClick: true,
+      },
+      {
+        id: 'copy',
+        group: 'export',
+        label: 'Copy full JSON',
+        ariaLabel: 'Copy JSON',
+        tooltip: 'Copy JSON',
+        icon: <CopyIcon />,
+        onClick: handleOnCopy,
+        closeOnClick: true,
+      },
+      {
+        id: 'exportRaw',
+        group: 'export',
+        label: 'Export raw (.json)',
+        shortLabel: 'Raw',
+        ariaLabel: 'Export raw',
+        tooltip: 'Export raw JSON',
+        icon: <DownloadIcon />,
+        onClick: handleOnExportRawClick,
+        closeOnClick: true,
+      },
+      {
+        id: 'exportFormatted',
+        group: 'export',
+        label: 'Export formatted (.json)',
+        shortLabel: 'Formatted',
+        ariaLabel: 'Export formatted JSON',
+        tooltip: 'Export formatted JSON',
+        icon: <DownloadIcon />,
+        onClick: handleOnExportFormattedClick,
+        closeOnClick: true,
+      }
+    );
+
+    return list;
+  }, [
+    onRefresh,
+    isRefreshing,
+    currentSort,
+    sortMode,
+    handleOnSortClick,
+    showSizes,
+    handleOnShowSizesClick,
+    isSearching,
+    handleOnExpandClick,
+    handleOnCollapseClick,
+    handleOnCopy,
+    handleOnExportRawClick,
+    handleOnExportFormattedClick,
+  ]);
+
+  const pinnedSet = React.useMemo(() => new Set(pinnedTools), [pinnedTools]);
+  const pinnedList = React.useMemo(
+    () => tools.filter((tool) => pinnedSet.has(tool.id)),
+    [tools, pinnedSet]
+  );
+  const treeTools = React.useMemo(() => tools.filter((tool) => tool.group === 'tree'), [tools]);
+  const exportTools = React.useMemo(() => tools.filter((tool) => tool.group === 'export'), [tools]);
+
+  const renderMenuRow = (tool) => {
+    const isPinned = pinnedSet.has(tool.id);
+    const handleItemClick = () => {
+      if (tool.disabled) return;
+      tool.onClick();
+      if (tool.closeOnClick) {
+        setToolsOpen(false);
+      }
+    };
+
+    return (
+      <div key={tool.id} className={styles.row}>
+        <button
+          type="button"
+          role="menuitem"
+          className={styles.item}
+          onClick={handleItemClick}
+          disabled={tool.disabled}
+          aria-label={tool.ariaLabel}
+          title={tool.tooltip}
+        >
+          <span className={styles.icon}>{tool.icon}</span>
+          <span className={styles.label}>{tool.label}</span>
+          {tool.status && (
+            <span className={`${styles.status} ${tool.active ? styles.active : ''}`}>
+              {tool.status}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          className={`${styles.pin} ${isPinned ? styles.pinned : ''}`}
+          onClick={(event) => handleTogglePin(tool.id, event)}
+          aria-pressed={isPinned}
+          aria-label={
+            isPinned ? `Unpin ${tool.label} from toolbar` : `Pin ${tool.label} to toolbar`
+          }
+          title={isPinned ? 'Unpin from toolbar' : 'Pin to toolbar'}
+        >
+          <PinIcon width="14" height="14" filled={isPinned} />
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div className={styles.actions}>
-      {onRefresh && (
-        <Tooltip
-          content={isRefreshing ? 'Refreshing page data...' : 'Refresh page data'}
-          position={Position.BOTTOM}
-        >
-          <Button onClick={onRefresh} ariaLabel="Refresh page data" disabled={isRefreshing}>
-            <RefreshIcon />
+      {pinnedList.map((tool) => (
+        <Tooltip key={tool.id} content={tool.tooltip} position={Position.BOTTOM}>
+          <Button
+            onClick={tool.onClick}
+            ariaLabel={tool.ariaLabel}
+            disabled={tool.disabled}
+            variant={tool.active ? Variant.ACCENT : Variant.DEFAULT}
+            className={styles.pinned}
+          >
+            {tool.icon}
+            {tool.shortLabel && <span>{tool.shortLabel}</span>}
+            {tool.active && <span className={styles.dot} aria-hidden="true" />}
           </Button>
         </Tooltip>
-      )}
-      <Tooltip
-        content={showSizes ? 'Hide sizes in tree' : 'Show sizes in tree'}
-        position={Position.BOTTOM}
+      ))}
+
+      <Popover
+        open={toolsOpen}
+        onClose={handleCloseTools}
+        align="right"
+        ariaLabel="Tools"
+        trigger={
+          <Button
+            onClick={() => setToolsOpen((prev) => !prev)}
+            ariaLabel="Tools menu"
+            aria-haspopup="menu"
+            aria-expanded={toolsOpen}
+            variant={toolsOpen ? Variant.ACCENT : Variant.DEFAULT}
+          >
+            <ToolsIcon />
+            <span>Tools</span>
+            <ChevronDownIcon />
+          </Button>
+        }
       >
-        <Button
-          onClick={handleOnShowSizesClick}
-          ariaLabel={showSizes ? 'Hide sizes' : 'Show sizes'}
-        >
-          <SizesIcon />
-        </Button>
-      </Tooltip>
-      <Tooltip content={currentSort.label} position={Position.BOTTOM}>
-        <Button
-          onClick={handleOnSortClick}
-          ariaLabel={currentSort.label}
-          variant={sortMode !== SORT_MODE.ORIGINAL ? Variant.ACCENT : Variant.DEFAULT}
-        >
-          <SortIcon />
-        </Button>
-      </Tooltip>
-      <Tooltip
-        content={isSearching ? 'Collapse all (disabled during search)' : 'Collapse all'}
-        position={Position.BOTTOM}
-      >
-        <Button onClick={handleOnCollapseClick} ariaLabel="Collapse all" disabled={isSearching}>
-          <CollapseIcon />
-        </Button>
-      </Tooltip>
-      <Tooltip
-        content={isSearching ? 'Expand all (disabled during search)' : 'Expand all'}
-        position={Position.BOTTOM}
-      >
-        <Button onClick={handleOnExpandClick} ariaLabel="Expand all" disabled={isSearching}>
-          <ExpandIcon />
-        </Button>
-      </Tooltip>
-      <Tooltip content="Copy JSON" position={Position.BOTTOM}>
-        <Button onClick={handleOnCopy} ariaLabel="Copy JSON">
-          <CopyIcon />
-        </Button>
-      </Tooltip>
-      <Button onClick={handleOnExportRawClick} ariaLabel="Export raw">
-        export raw
-      </Button>
-      <Button onClick={handleOnExportFormattedClick} ariaLabel="Export formatted JSON">
-        export formatted
-      </Button>
+        <div className={styles.menu}>
+          {treeTools.map(renderMenuRow)}
+          <div className={styles.divider} role="separator" />
+          {exportTools.map(renderMenuRow)}
+        </div>
+      </Popover>
+
       {onShowInfo && (
         <Tooltip
           content={showPageInfo ? 'Close inspector panel' : 'Open inspector panel'}

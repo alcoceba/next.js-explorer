@@ -5,10 +5,16 @@ import { Context } from '../context/context';
 import { ROUTER } from '../../helpers/constants';
 import { SetShowPageInfo, SetIsSearching } from '../context/actions';
 
-jest.mock('../utils/config', () => ({
-  getShowSizes: jest.fn().mockResolvedValue({ sizes: false }),
-  setShowSizes: jest.fn(),
-}));
+jest.mock('../utils/config', () => {
+  const actual = jest.requireActual('../utils/config');
+  return {
+    ...actual,
+    getShowSizes: jest.fn().mockResolvedValue({ sizes: false }),
+    setShowSizes: jest.fn(),
+    getPinnedTools: jest.fn().mockResolvedValue(['refresh', 'sort', 'sizes']),
+    setPinnedTools: jest.fn(),
+  };
+});
 
 const renderWithContext = (component, contextValue = {}, mockDispatch = jest.fn()) => {
   const defaultContext = {

@@ -12,12 +12,18 @@ jest.mock('../utils/copy', () => ({
   ...jest.requireActual('../utils/copy'),
   copyToClipboard: jest.fn().mockResolvedValue(true),
 }));
-jest.mock('../utils/config', () => ({
-  getShowSizes: jest.fn().mockResolvedValue({ sizes: false }),
-  setShowSizes: jest.fn(),
-  getTheme: jest.fn().mockResolvedValue({ theme: 'dark' }),
-  setTheme: jest.fn(),
-}));
+jest.mock('../utils/config', () => {
+  const actual = jest.requireActual('../utils/config');
+  return {
+    ...actual,
+    getShowSizes: jest.fn().mockResolvedValue({ sizes: false }),
+    setShowSizes: jest.fn(),
+    getTheme: jest.fn().mockResolvedValue({ theme: 'dark' }),
+    setTheme: jest.fn(),
+    getPinnedTools: jest.fn().mockResolvedValue(['refresh', 'sort', 'sizes']),
+    setPinnedTools: jest.fn(),
+  };
+});
 
 const mockContextData = {
   next: {
@@ -94,10 +100,11 @@ describe('App Component', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /copy JSON/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /tools menu/i })).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: /copy JSON/i }));
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /copy JSON/i }));
 
     await waitFor(() => {
       expect(copyHelper.copyToClipboard).toHaveBeenCalledWith(
@@ -138,16 +145,19 @@ describe('App Component', () => {
       expect(screen.getByText('"Test Page"')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: /collapse all/i }));
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /collapse all/i }));
     expect(screen.queryByText('"Test Page"')).not.toBeInTheDocument();
 
     await user.click(screen.getByText('pageProps'));
     expect(screen.getByText('"Test Page"')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /collapse all/i }));
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /collapse all/i }));
     expect(screen.queryByText('"Test Page"')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /expand all/i }));
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /expand all/i }));
     expect(screen.getByText('"Test Page"')).toBeInTheDocument();
   });
 
@@ -156,13 +166,15 @@ describe('App Component', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText('export raw')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /tools menu/i })).toBeInTheDocument();
     });
 
-    await user.click(screen.getByText('export raw'));
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /export raw/i }));
     expect(objectHelpers.exportJson).toHaveBeenCalledWith(mockContextData.next.data.props, 0);
 
-    await user.click(screen.getByText('export formatted'));
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /export formatted JSON/i }));
     expect(objectHelpers.exportJson).toHaveBeenCalledWith(mockContextData.next.data.props, 2);
   });
 
@@ -248,7 +260,8 @@ describe('App Component', () => {
     // First-level 'pageProps' is expanded showing 'summary', but deeper 'summary.deepMarker' is collapsed
     expect(screen.queryByText('"initially-collapsed-leaf"')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /expand all/i }));
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /expand all/i }));
     expect(screen.getByText('"initially-collapsed-leaf"')).toBeInTheDocument();
   });
 
@@ -537,12 +550,14 @@ describe('App Component', () => {
       expect(screen.getByText('"resolved-item"')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: /copy json/i }));
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /copy json/i }));
     expect(copyHelper.copyToClipboard).toHaveBeenCalledWith(
       JSON.stringify({ 1: { title: 'RSC Title', items: ['resolved-item'] } })
     );
 
-    await user.click(screen.getByRole('button', { name: /export raw/i }));
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /export raw/i }));
     expect(objectHelpers.exportJson).toHaveBeenCalledWith(
       { 1: { title: 'RSC Title', items: ['resolved-item'] } },
       0

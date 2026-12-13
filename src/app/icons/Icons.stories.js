@@ -1,29 +1,37 @@
+import ChevronDownIcon from './ChevronDownIcon';
 import CollapseIcon from './CollapseIcon';
 import CopyIcon from './CopyIcon';
+import DownloadIcon from './DownloadIcon';
 import ExpandIcon from './ExpandIcon';
 import GitHubIcon from './GitHubIcon';
 import InfoIcon from './InfoIcon';
 import MoonIcon from './MoonIcon';
 import PanelRightIcon from './PanelRightIcon';
+import PinIcon from './PinIcon';
 import RefreshIcon from './RefreshIcon';
 import SearchIcon from './SearchIcon';
 import SizesIcon from './SizesIcon';
 import SortIcon from './SortIcon';
 import SunIcon from './SunIcon';
+import ToolsIcon from './ToolsIcon';
 
 const icons = [
+  { name: 'ChevronDownIcon', component: ChevronDownIcon, description: 'Dropdown chevron' },
   { name: 'CollapseIcon', component: CollapseIcon, description: 'Collapse tree nodes' },
   { name: 'CopyIcon', component: CopyIcon, description: 'Copy to clipboard' },
+  { name: 'DownloadIcon', component: DownloadIcon, description: 'Export / download JSON' },
   { name: 'ExpandIcon', component: ExpandIcon, description: 'Expand tree nodes' },
   { name: 'GitHubIcon', component: GitHubIcon, description: 'GitHub link' },
   { name: 'InfoIcon', component: InfoIcon, description: 'Information' },
   { name: 'MoonIcon', component: MoonIcon, description: 'Dark mode' },
   { name: 'PanelRightIcon', component: PanelRightIcon, description: 'Inspector drawer panel' },
+  { name: 'PinIcon', component: PinIcon, description: 'Pin action to toolbar' },
   { name: 'RefreshIcon', component: RefreshIcon, description: 'Refresh page data' },
   { name: 'SearchIcon', component: SearchIcon, description: 'Search' },
   { name: 'SizesIcon', component: SizesIcon, description: 'Show sizes' },
   { name: 'SortIcon', component: SortIcon, description: 'Sort options' },
   { name: 'SunIcon', component: SunIcon, description: 'Light mode' },
+  { name: 'ToolsIcon', component: ToolsIcon, description: 'Tools menu' },
 ];
 
 export default {

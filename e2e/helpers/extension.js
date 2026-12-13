@@ -53,6 +53,8 @@ async function launchBrowserWithExtension(browserName = getBrowserName()) {
   const browser = await puppeteer.launch({
     browser: 'firefox',
     headless,
+    defaultViewport: null,
+    args: ['--width=1280', '--height=800'],
     env: {
       ...process.env,
       // Allows WebDriver BiDi to interact with moz-extension:// tabs opened by browser.tabs.create

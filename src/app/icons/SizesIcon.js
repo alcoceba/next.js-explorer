@@ -7,11 +7,37 @@ const SizesIcon = (props) => (
     viewBox="0 0 18 18"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
     {...props}
   >
-    <text x="1" y="14" fontFamily="monospace,Menlo,Consolas" fontSize="13" fill="currentColor">
-      KB
-    </text>
+    <rect x="2.25" y="3" width="13.5" height="12" rx="2" stroke="currentColor" strokeWidth="1.5" />
+    <line
+      x1="6"
+      y1="12"
+      x2="6"
+      y2="9.5"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    />
+    <line
+      x1="9"
+      y1="12"
+      x2="9"
+      y2="6.25"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    />
+    <line
+      x1="12"
+      y1="12"
+      x2="12"
+      y2="8"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    />
   </svg>
 );
 

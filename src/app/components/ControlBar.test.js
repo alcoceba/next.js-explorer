@@ -4,18 +4,25 @@ import ControlBar from './ControlBar';
 import { Context } from '../context/context';
 import { ROUTER, SORT_MODE } from '../../helpers/constants';
 import { SetShowSizes, SetSortMode } from '../context/actions';
-import { getShowSizes, setShowSizes } from '../utils/config';
+import { getPinnedTools, getShowSizes, setPinnedTools, setShowSizes } from '../utils/config';
 
-jest.mock('../utils/config', () => ({
-  getShowSizes: jest.fn().mockResolvedValue({ sizes: true }),
-  setShowSizes: jest.fn(),
-}));
+jest.mock('../utils/config', () => {
+  const actual = jest.requireActual('../utils/config');
+  return {
+    ...actual,
+    getShowSizes: jest.fn().mockResolvedValue({ sizes: false }),
+    setShowSizes: jest.fn(),
+    getPinnedTools: jest.fn().mockResolvedValue(['refresh', 'sort', 'sizes']),
+    setPinnedTools: jest.fn(),
+  };
+});
 
 describe('ControlBar Component', () => {
   const mockDispatch = jest.fn();
   const mockContextValue = {
     theme: 'dark',
     showSizes: false,
+    showPageInfo: false,
     isCollapsed: false,
     appData: {
       nextjsRouter: ROUTER.App,
@@ -30,39 +37,57 @@ describe('ControlBar Component', () => {
     isSearching: false,
   };
 
-  const renderWithContext = (component, contextValue = mockContextValue) => {
-    return render(
-      <Context.Provider value={[contextValue, mockDispatch]}>{component}</Context.Provider>
-    );
-  };
+  const renderWithContext = (component, contextValue = mockContextValue) =>
+    render(<Context.Provider value={[contextValue, mockDispatch]}>{component}</Context.Provider>);
 
   beforeEach(() => {
     jest.clearAllMocks();
     getShowSizes.mockResolvedValue({ sizes: false });
+    getPinnedTools.mockResolvedValue(['refresh', 'sort', 'sizes']);
   });
 
-  it('should render actions container and load initial showSizes config', async () => {
+  it('renders only default pinned tools (Refresh, Sort, Sizes), Tools menu, and Inspector on toolbar', async () => {
     getShowSizes.mockResolvedValueOnce({ sizes: true });
-    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} />);
+    renderWithContext(
+      <ControlBar
+        onCopy={jest.fn()}
+        onExport={jest.fn()}
+        onShowInfo={jest.fn()}
+        onRefresh={jest.fn()}
+      />
+    );
 
+    expect(screen.getByRole('button', { name: /refresh page data/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /sort: original/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /show sizes|hide sizes/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /tools menu/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /toggle inspector/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /copy JSON/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /export raw/i })).not.toBeInTheDocument();
+
     await waitFor(() => {
       expect(mockDispatch).toHaveBeenCalledWith(SetShowSizes(true));
     });
   });
 
-  it('should render show sizes button when showSizes is false', () => {
-    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} />);
-    expect(screen.getByRole('button', { name: /show sizes/i })).toBeInTheDocument();
-  });
+  it('renders show/hide sizes pinned button and persists preference on click', async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} />);
 
-  it('should render hide sizes button when showSizes is true', () => {
-    const contextValue = { ...mockContextValue, showSizes: true };
-    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} />, contextValue);
+    const showBtn = screen.getByRole('button', { name: /show sizes/i });
+    await user.click(showBtn);
+    expect(setShowSizes).toHaveBeenCalledWith(true);
+    expect(mockDispatch).toHaveBeenCalledWith(SetShowSizes(true));
+
+    rerender(
+      <Context.Provider value={[{ ...mockContextValue, showSizes: true }, mockDispatch]}>
+        <ControlBar onCopy={jest.fn()} onExport={jest.fn()} />
+      </Context.Provider>
+    );
     expect(screen.getByRole('button', { name: /hide sizes/i })).toBeInTheDocument();
   });
 
-  it('should render Inspector toggle button for both App Router and Pages Router when onShowInfo is provided', async () => {
+  it('renders Inspector toggle button for both routers when onShowInfo is provided', async () => {
     const onShowInfo = jest.fn();
     const user = userEvent.setup();
 
@@ -70,7 +95,6 @@ describe('ControlBar Component', () => {
       <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onShowInfo={onShowInfo} />
     );
     const appInfoButton = screen.getByRole('button', { name: /toggle inspector/i });
-    expect(appInfoButton).toBeInTheDocument();
     expect(appInfoButton).toHaveAttribute('aria-expanded', 'false');
     await user.click(appInfoButton);
     expect(onShowInfo).toHaveBeenCalledTimes(1);
@@ -85,12 +109,10 @@ describe('ControlBar Component', () => {
         <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onShowInfo={onShowInfo} />
       </Context.Provider>
     );
-
-    const pagesInfoButton = screen.getByRole('button', { name: /toggle inspector/i });
-    expect(pagesInfoButton).toBeInTheDocument();
-    expect(pagesInfoButton).toHaveAttribute('aria-expanded', 'true');
-    await user.click(pagesInfoButton);
-    expect(onShowInfo).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: /toggle inspector/i })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
 
     rerender(
       <Context.Provider value={[pagesContext, mockDispatch]}>
@@ -100,102 +122,100 @@ describe('ControlBar Component', () => {
     expect(screen.queryByRole('button', { name: /toggle inspector/i })).not.toBeInTheDocument();
   });
 
-  it('should call onCollapseAll when collapse is clicked', async () => {
+  it('opens Tools menu and executes tree, copy, export, and refresh actions', async () => {
+    const user = userEvent.setup();
     const onCollapseAll = jest.fn();
-    const user = userEvent.setup();
-    renderWithContext(
-      <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onCollapseAll={onCollapseAll} />
-    );
-
-    await user.click(screen.getByRole('button', { name: /collapse all/i }));
-    expect(onCollapseAll).toHaveBeenCalledTimes(1);
-  });
-
-  it('should call onExpandAll when expand is clicked', async () => {
     const onExpandAll = jest.fn();
+    const onCopy = jest.fn();
+    const onExport = jest.fn();
+    const onRefresh = jest.fn();
+
+    renderWithContext(
+      <ControlBar
+        onCopy={onCopy}
+        onExport={onExport}
+        onCollapseAll={onCollapseAll}
+        onExpandAll={onExpandAll}
+        onRefresh={onRefresh}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    expect(screen.getByRole('menu', { name: 'Tools' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('menuitem', { name: /refresh page data/i }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /collapse all/i }));
+    expect(onCollapseAll).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /expand all/i }));
+    expect(onExpandAll).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /copy JSON/i }));
+    expect(onCopy).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /export raw/i }));
+    expect(onExport).toHaveBeenCalledWith(0);
+
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /export formatted JSON/i }));
+    expect(onExport).toHaveBeenCalledWith(2);
+  });
+
+  it('disables collapse/expand while searching and disables refresh while refreshing', async () => {
     const user = userEvent.setup();
     renderWithContext(
-      <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onExpandAll={onExpandAll} />
+      <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onRefresh={jest.fn()} isRefreshing />,
+      { ...mockContextValue, isSearching: true }
     );
 
-    await user.click(screen.getByRole('button', { name: /expand all/i }));
-    expect(onExpandAll).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    expect(screen.getByRole('menuitem', { name: /collapse all/i })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: /expand all/i })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: /refresh page data/i })).toBeDisabled();
   });
 
-  it('should disable collapse and expand buttons while searching', () => {
-    const searchingContext = { ...mockContextValue, isSearching: true };
-    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} />, searchingContext);
-
-    expect(screen.getByRole('button', { name: /collapse all/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /expand all/i })).toBeDisabled();
-  });
-
-  it('should persist and dispatch SetShowSizes when show sizes is clicked', async () => {
+  it('pins and unpins tools from Tools menu and persists pinnedTools to storage', async () => {
     const user = userEvent.setup();
-    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} />);
+    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} onRefresh={jest.fn()} />);
 
-    await user.click(screen.getByRole('button', { name: /show sizes/i }));
-    expect(setShowSizes).toHaveBeenCalledWith(true);
-    expect(mockDispatch).toHaveBeenCalledWith(SetShowSizes(true));
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+
+    // Pin Copy full JSON
+    const pinCopy = screen.getByRole('button', { name: /pin copy full json to toolbar/i });
+    expect(pinCopy).toHaveAttribute('aria-pressed', 'false');
+    await user.click(pinCopy);
+
+    expect(setPinnedTools).toHaveBeenCalledWith(['refresh', 'sort', 'sizes', 'copy']);
+    expect(screen.getByRole('button', { name: /copy JSON/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /unpin copy full json from toolbar/i })
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // Unpin Show byte sizes
+    await user.click(screen.getByRole('button', { name: /unpin show byte sizes from toolbar/i }));
+    expect(setPinnedTools).toHaveBeenLastCalledWith(['refresh', 'sort', 'copy']);
+    expect(screen.queryByRole('button', { name: /show sizes/i })).not.toBeInTheDocument();
   });
 
-  it('should call onCopy when copy JSON is clicked', async () => {
-    const handleCopy = jest.fn();
-    const user = userEvent.setup();
+  it('loads custom pinned tools from storage on mount', async () => {
+    getPinnedTools.mockResolvedValueOnce(['refresh', 'copy']);
+    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} onRefresh={jest.fn()} />);
 
-    renderWithContext(<ControlBar onCopy={handleCopy} onExport={jest.fn()} />);
-
-    await user.click(screen.getByRole('button', { name: /copy JSON/i }));
-    expect(handleCopy).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /refresh page data/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /copy JSON/i })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: /sort: original/i })).not.toBeInTheDocument();
   });
 
-  it('should call onExport with 0 when export raw is clicked', async () => {
-    const handleExport = jest.fn();
-    const user = userEvent.setup();
-
-    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={handleExport} />);
-
-    await user.click(screen.getByText('export raw'));
-    expect(handleExport).toHaveBeenCalledWith(0);
-  });
-
-  it('should call onExport with 2 when export formatted is clicked', async () => {
-    const handleExport = jest.fn();
-    const user = userEvent.setup();
-
-    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={handleExport} />);
-
-    await user.click(screen.getByText('export formatted'));
-    expect(handleExport).toHaveBeenCalledWith(2);
-  });
-
-  it('should render Refresh button, invoke onRefresh, and disable while refreshing', async () => {
-    const onRefresh = jest.fn();
-    const user = userEvent.setup();
-
-    const { rerender } = renderWithContext(
-      <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onRefresh={onRefresh} />
-    );
-
-    const refreshButton = screen.getByRole('button', { name: /refresh page data/i });
-    expect(refreshButton).toBeEnabled();
-    await user.click(refreshButton);
-    expect(onRefresh).toHaveBeenCalledTimes(1);
-
-    rerender(
-      <Context.Provider value={[mockContextValue, mockDispatch]}>
-        <ControlBar
-          onCopy={jest.fn()}
-          onExport={jest.fn()}
-          onRefresh={onRefresh}
-          isRefreshing={true}
-        />
-      </Context.Provider>
-    );
-    expect(screen.getByRole('button', { name: /refresh page data/i })).toBeDisabled();
-  });
-
-  it('should cycle sort mode from original -> size -> alpha -> original with descriptive labels', async () => {
+  it('cycles sort mode from original -> size -> alpha -> original', async () => {
     const user = userEvent.setup();
     const { rerender } = renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} />, {
       ...mockContextValue,

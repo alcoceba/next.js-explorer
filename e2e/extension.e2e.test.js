@@ -35,6 +35,17 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       if (container) container.scrollTop = container.scrollHeight;
     });
 
+  const clickToolAction = async (explorerPage, ariaLabel) => {
+    const isDirectButton = await explorerPage.evaluate(
+      (label) => !!document.querySelector(`[aria-label="${label}"]`),
+      ariaLabel
+    );
+    if (!isDirectButton) {
+      await clickByAriaLabel(explorerPage, 'Tools menu');
+    }
+    await clickByAriaLabel(explorerPage, ariaLabel);
+  };
+
   beforeAll(async () => {
     server = await startFixtureServer();
     browser = await launchBrowserWithExtension(browserName);
@@ -377,7 +388,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
       await waitForText(explorerPage, 'Ada Lovelace');
 
-      await clickByAriaLabel(explorerPage, 'Collapse all');
+      await clickToolAction(explorerPage, 'Collapse all');
       await waitForNoText(explorerPage, 'Ada Lovelace');
 
       // Expand pageProps, then expand user individually
@@ -390,10 +401,10 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await clickByText(explorerPage, 'span', 'user');
       await waitForText(explorerPage, 'Ada Lovelace');
 
-      await clickByAriaLabel(explorerPage, 'Collapse all');
+      await clickToolAction(explorerPage, 'Collapse all');
       await waitForNoText(explorerPage, 'Ada Lovelace');
 
-      await clickByAriaLabel(explorerPage, 'Expand all');
+      await clickToolAction(explorerPage, 'Expand all');
       await waitForText(explorerPage, 'Ada Lovelace');
     });
 
@@ -413,13 +424,15 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
 
       await waitForText(explorerPage, '1 / 2');
 
-      // Collapse & Expand buttons must be disabled during active search
+      // Collapse & Expand items inside Tools menu must be disabled during active search
+      await clickByAriaLabel(explorerPage, 'Tools menu');
       await explorerPage.waitForFunction(
         () =>
           document.querySelector('[aria-label="Collapse all"]')?.disabled === true &&
           document.querySelector('[aria-label="Expand all"]')?.disabled === true,
         { timeout: 5000 }
       );
+      await explorerPage.keyboard.press('Escape');
       const highlightCount = await explorerPage.evaluate(
         () => document.querySelectorAll('mark').length
       );
@@ -445,13 +458,15 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await waitForText(explorerPage, '0 results found');
       await waitForText(explorerPage, 'No data was found');
 
-      // Clear search -> restores tree and re-enables buttons
+      // Clear search -> restores tree and re-enables buttons inside Tools menu
       await clickByAriaLabel(explorerPage, 'Clear search');
       await waitForText(explorerPage, 'Ada Lovelace');
+      await clickByAriaLabel(explorerPage, 'Tools menu');
       const reenabled = await explorerPage.evaluate(
         () => document.querySelector('[aria-label="Collapse all"]')?.disabled
       );
       expect(reenabled).toBe(false);
+      await explorerPage.keyboard.press('Escape');
     });
 
     it('toggles theme and persists preference in browser.storage.local across tabs', async () => {
@@ -531,7 +546,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
       await waitForText(explorerPage, 'Welcome to Next.js Pages');
 
-      await clickByAriaLabel(explorerPage, 'Copy JSON');
+      await clickToolAction(explorerPage, 'Copy JSON');
       await waitForText(explorerPage, 'JSON copied to clipboard!');
 
       const copyValueButtons = await explorerPage.$$('[aria-label="Copy value"]');
@@ -652,8 +667,8 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
         };
       });
 
-      await clickByAriaLabel(explorerPage, 'Export raw');
-      await clickByAriaLabel(explorerPage, 'Export formatted JSON');
+      await clickToolAction(explorerPage, 'Export raw');
+      await clickToolAction(explorerPage, 'Export formatted JSON');
 
       const { exports, remainingAnchors } = await explorerPage.evaluate(async () => ({
         exports: await Promise.all(window.__capturedExports),
@@ -690,7 +705,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       const initialBody = await explorerPage.evaluate(() => document.body.innerText);
       expect(initialBody).not.toContain('deep-nested-leaf');
 
-      await clickByAriaLabel(explorerPage, 'Expand all');
+      await clickToolAction(explorerPage, 'Expand all');
       await waitForText(explorerPage, 'deep-nested-leaf');
 
       const expandedMetrics = await explorerPage.evaluate(() => {
@@ -729,6 +744,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await waitForText(explorerPage, 'deep-nested-leaf');
 
       await clickByAriaLabel(explorerPage, 'Clear search');
+      await clickByAriaLabel(explorerPage, 'Tools menu');
       await explorerPage.waitForFunction(
         () => document.querySelector('[aria-label="Collapse all"]')?.disabled === false,
         { timeout: 5000 }
@@ -756,12 +772,12 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
         script.textContent = JSON.stringify(current);
       });
 
-      await clickByAriaLabel(explorerPage, 'Refresh page data');
+      await clickToolAction(explorerPage, 'Refresh page data');
       await waitForText(explorerPage, 'Live Refreshed Next.js Title');
       await waitForText(explorerPage, 'Page data refreshed!');
 
       await page.close();
-      await clickByAriaLabel(explorerPage, 'Refresh page data');
+      await clickToolAction(explorerPage, 'Refresh page data');
       await waitForText(explorerPage, 'Unable to refresh');
       await waitForText(explorerPage, 'Live Refreshed Next.js Title');
     });
@@ -796,7 +812,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
       await waitForText(explorerPage, 'Ada Lovelace');
 
-      await clickByAriaLabel(explorerPage, 'Collapse all');
+      await clickToolAction(explorerPage, 'Collapse all');
       await waitForNoText(explorerPage, 'Ada Lovelace');
 
       await explorerPage.keyboard.press('/');
@@ -1017,7 +1033,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
           window.__sortedExport = fetch(this.href).then((r) => r.text());
         };
       });
-      await clickByAriaLabel(explorer1, 'Export raw');
+      await clickToolAction(explorer1, 'Export raw');
       const exportedJson = await explorer1.evaluate(async () =>
         JSON.parse(await window.__sortedExport)
       );
@@ -1074,6 +1090,65 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(stillOpen).toBe(true);
       await explorerLarge.keyboard.press('Escape');
       await waitForNoText(explorerLarge, 'Largest properties');
+    });
+
+    it('declutters toolbar behind Tools menu and persists pinned tools across reload', async () => {
+      const { page, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/pages-router'
+      );
+      trackPage(page);
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'Welcome to Next.js Pages');
+
+      // Default toolbar shows Refresh, Sort, Sizes, Tools menu, and Inspector (Copy JSON stays inside Tools)
+      const initialToolbar = await explorerPage.evaluate(() => ({
+        hasRefresh: !!document.querySelector('[aria-label="Refresh page data"]'),
+        hasSort: !!document.querySelector('[aria-label^="Sort:"]'),
+        hasSizes: !!document.querySelector('[aria-label="Show sizes"], [aria-label="Hide sizes"]'),
+        hasTools: !!document.querySelector('[aria-label="Tools menu"]'),
+        hasInspector: !!document.querySelector('[aria-label="Toggle inspector"]'),
+        hasCopyDirect: !!document.querySelector('[aria-label="Copy JSON"]'),
+      }));
+      expect(initialToolbar).toEqual({
+        hasRefresh: true,
+        hasSort: true,
+        hasSizes: true,
+        hasTools: true,
+        hasInspector: true,
+        hasCopyDirect: false,
+      });
+
+      // Open Tools menu, pin Copy full JSON, unpin Show byte sizes
+      await clickByAriaLabel(explorerPage, 'Tools menu');
+      await waitForText(explorerPage, 'Copy full JSON');
+      await clickByAriaLabel(explorerPage, 'Pin Copy full JSON to toolbar');
+      await clickByAriaLabel(explorerPage, 'Unpin Show byte sizes from toolbar');
+      await explorerPage.keyboard.press('Escape');
+
+      await explorerPage.waitForFunction(
+        () =>
+          !!document.querySelector('[aria-label="Copy JSON"]') &&
+          !document.querySelector('[aria-label="Show sizes"], [aria-label="Hide sizes"]'),
+        { timeout: 5000 }
+      );
+
+      // Reload Explorer page -> customized pins persist via browser.storage.local
+      await reloadExplorerPage(explorerPage);
+      await waitForText(explorerPage, 'Welcome to Next.js Pages');
+      await explorerPage.waitForFunction(
+        () =>
+          !!document.querySelector('[aria-label="Copy JSON"]') &&
+          !document.querySelector('[aria-label="Show sizes"], [aria-label="Hide sizes"]'),
+        { timeout: 5000 }
+      );
+
+      // Restore defaults so subsequent tests see default pinned tools
+      await clickByAriaLabel(explorerPage, 'Tools menu');
+      await clickByAriaLabel(explorerPage, 'Unpin Copy full JSON from toolbar');
+      await clickByAriaLabel(explorerPage, 'Pin Show byte sizes to toolbar');
+      await explorerPage.keyboard.press('Escape');
     });
   });
 });
