@@ -3,6 +3,7 @@ import React from 'react';
 import { Context } from '../context/context';
 import Badge, { Variant } from './core/badge/Badge';
 import CopyIcon from '../icons/CopyIcon';
+import SparklesIcon from '../icons/SparklesIcon';
 import * as styles from './PageInfo.module.css';
 import { DEFAULT_SIZE, ROUTER, THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
 import { deriveRenderingStrategy } from '../../background/utils/pageInsights';
@@ -172,7 +173,7 @@ BuildFeaturesSection.propTypes = {
   onCopy: PropTypes.func,
 };
 
-function PageInfo({ onSelectHotspot, onCopy }) {
+function PageInfo({ onSelectHotspot, onCopy, onCopyAiSummary }) {
   const [{ appData }] = React.useContext(Context);
   const isAppRouter = appData.nextjsRouter === ROUTER.App;
 
@@ -278,6 +279,20 @@ function PageInfo({ onSelectHotspot, onCopy }) {
             <p className={styles.empty}>None detected</p>
           )}
         </section>
+
+        {onCopyAiSummary && (
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={styles.summary}
+              onClick={onCopyAiSummary}
+              title="Copy compact Markdown summary for LLMs"
+            >
+              <SparklesIcon width="15" height="15" />
+              <span>Copy AI summary (.md)</span>
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -359,6 +374,20 @@ function PageInfo({ onSelectHotspot, onCopy }) {
           </ul>
         </section>
       )}
+
+      {onCopyAiSummary && (
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.summary}
+            onClick={onCopyAiSummary}
+            title="Copy compact Markdown summary for LLMs"
+          >
+            <SparklesIcon width="15" height="15" />
+            <span>Copy AI summary (.md)</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -366,6 +395,7 @@ function PageInfo({ onSelectHotspot, onCopy }) {
 PageInfo.propTypes = {
   onSelectHotspot: PropTypes.func,
   onCopy: PropTypes.func,
+  onCopyAiSummary: PropTypes.func,
 };
 
 export default PageInfo;

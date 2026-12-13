@@ -1,5 +1,6 @@
 import React from 'react';
 import { ROUTER } from '../../helpers/constants';
+import { buildAiSummary } from '../utils/aiSummary';
 import { getContext, refreshTabContext } from '../utils/context';
 import { copyToClipboard, serializeValueForCopy } from '../utils/copy';
 import { resolveFlightData } from '../utils/flightView';
@@ -176,6 +177,12 @@ function AppContent() {
     await copyToClipboard(JSON.stringify(json));
   }, [json]);
 
+  const handleCopyAiSummary = React.useCallback(async () => {
+    const summary = buildAiSummary({ appData, json, flightViewMode });
+    toastRef.current?.show('AI summary copied to clipboard!');
+    await copyToClipboard(summary);
+  }, [appData, json, flightViewMode]);
+
   const handleExport = React.useCallback((space) => exportJson(json, space), [json]);
 
   const handleRefresh = React.useCallback(async () => {
@@ -253,6 +260,7 @@ function AppContent() {
               onCopy={handleOnCopy}
               onCopyPath={handleOnCopyPath}
               onCopyJson={handleOnCopyJson}
+              onCopyAiSummary={handleCopyAiSummary}
               onExport={handleExport}
               expandedPaths={expandedPaths}
               onTogglePath={handleTogglePath}

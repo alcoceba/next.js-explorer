@@ -94,6 +94,7 @@ function Viewer({
   onCopyPath,
   onExport,
   onCopyJson,
+  onCopyAiSummary,
   expandedPaths,
   onTogglePath,
   onExpandAll,
@@ -325,6 +326,7 @@ function Viewer({
             <ControlBar
               onExport={onExport}
               onCopy={onCopyJson}
+              onCopyAiSummary={onCopyAiSummary}
               onShowInfo={handleToggleInspector}
               onExpandAll={onExpandAll}
               onCollapseAll={onCollapseAll}
@@ -372,7 +374,11 @@ function Viewer({
 
         {!isEmpty && (
           <Drawer open={!!showPageInfo} onClose={handleCloseInspector} title={inspectorTitle}>
-            <PageInfo onSelectHotspot={handleSelectHotspot} onCopy={onCopy} />
+            <PageInfo
+              onSelectHotspot={handleSelectHotspot}
+              onCopy={onCopy}
+              onCopyAiSummary={onCopyAiSummary}
+            />
           </Drawer>
         )}
       </div>
@@ -386,6 +392,7 @@ Viewer.propTypes = {
   onCopyPath: PropTypes.func,
   onExport: PropTypes.func,
   onCopyJson: PropTypes.func,
+  onCopyAiSummary: PropTypes.func,
   expandedPaths: PropTypes.instanceOf(Set),
   onTogglePath: PropTypes.func,
   onExpandAll: PropTypes.func,
