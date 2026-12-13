@@ -24,6 +24,7 @@ function Drawer({
   open,
   onClose,
   title,
+  headerContent = null,
   children,
   width = 340,
   closeLabel = 'Close inspector',
@@ -214,7 +215,11 @@ function Drawer({
           />
         )}
         <div className={styles.header}>
-          <h2 className={styles.title}>{title}</h2>
+          {headerContent !== null && headerContent !== undefined ? (
+            <div className={styles.headercontent}>{headerContent}</div>
+          ) : (
+            <h2 className={styles.title}>{title}</h2>
+          )}
           {isClosable && (
             <button
               type="button"
@@ -237,6 +242,7 @@ Drawer.propTypes = {
   open: PropTypes.bool.isRequired,
   onClose: PropTypes.func,
   title: PropTypes.string.isRequired,
+  headerContent: PropTypes.node,
   children: PropTypes.node,
   width: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   closeLabel: PropTypes.string,

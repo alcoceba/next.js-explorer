@@ -441,17 +441,8 @@ describe('Viewer Component', () => {
     const flightToggle = screen.getByRole('radiogroup', { name: 'Flight view mode' });
     expect(within(flightToggle).getByText('Raw Flight')).toBeInTheDocument();
     expect(within(flightToggle).getByText('Resolved')).toBeInTheDocument();
-
-    const helpButton = screen.getByRole('button', { name: 'About Raw Flight and Resolved views' });
-    expect(helpButton).toBeInTheDocument();
-    await user.click(helpButton);
-    const helpDialog = screen.getByRole('dialog', { name: 'Understanding RSC Flight Views' });
-    expect(helpDialog).toBeInTheDocument();
-    expect(within(helpDialog).getByText('Flight Token Legend')).toBeInTheDocument();
-
-    await user.keyboard('{Escape}');
     expect(
-      screen.queryByRole('dialog', { name: 'Understanding RSC Flight Views' })
+      screen.queryByRole('button', { name: 'About Raw Flight and Resolved views' })
     ).not.toBeInTheDocument();
 
     await user.click(within(flightToggle).getByText('Resolved'));
@@ -874,5 +865,86 @@ describe('Viewer Component', () => {
     expect(searchFocusedResult.markdown).toContain('## Focused Data Excerpt');
     expect(searchFocusedResult.markdown).toContain('"collapsed-value"');
     expect(searchFocusedResult.markdown).toContain('"hero": "{2 keys}"');
+  });
+
+  it('should switch between Inspector and Guide tabs on App Router and jump to guide sections via contextual help buttons', async () => {
+    const user = userEvent.setup();
+    const chunks = [
+      { type: 'Data', key: '1', content: { title: 'Home' } },
+      { type: 'Instance', key: '2', content: ['./components/Hero.js', ['c1'], 'default'] },
+    ];
+
+    renderWithContext(
+      <Viewer json={chunks} onCopyJson={jest.fn()} onExport={jest.fn()} flightViewMode="raw" />,
+      {
+        appData: {
+          nextjsRouter: ROUTER.App,
+          nextjsPageData: chunks,
+          insights: {
+            env: 'production',
+            buildId: 'app-123',
+            features: { images: 1, fonts: 0, scripts: 0 },
+            serverTiming: [],
+          },
+        },
+      }
+    );
+
+    const tablist = screen.getByRole('tablist', { name: 'Inspector views' });
+    const inspectorTab = within(tablist).getByRole('tab', { name: 'Inspector' });
+    const guideTab = within(tablist).getByRole('tab', { name: 'Guide' });
+
+    expect(inspectorTab).toHaveAttribute('aria-selected', 'true');
+    expect(guideTab).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tabpanel', { name: 'RSC Inspector' })).toBeInTheDocument();
+
+    // Clicking contextual ? on Chunk Breakdown opens Guide tab with App Router sections
+    await user.click(screen.getByRole('button', { name: 'Learn about Chunk Breakdown' }));
+    expect(inspectorTab).toHaveAttribute('aria-selected', 'false');
+    expect(guideTab).toHaveAttribute('aria-selected', 'true');
+
+    const guidePanel = screen.getByRole('tabpanel', { name: 'Guide' });
+    expect(within(guidePanel).getByText('Flight Token Legend')).toBeInTheDocument();
+    expect(within(guidePanel).getByText('Chunk Types')).toBeInTheDocument();
+    expect(within(guidePanel).getByText('Client Modules')).toBeInTheDocument();
+    expect(within(guidePanel).getByText('Build & Features')).toBeInTheDocument();
+
+    // Keyboard navigation switches back to Inspector tab
+    guideTab.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(inspectorTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: 'RSC Inspector' })).toBeInTheDocument();
+  });
+
+  it('should render Pages Router Guide content when switching to Guide tab on Pages Router', async () => {
+    const user = userEvent.setup();
+
+    renderWithContext(
+      <Viewer json={{ pageProps: { ok: true } }} onCopyJson={jest.fn()} onExport={jest.fn()} />,
+      {
+        appData: {
+          nextjsRouter: ROUTER.Pages,
+          nextjsPagePath: '/about',
+          pageDataSize: 1200,
+          pageDataKeys: 2,
+          insights: {
+            env: 'production',
+            buildId: 'pages-123',
+            features: { images: 0, fonts: 0, scripts: 0 },
+            serverTiming: [],
+          },
+        },
+      }
+    );
+
+    expect(screen.getByRole('tabpanel', { name: 'Page Inspector' })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Guide' }));
+
+    const guidePanel = screen.getByRole('tabpanel', { name: 'Guide' });
+    expect(within(guidePanel).getByText('__NEXT_DATA__')).toBeInTheDocument();
+    expect(within(guidePanel).getByText('Rendering Strategies')).toBeInTheDocument();
+    expect(within(guidePanel).getByText('128 KB Threshold')).toBeInTheDocument();
+    expect(within(guidePanel).getByText('Shortcuts & Tips')).toBeInTheDocument();
+    expect(within(guidePanel).queryByText('Flight Token Legend')).not.toBeInTheDocument();
   });
 });
