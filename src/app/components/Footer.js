@@ -24,6 +24,15 @@ const getExtensionVersion = () => {
   }
 };
 
+const isMacPlatform = () => {
+  if (typeof navigator === 'undefined') return false;
+  const platform = navigator.userAgentData?.platform || navigator.platform || '';
+  if (platform) {
+    return /mac|iphone|ipad|ipod/i.test(platform);
+  }
+  return /macintosh|mac os x|iphone|ipad|ipod/i.test(navigator.userAgent || '');
+};
+
 function Footer({ lineCount = 0 }) {
   const contextValue = React.useContext(Context);
   const state = Array.isArray(contextValue) ? contextValue[0] : undefined;
@@ -50,6 +59,7 @@ function Footer({ lineCount = 0 }) {
   const sortLabel = SORT_LABELS[sortMode] || SORT_LABELS[SORT_MODE.ORIGINAL];
   const hasStats = lineCount > 0 || totalBytes > 0;
   const extensionVersion = getExtensionVersion();
+  const searchShortcut = isMacPlatform() ? '⌘K Search' : 'Ctrl+K Search';
 
   return (
     <footer className={styles.footer} role="contentinfo">
@@ -74,7 +84,7 @@ function Footer({ lineCount = 0 }) {
       </div>
 
       <div className={styles.meta}>
-        <span className={styles.shortcut}>⌘K Search</span>
+        <span className={styles.shortcut}>{searchShortcut}</span>
         <span className={styles.divider} aria-hidden="true">
           ·
         </span>

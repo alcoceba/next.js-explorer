@@ -26,14 +26,42 @@ describe('Footer Component (Status Bar)', () => {
     return render(<Context.Provider value={[state, jest.fn()]}>{ui}</Context.Provider>);
   };
 
+  const originalPlatform = Object.getOwnPropertyDescriptor(window.navigator, 'platform');
+  const originalUserAgentData = Object.getOwnPropertyDescriptor(window.navigator, 'userAgentData');
+
+  const setNavigatorPlatform = (platform, userAgentDataPlatform) => {
+    Object.defineProperty(window.navigator, 'platform', {
+      value: platform,
+      configurable: true,
+    });
+    Object.defineProperty(window.navigator, 'userAgentData', {
+      value: userAgentDataPlatform ? { platform: userAgentDataPlatform } : undefined,
+      configurable: true,
+    });
+  };
+
   beforeEach(() => {
     browser.runtime.getManifest.mockReturnValue({ version: '1.10.1' });
+    setNavigatorPlatform('Linux x86_64', 'Linux');
   });
 
-  it('should render status bar landmark with dynamic manifest version, shortcut hint, and Contribute pill', () => {
+  afterEach(() => {
+    if (originalPlatform) {
+      Object.defineProperty(window.navigator, 'platform', originalPlatform);
+    } else {
+      delete window.navigator.platform;
+    }
+    if (originalUserAgentData) {
+      Object.defineProperty(window.navigator, 'userAgentData', originalUserAgentData);
+    } else {
+      delete window.navigator.userAgentData;
+    }
+  });
+
+  it('should render status bar landmark with dynamic manifest version, platform shortcut hint, and Contribute pill', () => {
     render(<Footer />);
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
-    expect(screen.getByText(/⌘K Search/)).toBeInTheDocument();
+    expect(screen.getByText('Ctrl+K Search')).toBeInTheDocument();
     expect(screen.getByText('v1.10.1')).toBeInTheDocument();
 
     const contributeLink = screen.getByTitle('Contribute or report issues on GitHub');
@@ -42,6 +70,20 @@ describe('Footer Component (Status Bar)', () => {
     expect(contributeLink).toHaveAttribute('target', '_blank');
     expect(contributeLink).toHaveAttribute('rel', 'noreferrer');
     expect(contributeLink.querySelector('svg')).toBeInTheDocument();
+  });
+
+  it('should adapt search shortcut label for macOS, Linux, and Windows', () => {
+    setNavigatorPlatform('MacIntel', 'macOS');
+    const { rerender } = render(<Footer />);
+    expect(screen.getByText('⌘K Search')).toBeInTheDocument();
+
+    setNavigatorPlatform('Win32', 'Windows');
+    rerender(<Footer />);
+    expect(screen.getByText('Ctrl+K Search')).toBeInTheDocument();
+
+    setNavigatorPlatform('Linux x86_64', undefined);
+    rerender(<Footer />);
+    expect(screen.getByText('Ctrl+K Search')).toBeInTheDocument();
   });
 
   it('should omit the version segment gracefully when runtime manifest version is unavailable', () => {
