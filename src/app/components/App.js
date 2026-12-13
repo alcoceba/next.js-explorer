@@ -1,7 +1,9 @@
 import React from 'react';
-import { ROUTER } from '../../helpers/constants';
+import browser from 'webextension-polyfill';
+import { MESSAGE_TYPE, ROUTER } from '../../helpers/constants';
+import { computeDataFingerprint } from '../../helpers/fingerprint';
 import { buildAiSummary } from '../utils/aiSummary';
-import { getContext, refreshTabContext } from '../utils/context';
+import { checkTabContextUpdates, getContext, refreshTabContext } from '../utils/context';
 import { copyToClipboard, serializeValueForCopy } from '../utils/copy';
 import { resolveFlightData } from '../utils/flightView';
 import { exportJson, getObjKeysCount, getObjSize } from '../utils/object';
@@ -75,14 +77,22 @@ const ToastHost = React.forwardRef(function ToastHost(_props, ref) {
 const hasAppRouterChunks = (router, data) =>
   router === ROUTER.App && Array.isArray(data) && data.length > 0;
 
+const UPDATE_CHECK_THROTTLE_MS = 1500;
+
+const getSourceTabId = () => new URLSearchParams(window.location.search).get('id');
+
 function AppContent() {
   const [{ appData, expandedPaths }, dispatch] = React.useContext(Context);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
+  const [hasNewData, setHasNewData] = React.useState(false);
   const [lineCount, setLineCount] = React.useState(0);
   const [flightViewMode, setFlightViewMode] = React.useState('raw');
   const flightViewModeRef = React.useRef('raw');
   const resolvedCacheRef = React.useRef({ source: null, resolved: null });
   const isRefreshingRef = React.useRef(false);
+  const currentFingerprintRef = React.useRef(null);
+  const lastUpdateCheckAtRef = React.useRef(0);
+  const isCheckingUpdatesRef = React.useRef(false);
   const toastRef = React.useRef(null);
 
   const getCachedResolved = React.useCallback((chunks) => {
@@ -105,6 +115,11 @@ function AppContent() {
 
   const applyRawAppData = React.useCallback(
     (rawAppData) => {
+      const fingerprint = computeDataFingerprint(rawAppData);
+      if (fingerprint) {
+        currentFingerprintRef.current = fingerprint;
+      }
+
       const nextData = rawAppData?.next?.data;
       const pagesMeta =
         nextData && typeof nextData === 'object' && !Array.isArray(nextData) ? nextData : null;
@@ -191,10 +206,10 @@ function AppContent() {
     setIsRefreshing(true);
 
     try {
-      const urlParams = new URLSearchParams(window.location.search);
-      const result = await refreshTabContext(urlParams.get('id'));
+      const result = await refreshTabContext(getSourceTabId());
       if (result?.ok && result?.data) {
         applyRawAppData(result.data);
+        setHasNewData(false);
         toastRef.current?.show('Page data refreshed!');
       } else {
         toastRef.current?.show(
@@ -226,8 +241,7 @@ function AppContent() {
 
   React.useEffect(() => {
     const load = async () => {
-      const urlParams = new URLSearchParams(window.location.search);
-      const rawAppData = await getContext(urlParams.get('id'));
+      const rawAppData = await getContext(getSourceTabId());
 
       applyRawAppData(rawAppData);
       dispatch(SetIsInit(true));
@@ -235,6 +249,80 @@ function AppContent() {
 
     load();
   }, [applyRawAppData, dispatch]);
+
+  React.useEffect(() => {
+    const onMessage = browser?.runtime?.onMessage;
+    if (!onMessage?.addListener) return undefined;
+
+    const handleRuntimeMessage = (message) => {
+      if (message?.type !== MESSAGE_TYPE.SOURCE_TAB_UPDATED) return;
+      const sourceTabId = getSourceTabId();
+      if (!sourceTabId || String(message.tabId) !== String(sourceTabId)) return;
+      if (isRefreshingRef.current) return;
+      if (
+        message.fingerprint &&
+        currentFingerprintRef.current &&
+        message.fingerprint !== currentFingerprintRef.current
+      ) {
+        setHasNewData(true);
+      }
+    };
+
+    onMessage.addListener(handleRuntimeMessage);
+    return () => {
+      onMessage.removeListener?.(handleRuntimeMessage);
+    };
+  }, []);
+
+  React.useEffect(() => {
+    let mounted = true;
+
+    const checkForUpdates = async () => {
+      if (isRefreshingRef.current || isCheckingUpdatesRef.current) return;
+      const sourceTabId = getSourceTabId();
+      const currentFingerprint = currentFingerprintRef.current;
+      if (!sourceTabId || !currentFingerprint) return;
+
+      const now = Date.now();
+      if (now - lastUpdateCheckAtRef.current < UPDATE_CHECK_THROTTLE_MS) return;
+      lastUpdateCheckAtRef.current = now;
+      isCheckingUpdatesRef.current = true;
+
+      try {
+        const result = await checkTabContextUpdates(sourceTabId, currentFingerprint);
+        if (
+          !mounted ||
+          isRefreshingRef.current ||
+          currentFingerprintRef.current !== currentFingerprint
+        ) {
+          return;
+        }
+        if (result?.ok && result?.hasChanges) {
+          setHasNewData(true);
+        }
+      } finally {
+        isCheckingUpdatesRef.current = false;
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        checkForUpdates();
+      }
+    };
+
+    const handleWindowFocus = () => {
+      checkForUpdates();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleWindowFocus);
+    return () => {
+      mounted = false;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleWindowFocus);
+    };
+  }, []);
 
   React.useEffect(() => {
     document.title = formatDocumentTitle(appData.pageTitle, appData.pageUrl);
@@ -268,6 +356,7 @@ function AppContent() {
               onCollapseAll={handleCollapseAll}
               onRefresh={handleRefresh}
               isRefreshing={isRefreshing}
+              hasNewData={hasNewData}
               flightViewMode={flightViewMode}
               onFlightViewModeChange={
                 isAppRouterWithChunks ? handleFlightViewModeChange : undefined

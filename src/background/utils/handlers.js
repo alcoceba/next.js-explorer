@@ -1,4 +1,5 @@
 import { MESSAGE_TYPE } from '../../helpers/constants';
+import { computeDataFingerprint } from '../../helpers/fingerprint';
 
 export const isValidTabId = (tabId) =>
   typeof tabId === 'number' && Number.isInteger(tabId) && tabId > 0;
@@ -82,6 +83,30 @@ export const refreshTabData = async (tabId, { getTab, inspectTab, saveContext })
   return { ok: true, data: model.data };
 };
 
+export const checkTabUpdates = async (tabId, currentFingerprint, { getTab, inspectTab }) => {
+  if (!isValidTabId(tabId)) {
+    return { ok: false, hasChanges: false, reason: 'invalid-tab' };
+  }
+
+  try {
+    await getTab(tabId);
+  } catch {
+    return { ok: false, hasChanges: false, reason: 'tab-closed' };
+  }
+
+  const { model } = await inspectTab(tabId);
+  if (!model?.data?.next?.data) {
+    return { ok: false, hasChanges: false, reason: 'no-next' };
+  }
+
+  const fingerprint = computeDataFingerprint(model?.data);
+  return {
+    ok: true,
+    hasChanges: Boolean(fingerprint && fingerprint !== currentFingerprint),
+    fingerprint,
+  };
+};
+
 // Stateless cleanup across MV3 service-worker restarts: only prune stored tab contexts
 // when neither the source tab nor any Explorer tab referencing it remains open.
 export const handleTabRemoved = async (
@@ -129,10 +154,18 @@ export const handleTabRemoved = async (
 
 // Keep the outer runtime.onMessage listener synchronous so unrecognized messages return undefined
 // instead of claiming the response channel with a Promise in webextension-polyfill / Firefox.
-export const createRuntimeMessageListener = ({ onRefreshTab, onE2eMessage } = {}) => {
+export const createRuntimeMessageListener = ({
+  onRefreshTab,
+  onCheckTabUpdates,
+  onE2eMessage,
+} = {}) => {
   return (message, sender) => {
-    if (message?.type === MESSAGE_TYPE.REFRESH_TAB_DATA) {
+    if (message?.type === MESSAGE_TYPE.REFRESH_TAB_DATA && onRefreshTab) {
       return onRefreshTab(message.tabId);
+    }
+
+    if (message?.type === MESSAGE_TYPE.CHECK_TAB_UPDATES && onCheckTabUpdates) {
+      return onCheckTabUpdates(message.tabId, message.currentFingerprint);
     }
 
     if (onE2eMessage) {

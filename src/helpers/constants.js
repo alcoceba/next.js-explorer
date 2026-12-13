@@ -68,6 +68,8 @@ export const ROUTER = {
 
 export const MESSAGE_TYPE = {
   REFRESH_TAB_DATA: 'refresh-tab-data',
+  SOURCE_TAB_UPDATED: 'source-tab-updated',
+  CHECK_TAB_UPDATES: 'check-tab-updates',
 };
 
 export const SORT_MODE = {

@@ -242,4 +242,91 @@ describe('ControlBar Component', () => {
     await user.click(screen.getByRole('button', { name: /tools menu/i }));
     expect(screen.queryByRole('menuitem', { name: /copy ai summary/i })).not.toBeInTheDocument();
   });
+
+  it('highlights pinned Refresh button, updates tooltip, renders clickable mini callout, and shows New badge when hasNewData is true', async () => {
+    const user = userEvent.setup();
+    const onRefresh = jest.fn();
+
+    const { rerender } = renderWithContext(
+      <ControlBar
+        onCopy={jest.fn()}
+        onExport={jest.fn()}
+        onRefresh={onRefresh}
+        hasNewData={false}
+      />
+    );
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /refresh page data/i })).not.toHaveAttribute(
+      'data-stale'
+    );
+
+    rerender(
+      <Context.Provider value={[mockContextValue, mockDispatch]}>
+        <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onRefresh={onRefresh} hasNewData />
+      </Context.Provider>
+    );
+
+    const refreshBtn = screen.getByRole('button', { name: /refresh page data/i });
+    expect(refreshBtn).toHaveAttribute('data-stale', 'true');
+    expect(refreshBtn.querySelector('[data-stale-indicator="true"]')).toBeInTheDocument();
+    expect(screen.getByText('New data available — click to refresh')).toBeInTheDocument();
+
+    const statusCallout = screen.getByRole('status');
+    expect(statusCallout).toHaveAttribute('data-anchor', 'refresh');
+    expect(statusCallout).toHaveTextContent('New data available');
+    await user.click(screen.getByRole('button', { name: /new data available/i }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    const refreshItem = screen.getByRole('menuitem', { name: /refresh page data/i });
+    expect(refreshItem).toHaveTextContent('New');
+    expect(refreshItem).toHaveAttribute('title', 'New data available — click to refresh');
+
+    // While refreshing, stale highlight and mini callout disappear
+    rerender(
+      <Context.Provider value={[mockContextValue, mockDispatch]}>
+        <ControlBar
+          onCopy={jest.fn()}
+          onExport={jest.fn()}
+          onRefresh={onRefresh}
+          hasNewData
+          isRefreshing
+        />
+      </Context.Provider>
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /refresh page data/i })).not.toHaveAttribute(
+      'data-stale'
+    );
+  });
+
+  it('anchors New data available callout below Tools button when Refresh is unpinned', async () => {
+    const user = userEvent.setup();
+    const onRefresh = jest.fn();
+    getPinnedTools.mockResolvedValueOnce(['sort', 'sizes']);
+
+    renderWithContext(
+      <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onRefresh={onRefresh} hasNewData />
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /refresh page data/i })).not.toBeInTheDocument();
+    });
+
+    const toolsButton = screen.getByRole('button', { name: /tools menu/i });
+    expect(toolsButton.querySelector('[data-stale-indicator="true"]')).toBeInTheDocument();
+
+    const statusCallout = screen.getByRole('status');
+    expect(statusCallout).toHaveTextContent('New data available');
+    expect(statusCallout).toHaveAttribute('data-anchor', 'tools');
+
+    await user.click(screen.getByRole('button', { name: /new data available/i }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    // Opening Tools menu hides floating callout so it does not overlap menu, while showing New badge
+    await user.click(toolsButton);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /refresh page data/i })).toHaveTextContent('New');
+  });
 });
