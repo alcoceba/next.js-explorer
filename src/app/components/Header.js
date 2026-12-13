@@ -1,13 +1,18 @@
 import React from 'react';
-import { ROUTER, THEME } from '../../helpers/constants';
+import { ROUTER, THEME_OPTIONS } from '../../helpers/constants';
 import { SetTheme } from '../context/actions';
 import { Context } from '../context/context';
 
 import * as styles from './Header.module.css';
 import Badge, { Variant as BadgeVariant } from './core/badge/Badge';
 import BrandLogo from '../icons/BrandLogo';
-import SunIcon from '../icons/SunIcon';
-import MoonIcon from '../icons/MoonIcon';
+import CheckIcon from '../icons/CheckIcon';
+import ChevronDownIcon from '../icons/ChevronDownIcon';
+import PaletteIcon from '../icons/PaletteIcon';
+import Popover from './core/popover/Popover';
+
+const AUTO_THEME_OPTIONS = THEME_OPTIONS.filter((option) => option.group === 'auto');
+const PRESET_THEME_OPTIONS = THEME_OPTIONS.filter((option) => option.group !== 'auto');
 
 const parseSafeHttpUrl = (url) => {
   if (typeof url !== 'string') return null;
@@ -23,14 +28,48 @@ const parseSafeHttpUrl = (url) => {
 
 function Header() {
   const [{ theme, appData }, dispatch] = React.useContext(Context);
+  const [themeMenuOpen, setThemeMenuOpen] = React.useState(false);
   const router = appData.nextjsRouter;
   const version = appData.nextjsVersion;
   const react = appData.reactVersion;
   const pageUrl = parseSafeHttpUrl(appData.pageUrl);
   const isAppRouter = router === ROUTER.App;
 
-  const handleOnThemeToggle = () => {
-    dispatch(SetTheme(theme === THEME.Light ? THEME.Dark : THEME.Light));
+  const activeThemeOption = THEME_OPTIONS.find((option) => option.id === theme) || THEME_OPTIONS[0];
+
+  const handleCloseThemeMenu = React.useCallback(() => setThemeMenuOpen(false), []);
+
+  const handleSelectTheme = (nextTheme) => {
+    dispatch(SetTheme(nextTheme));
+    setThemeMenuOpen(false);
+  };
+
+  const renderThemeOption = (option) => {
+    const isActive = activeThemeOption.id === option.id;
+    return (
+      <button
+        key={option.id}
+        type="button"
+        role="menuitemradio"
+        aria-checked={isActive}
+        className={`${styles.option} ${isActive ? styles.active : ''}`}
+        onClick={() => handleSelectTheme(option.id)}
+      >
+        <span className={styles.swatches} aria-hidden="true">
+          {option.swatches.map((color, index) => (
+            <span
+              key={`${option.id}-${index}`}
+              className={styles.dot}
+              style={{ backgroundColor: color }}
+            />
+          ))}
+        </span>
+        <span className={styles.label}>{option.label}</span>
+        <span className={styles.check} aria-hidden="true">
+          {isActive && <CheckIcon width="14" height="14" />}
+        </span>
+      </button>
+    );
   };
 
   return (
@@ -92,16 +131,39 @@ function Header() {
       </div>
 
       <div className={styles.actions}>
-        <button
-          type="button"
-          className={styles.theme}
-          onClick={handleOnThemeToggle}
-          tabIndex={0}
-          aria-label="Toggle theme"
-          title={theme === THEME.Light ? 'Switch to dark theme' : 'Switch to light theme'}
+        <Popover
+          open={themeMenuOpen}
+          onClose={handleCloseThemeMenu}
+          role="menu"
+          align="right"
+          ariaLabel="Select theme"
+          trigger={
+            <button
+              type="button"
+              className={`${styles.theme} ${themeMenuOpen ? styles.open : ''}`}
+              onClick={() => setThemeMenuOpen((prev) => !prev)}
+              aria-label="Theme"
+              title={`Theme: ${activeThemeOption.label}`}
+            >
+              <PaletteIcon width="15" height="15" className={styles.icon} />
+              <span
+                className={styles.swatch}
+                style={{
+                  background: `linear-gradient(135deg, ${activeThemeOption.swatches[0]} 50%, ${activeThemeOption.swatches[1]} 50%)`,
+                }}
+                aria-hidden="true"
+              />
+              <span className={styles.current}>{activeThemeOption.label}</span>
+              <ChevronDownIcon width="13" height="13" className={styles.chevron} />
+            </button>
+          }
         >
-          {theme === THEME.Light ? <SunIcon /> : <MoonIcon />}
-        </button>
+          <div className={styles.menu}>
+            {AUTO_THEME_OPTIONS.map(renderThemeOption)}
+            <div className={styles.divider} role="separator" />
+            {PRESET_THEME_OPTIONS.map(renderThemeOption)}
+          </div>
+        </Popover>
       </div>
     </header>
   );

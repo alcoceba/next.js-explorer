@@ -135,33 +135,75 @@ describe('Header Component', () => {
     });
   });
 
-  describe('Theme Toggle', () => {
-    it('should toggle theme from light to dark when button is clicked', async () => {
+  describe('Theme Selector', () => {
+    it('should open theme menu, show all 7 options with divider, and mark active option checked', async () => {
       const user = userEvent.setup();
-      const contextValueLight = { ...mockContextValue, theme: THEME.Light };
-      renderWithContext(<Header />, contextValueLight);
+      renderWithContext(<Header />, { ...mockContextValue, theme: THEME.Dracula });
 
-      const themeButton = screen.getByRole('button', { name: /toggle theme/i });
-      await user.click(themeButton);
+      const trigger = screen.getByRole('button', { name: 'Theme' });
+      expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      expect(trigger).toHaveTextContent('Dracula');
 
-      expect(mockDispatch).toHaveBeenCalledWith(actions.SetTheme(THEME.Dark));
+      await user.click(trigger);
+
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      const menu = screen.getByRole('menu', { name: 'Select theme' });
+      expect(menu).toBeInTheDocument();
+      expect(screen.getByRole('separator')).toBeInTheDocument();
+
+      const items = screen.getAllByRole('menuitemradio');
+      expect(items).toHaveLength(7);
+      expect(items.map((item) => item.textContent)).toEqual([
+        'System',
+        'Dark',
+        'Light',
+        'Midnight',
+        'Dracula',
+        'Gruvbox',
+        'Warm Light',
+      ]);
+
+      const activeItem = screen.getByRole('menuitemradio', { name: 'Dracula' });
+      expect(activeItem).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute(
+        'aria-checked',
+        'false'
+      );
     });
 
-    it('should toggle theme from dark to light when button is clicked', async () => {
+    it('should dispatch SetTheme and close menu when selecting a theme option', async () => {
       const user = userEvent.setup();
-      const contextValueDark = { ...mockContextValue, theme: THEME.Dark };
-      renderWithContext(<Header />, contextValueDark);
+      renderWithContext(<Header />, { ...mockContextValue, theme: THEME.Dark });
 
-      const themeButton = screen.getByRole('button', { name: /toggle theme/i });
-      await user.click(themeButton);
+      const trigger = screen.getByRole('button', { name: 'Theme' });
+      await user.click(trigger);
 
-      expect(mockDispatch).toHaveBeenCalledWith(actions.SetTheme(THEME.Light));
+      await user.click(screen.getByRole('menuitemradio', { name: 'Gruvbox' }));
+
+      expect(mockDispatch).toHaveBeenCalledWith(actions.SetTheme(THEME.Gruvbox));
+      expect(screen.queryByRole('menu', { name: 'Select theme' })).not.toBeInTheDocument();
     });
 
-    it('should have accessible theme toggle button', () => {
-      renderWithContext(<Header />);
-      const themeButton = screen.getByRole('button', { name: /toggle theme/i });
-      expect(themeButton).toHaveAttribute('tabIndex', '0');
+    it('should support keyboard navigation with ArrowDown/ArrowUp and close on Escape', async () => {
+      const user = userEvent.setup();
+      renderWithContext(<Header />, { ...mockContextValue, theme: THEME.System });
+
+      const trigger = screen.getByRole('button', { name: 'Theme' });
+      await user.click(trigger);
+
+      await user.keyboard('{ArrowDown}');
+      expect(screen.getByRole('menuitemradio', { name: 'System' })).toHaveFocus();
+
+      await user.keyboard('{ArrowDown}');
+      expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toHaveFocus();
+
+      await user.keyboard('{ArrowUp}');
+      expect(screen.getByRole('menuitemradio', { name: 'System' })).toHaveFocus();
+
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('menu', { name: 'Select theme' })).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
     });
   });
 

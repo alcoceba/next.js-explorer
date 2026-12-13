@@ -65,6 +65,138 @@
   --color-shadow: rgb(15 23 42 / 12%);
 }
 
+[data-theme='midnight'] {
+  --color-primary: #73daca;
+  --color-primary-soft: rgb(115 218 202 / 16%);
+  --color-primary-border: rgb(115 218 202 / 35%);
+  --color-info: #7aa2f7;
+  --color-info-soft: rgb(122 162 247 / 16%);
+  --color-info-border: rgb(122 162 247 / 35%);
+  --color-bg-primary: #16161e;
+  --color-bg-editor: #1a1b26;
+  --color-bg-secondary: #1f2335;
+  --color-bg-tertiary: #292e42;
+  --color-border: #2f3549;
+  --color-border-strong: #414868;
+  --color-text: #c0caf5;
+  --color-text-muted: #828bb8;
+  --color-accent: #e0af68;
+  --color-accent-soft: rgb(224 175 104 / 16%);
+  --color-accent-border: rgb(224 175 104 / 35%);
+  --color-match-bg: rgb(224 175 104 / 28%);
+  --color-active-row-bg: rgb(224 175 104 / 12%);
+  --color-active-mark-text: #16161e;
+  --color-pre-key: #c0caf5;
+  --color-pre-key-leaf: #7dcfff;
+  --color-pre-str: #9ece6a;
+  --color-pre-num: #ff9e64;
+  --color-pre-null: #bb9af7;
+  --color-pre-bool: #f7768e;
+  --color-critical: #f7768e;
+  --color-alert: #ff9e64;
+  --color-warn: #e0af68;
+  --color-shadow: rgb(0 0 0 / 50%);
+}
+
+[data-theme='dracula'] {
+  --color-primary: #50fa7b;
+  --color-primary-soft: rgb(80 250 123 / 16%);
+  --color-primary-border: rgb(80 250 123 / 35%);
+  --color-info: #8be9fd;
+  --color-info-soft: rgb(139 233 253 / 16%);
+  --color-info-border: rgb(139 233 253 / 35%);
+  --color-bg-primary: #21222c;
+  --color-bg-editor: #282a36;
+  --color-bg-secondary: #2c2e3b;
+  --color-bg-tertiary: #383a59;
+  --color-border: #44475a;
+  --color-border-strong: #6272a4;
+  --color-text: #f8f8f2;
+  --color-text-muted: #a4b0d6;
+  --color-accent: #bd93f9;
+  --color-accent-soft: rgb(189 147 249 / 16%);
+  --color-accent-border: rgb(189 147 249 / 35%);
+  --color-match-bg: rgb(189 147 249 / 30%);
+  --color-active-row-bg: rgb(189 147 249 / 14%);
+  --color-active-mark-text: #21222c;
+  --color-pre-key: #f8f8f2;
+  --color-pre-key-leaf: #8be9fd;
+  --color-pre-str: #f1fa8c;
+  --color-pre-num: #bd93f9;
+  --color-pre-null: #ff79c6;
+  --color-pre-bool: #ffb86c;
+  --color-critical: #f55;
+  --color-alert: #ffb86c;
+  --color-warn: #f1fa8c;
+  --color-shadow: rgb(0 0 0 / 50%);
+}
+
+[data-theme='gruvbox'] {
+  --color-primary: #b8bb26;
+  --color-primary-soft: rgb(184 187 38 / 16%);
+  --color-primary-border: rgb(184 187 38 / 35%);
+  --color-info: #83a598;
+  --color-info-soft: rgb(131 165 152 / 16%);
+  --color-info-border: rgb(131 165 152 / 35%);
+  --color-bg-primary: #1d2021;
+  --color-bg-editor: #282828;
+  --color-bg-secondary: #32302f;
+  --color-bg-tertiary: #3c3836;
+  --color-border: #504945;
+  --color-border-strong: #665c54;
+  --color-text: #ebdbb2;
+  --color-text-muted: #bdae93;
+  --color-accent: #fabd2f;
+  --color-accent-soft: rgb(250 189 47 / 16%);
+  --color-accent-border: rgb(250 189 47 / 35%);
+  --color-match-bg: rgb(250 189 47 / 28%);
+  --color-active-row-bg: rgb(250 189 47 / 12%);
+  --color-active-mark-text: #1d2021;
+  --color-pre-key: #ebdbb2;
+  --color-pre-key-leaf: #83a598;
+  --color-pre-str: #b8bb26;
+  --color-pre-num: #d3869b;
+  --color-pre-null: #fb4934;
+  --color-pre-bool: #fe8019;
+  --color-critical: #fb4934;
+  --color-alert: #fe8019;
+  --color-warn: #fabd2f;
+  --color-shadow: rgb(0 0 0 / 50%);
+}
+
+[data-theme='warm-light'] {
+  --color-primary: #2f6f4e;
+  --color-primary-soft: rgb(47 111 78 / 12%);
+  --color-primary-border: rgb(47 111 78 / 28%);
+  --color-info: #2563eb;
+  --color-info-soft: rgb(37 99 235 / 10%);
+  --color-info-border: rgb(37 99 235 / 26%);
+  --color-bg-primary: #f7f3eb;
+  --color-bg-editor: #fdfbf7;
+  --color-bg-secondary: #f2ece1;
+  --color-bg-tertiary: #e8e0d2;
+  --color-border: #ddd3c2;
+  --color-border-strong: #c8bba6;
+  --color-text: #2c241b;
+  --color-text-muted: #6b5d4d;
+  --color-accent: #b45309;
+  --color-accent-soft: rgb(180 83 9 / 14%);
+  --color-accent-border: rgb(180 83 9 / 30%);
+  --color-match-bg: #fde68a;
+  --color-active-row-bg: rgb(180 83 9 / 9%);
+  --color-active-mark-text: #fff;
+  --color-pre-key: #2c241b;
+  --color-pre-key-leaf: #1e5f74;
+  --color-pre-str: #2f6f4e;
+  --color-pre-num: #9a3412;
+  --color-pre-null: #7c3aed;
+  --color-pre-bool: #b45309;
+  --color-critical: #b91c1c;
+  --color-alert: #c2410c;
+  --color-warn: #a16207;
+  --color-shadow: rgb(44 36 27 / 12%);
+}
+
 :root {
   --font-sans: -apple-system, blinkmacsystemfont, 'Inter', 'Segoe UI', 'Roboto', sans-serif;
   --font-mono:

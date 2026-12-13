@@ -49,7 +49,7 @@ describe('Context Provider', () => {
 
     expect(state).toEqual(
       expect.objectContaining({
-        theme: THEME.Dark,
+        theme: THEME.System,
       })
     );
   });
