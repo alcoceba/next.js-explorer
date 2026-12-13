@@ -6,23 +6,15 @@ import Search from './Search';
 describe('Search Component', () => {
   it('should render search input with default placeholder', () => {
     render(<Search value="" onChange={jest.fn()} />);
-    const input = screen.getByPlaceholderText('Search...');
-    expect(input).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search...')).toBeInTheDocument();
   });
 
   it('should render search input with custom placeholder', () => {
     render(<Search value="" onChange={jest.fn()} placeholder="Find items..." />);
-    const input = screen.getByPlaceholderText('Find items...');
-    expect(input).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Find items...')).toBeInTheDocument();
   });
 
-  it('should display value in input', () => {
-    render(<Search value="test" onChange={jest.fn()} />);
-    const input = screen.getByPlaceholderText('Search...');
-    expect(input).toHaveValue('test');
-  });
-
-  it('should call onChange when input changes', async () => {
+  it('should display value in input and call onChange when typing', async () => {
     const user = userEvent.setup();
     const handleChange = jest.fn();
     render(<Search value="" onChange={handleChange} />);
@@ -30,130 +22,114 @@ describe('Search Component', () => {
     const input = screen.getByPlaceholderText('Search...');
     await user.type(input, 'search');
 
-    expect(handleChange).toHaveBeenCalled();
+    expect(handleChange).toHaveBeenCalledTimes(6);
   });
 
-  it('should show clear button when value exists', () => {
-    render(<Search value="test" onChange={jest.fn()} />);
-    const clearButton = screen.getByRole('button', { name: /clear search/i });
-    expect(clearButton).toBeInTheDocument();
-  });
-
-  it('should not show clear button when value is empty', () => {
-    render(<Search value="" onChange={jest.fn()} />);
-    const clearButton = screen.queryByRole('button', { name: /clear search/i });
-    expect(clearButton).not.toBeInTheDocument();
-  });
-
-  it('should call onChange with empty string when clear button clicked', async () => {
+  it('should show subtle clear button when value exists and clear on click', async () => {
     const user = userEvent.setup();
     const handleChange = jest.fn();
-    render(<Search value="test" onChange={handleChange} />);
+    const { rerender } = render(<Search value="" onChange={handleChange} />);
 
+    expect(screen.queryByRole('button', { name: /clear search/i })).not.toBeInTheDocument();
+
+    rerender(<Search value="test" onChange={handleChange} />);
     const clearButton = screen.getByRole('button', { name: /clear search/i });
-    await user.click(clearButton);
+    expect(clearButton).toBeInTheDocument();
 
+    await user.click(clearButton);
     expect(handleChange).toHaveBeenCalledWith('');
   });
 
-  it('should display result count when value exists and totalResults provided', () => {
-    render(<Search value="test" onChange={jest.fn()} totalResults={3} />);
-    expect(screen.getByText(/3 results found/)).toBeInTheDocument();
+  it('should display result count and 0 / 0 when totalResults is 0', () => {
+    const { rerender } = render(<Search value="test" onChange={jest.fn()} totalResults={3} />);
+    expect(screen.getByText('3 results')).toBeInTheDocument();
+
+    rerender(<Search value="test" onChange={jest.fn()} totalResults={1} />);
+    expect(screen.getByText('1 result')).toBeInTheDocument();
+
+    rerender(
+      <Search
+        value="empty"
+        onChange={jest.fn()}
+        totalResults={0}
+        activeMatchIndex={-1}
+        onNextMatch={jest.fn()}
+        onPrevMatch={jest.fn()}
+      />
+    );
+    expect(screen.getByText('0 / 0')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /next match/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /previous match/i })).not.toBeInTheDocument();
   });
 
-  it('should display singular result text when count is 1', () => {
-    render(<Search value="test" onChange={jest.fn()} totalResults={1} />);
-    expect(screen.getByText(/1 result found/)).toBeInTheDocument();
-  });
-
-  it('should not display result count when value is empty', () => {
-    render(<Search value="" onChange={jest.fn()} totalResults={0} />);
-    const resultCount = screen.queryByText(/result.*found/);
-    expect(resultCount).not.toBeInTheDocument();
-  });
-
-  it('should not display result count when totalResults not provided', () => {
-    render(<Search value="test" onChange={jest.fn()} />);
-    const resultCount = screen.queryByText(/result.*found/);
-    expect(resultCount).not.toBeInTheDocument();
-  });
-
-  it('should have input wrapper div', () => {
-    render(<Search value="" onChange={jest.fn()} />);
-    const input = screen.getByPlaceholderText('Search...');
-    expect(input.parentElement).toBeInTheDocument();
-  });
-
-  it('should add focus class to container on input focus', async () => {
+  it('should open compact scope dropdown and update scope selection', async () => {
     const user = userEvent.setup();
-    const { container } = render(<Search value="" onChange={jest.fn()} />);
-
-    const input = screen.getByPlaceholderText('Search...');
-
-    let mainContainer = container.firstChild;
-    expect(mainContainer).toBeInTheDocument();
-
-    await user.click(input);
-
-    expect(input).toHaveFocus();
-  });
-
-  it('should remove focus class from container on input blur', async () => {
-    const user = userEvent.setup();
-    render(<Search value="" onChange={jest.fn()} />);
-
-    const input = screen.getByPlaceholderText('Search...');
-    await user.click(input);
-
-    expect(input).toHaveFocus();
-
-    await user.tab();
-
-    expect(input).not.toHaveFocus();
-  });
-
-  it('should render all elements together', () => {
-    render(<Search value="test" onChange={jest.fn()} totalResults={5} />);
-
-    expect(screen.getByPlaceholderText('Search...')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /clear search/i })).toBeInTheDocument();
-    expect(screen.getByText(/5 results found/)).toBeInTheDocument();
-  });
-
-  it('should handle rapid value changes', async () => {
-    const user = userEvent.setup();
-    const handleChange = jest.fn();
-    render(<Search value="" onChange={handleChange} />);
-
-    const input = screen.getByPlaceholderText('Search...');
-    await user.type(input, 'test123');
-
-    expect(handleChange).toHaveBeenCalledTimes(7);
-  });
-
-  it('should render filter options when provided', () => {
+    const onFilterChange = jest.fn();
     const filterOptions = [
-      { value: 'all', label: 'All' },
-      { value: 'active', label: 'Active' },
+      { value: 'both', label: 'All', tooltip: 'Search keys and values' },
+      { value: 'keys', label: 'Keys', tooltip: 'Search keys only' },
+      { value: 'values', label: 'Values', tooltip: 'Search values only' },
     ];
+
     render(
       <Search
-        value="test"
+        value=""
         onChange={jest.fn()}
         filterOptions={filterOptions}
-        filterValue="all"
-        onFilterChange={jest.fn()}
+        filterValue="both"
+        onFilterChange={onFilterChange}
       />
     );
 
-    expect(screen.getByText('All')).toBeInTheDocument();
-    expect(screen.getByText('Active')).toBeInTheDocument();
+    const scopeButton = screen.getByRole('button', { name: /search scope: all/i });
+    expect(scopeButton).toBeInTheDocument();
+
+    await user.click(scopeButton);
+    const allRadio = screen.getByRole('menuitemradio', { name: 'All' });
+    const keysRadio = screen.getByRole('menuitemradio', { name: 'Keys' });
+    expect(allRadio).toHaveAttribute('aria-checked', 'true');
+
+    await user.keyboard('{ArrowDown}');
+    expect(allRadio).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(keysRadio).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(allRadio).toHaveFocus();
+
+    await user.click(keysRadio);
+
+    expect(onFilterChange).toHaveBeenCalledWith('keys');
+    expect(screen.queryByRole('menu', { name: 'Search scope' })).not.toBeInTheDocument();
   });
 
-  it('should not render filter options when not provided', () => {
-    render(<Search value="test" onChange={jest.fn()} />);
-    const radioGroup = screen.queryByRole('radiogroup');
-    expect(radioGroup).not.toBeInTheDocument();
+  it('should render filter mode toggle button and toggle filterMatches state', async () => {
+    const user = userEvent.setup();
+    const onFilterMatchesChange = jest.fn();
+
+    const { rerender } = render(
+      <Search
+        value="foo"
+        onChange={jest.fn()}
+        filterMatches={false}
+        onFilterMatchesChange={onFilterMatchesChange}
+      />
+    );
+
+    const filterBtn = screen.getByRole('button', { name: /filter tree to matches only/i });
+    expect(filterBtn).toHaveAttribute('aria-pressed', 'false');
+    await user.click(filterBtn);
+    expect(onFilterMatchesChange).toHaveBeenCalledWith(true);
+
+    rerender(
+      <Search
+        value="foo"
+        onChange={jest.fn()}
+        filterMatches={true}
+        onFilterMatchesChange={onFilterMatchesChange}
+      />
+    );
+    const activeFilterBtn = screen.getByRole('button', { name: /filter tree to matches only/i });
+    expect(activeFilterBtn).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('should render active match position, prev/next buttons, and handle Enter / Shift+Enter', async () => {
@@ -190,22 +166,5 @@ describe('Search Component', () => {
 
     await user.keyboard('{Shift>}{Enter}{/Shift}');
     expect(onPrevMatch).toHaveBeenCalledTimes(2);
-  });
-
-  it('should show 0 results found and hide navigation buttons when totalResults is 0', () => {
-    render(
-      <Search
-        value="empty"
-        onChange={jest.fn()}
-        totalResults={0}
-        activeMatchIndex={0}
-        onNextMatch={jest.fn()}
-        onPrevMatch={jest.fn()}
-      />
-    );
-
-    expect(screen.getByText('0 results found')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /next match/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /previous match/i })).not.toBeInTheDocument();
   });
 });

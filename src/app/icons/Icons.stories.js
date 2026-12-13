@@ -3,6 +3,7 @@ import CollapseIcon from './CollapseIcon';
 import CopyIcon from './CopyIcon';
 import DownloadIcon from './DownloadIcon';
 import ExpandIcon from './ExpandIcon';
+import FilterIcon from './FilterIcon';
 import GitHubIcon from './GitHubIcon';
 import InfoIcon from './InfoIcon';
 import MoonIcon from './MoonIcon';
@@ -21,6 +22,7 @@ const icons = [
   { name: 'CopyIcon', component: CopyIcon, description: 'Copy to clipboard' },
   { name: 'DownloadIcon', component: DownloadIcon, description: 'Export / download JSON' },
   { name: 'ExpandIcon', component: ExpandIcon, description: 'Expand tree nodes' },
+  { name: 'FilterIcon', component: FilterIcon, description: 'Filter tree to matches only' },
   { name: 'GitHubIcon', component: GitHubIcon, description: 'GitHub link' },
   { name: 'InfoIcon', component: InfoIcon, description: 'Information' },
   { name: 'MoonIcon', component: MoonIcon, description: 'Dark mode' },

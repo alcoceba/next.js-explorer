@@ -408,7 +408,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await waitForText(explorerPage, 'Ada Lovelace');
     });
 
-    it('searches keys and values, filters by Keys/Values, disables tree buttons while searching, and clears search', async () => {
+    it('searches non-destructively by default, switches scope via compact dropdown, and filters when funnel toggle is enabled', async () => {
       const { page, previousExplorerUrls } = await openFixtureAndTrigger(
         browser,
         server.baseUrl,
@@ -424,7 +424,18 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
 
       await waitForText(explorerPage, '1 / 2');
 
-      // Collapse & Expand items inside Tools menu must be disabled during active search
+      // Default non-destructive mode keeps unrelated sibling rows visible and highlights matches
+      let bodyText = await explorerPage.evaluate(() => document.body.innerText);
+      expect(bodyText).toContain('Ada Lovelace');
+      const highlightCount = await explorerPage.evaluate(
+        () => document.querySelectorAll('mark').length
+      );
+      expect(highlightCount).toBeGreaterThan(0);
+
+      // Enable funnel filter toggle -> hides non-matching branches and disables Collapse/Expand
+      await clickByAriaLabel(explorerPage, 'Filter tree to matches only');
+      await waitForNoText(explorerPage, 'Ada Lovelace');
+
       await clickByAriaLabel(explorerPage, 'Tools menu');
       await explorerPage.waitForFunction(
         () =>
@@ -433,20 +444,18 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
         { timeout: 5000 }
       );
       await explorerPage.keyboard.press('Escape');
-      const highlightCount = await explorerPage.evaluate(
-        () => document.querySelectorAll('mark').length
-      );
-      expect(highlightCount).toBeGreaterThan(0);
 
-      // Filter by Keys only -> matches searchKeyOnly
-      await clickByText(explorerPage, 'label, span, button', 'Keys');
+      // Scope dropdown: Keys only -> matches searchKeyOnly
+      await clickByAriaLabel(explorerPage, 'Search scope: All');
+      await clickByText(explorerPage, '[role="menuitemradio"]', 'Keys');
       await waitForText(explorerPage, '1 / 1');
-      let bodyText = await explorerPage.evaluate(() => document.body.innerText);
+      bodyText = await explorerPage.evaluate(() => document.body.innerText);
       expect(bodyText).toContain('unrelatedValue');
       expect(bodyText).not.toContain('searchValueOnly');
 
-      // Filter by Values only -> matches searchValueOnly
-      await clickByText(explorerPage, 'label, span, button', 'Values');
+      // Scope dropdown: Values only -> matches searchValueOnly
+      await clickByAriaLabel(explorerPage, 'Search scope: Keys');
+      await clickByText(explorerPage, '[role="menuitemradio"]', 'Values');
       await waitForText(explorerPage, '1 / 1');
       bodyText = await explorerPage.evaluate(() => document.body.innerText);
       expect(bodyText).toContain('unrelatedKey');
@@ -455,10 +464,14 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       // Searching "object" must not falsely match container objects
       await explorerPage.click(searchSelector, { clickCount: 3 });
       await explorerPage.type(searchSelector, 'object');
-      await waitForText(explorerPage, '0 results found');
-      await waitForText(explorerPage, 'No data was found');
+      await waitForText(explorerPage, '0 / 0');
+      await waitForText(explorerPage, 'No matches in current filter');
 
-      // Clear search -> restores tree and re-enables buttons inside Tools menu
+      // Turn off filter -> tree reappears immediately while search stays at 0 / 0
+      await clickByAriaLabel(explorerPage, 'Filter tree to matches only');
+      await waitForText(explorerPage, 'Ada Lovelace');
+
+      // Clear search -> clears query and keeps tree controls enabled
       await clickByAriaLabel(explorerPage, 'Clear search');
       await waitForText(explorerPage, 'Ada Lovelace');
       await clickByAriaLabel(explorerPage, 'Tools menu');

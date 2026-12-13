@@ -101,7 +101,7 @@ describe('Viewer Component', () => {
     expect(handleCopy).toHaveBeenCalledWith({ value: 'hello' });
   });
 
-  it('should filter results and display accurate count after search debounce', async () => {
+  it('should keep full tree visible by default during search and filter when filter toggle is enabled', async () => {
     const user = userEvent.setup();
     const mockJson = {
       name: 'John',
@@ -122,12 +122,19 @@ describe('Viewer Component', () => {
       { timeout: 1500 }
     );
 
+    // Default non-destructive mode keeps sibling rows visible and does not lock expand/collapse
+    expect(screen.getByText('name')).toBeInTheDocument();
+    expect(screen.getByText('age')).toBeInTheDocument();
+    expect(mockDispatch).toHaveBeenLastCalledWith(SetIsSearching(false));
+
+    // Enabling funnel filter hides non-matching branches
+    await user.click(screen.getByRole('button', { name: /filter tree to matches only/i }));
     expect(screen.getByText('name')).toBeInTheDocument();
     expect(screen.queryByText('age')).not.toBeInTheDocument();
-    expect(mockDispatch).toHaveBeenCalledWith(SetIsSearching(true));
+    expect(mockDispatch).toHaveBeenLastCalledWith(SetIsSearching(true));
   });
 
-  it('should show "No data was found" when debounced search has zero matches', async () => {
+  it('should keep tree visible with 0 / 0 by default when search has zero matches, and show empty filter notice when filter is active', async () => {
     const user = userEvent.setup();
     renderWithContext(<Viewer json={{ foo: 'bar' }} onCopyJson={jest.fn()} onExport={jest.fn()} />);
 
@@ -136,14 +143,27 @@ describe('Viewer Component', () => {
 
     await waitFor(
       () => {
-        expect(screen.getByText('No data was found')).toBeInTheDocument();
-        expect(screen.getByText('0 results found')).toBeInTheDocument();
+        expect(screen.getByText('0 / 0')).toBeInTheDocument();
       },
       { timeout: 1500 }
     );
+    expect(screen.getByText('foo')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /filter tree to matches only/i }));
+    expect(screen.getByText('No matches in current filter')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^show full tree$/i }));
+    expect(screen.getByText('foo')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /filter tree to matches only/i }));
+    expect(screen.getByText('No matches in current filter')).toBeInTheDocument();
+    const clearButtons = screen.getAllByRole('button', { name: /^clear search$/i });
+    await user.click(clearButtons[clearButtons.length - 1]);
+    expect(searchInput).toHaveValue('');
+    expect(screen.getByText('foo')).toBeInTheDocument();
   });
 
-  it('should filter by Keys only or Values only when switching search filter radio', async () => {
+  it('should switch search scope between Keys and Values via compact scope dropdown', async () => {
     const user = userEvent.setup();
     const mockJson = {
       targetKey: 'alpha',
@@ -161,12 +181,16 @@ describe('Viewer Component', () => {
       { timeout: 1500 }
     );
 
-    await user.click(screen.getByText('Keys'));
+    await user.click(screen.getByRole('button', { name: /filter tree to matches only/i }));
+
+    await user.click(screen.getByRole('button', { name: /search scope: all/i }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Keys' }));
     expect(screen.getByText('1 / 1')).toBeInTheDocument();
     expect(screen.getByText('"alpha"')).toBeInTheDocument();
     expect(screen.queryByText('"targetValue"')).not.toBeInTheDocument();
 
-    await user.click(screen.getByText('Values'));
+    await user.click(screen.getByRole('button', { name: /search scope: keys/i }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Values' }));
     expect(screen.getByText('1 / 1')).toBeInTheDocument();
     expect(screen.getByText('otherKey')).toBeInTheDocument();
     expect(screen.queryByText('"alpha"')).not.toBeInTheDocument();
@@ -190,6 +214,7 @@ describe('Viewer Component', () => {
       },
       { timeout: 1500 }
     );
+    await user.click(screen.getByRole('button', { name: /filter tree to matches only/i }));
     expect(screen.queryByText('other')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /clear search/i }));
@@ -266,11 +291,11 @@ describe('Viewer Component', () => {
 
     await waitFor(
       () => {
-        expect(screen.getByText('0 results found')).toBeInTheDocument();
-        expect(screen.getByText('No data was found')).toBeInTheDocument();
+        expect(screen.getByText('0 / 0')).toBeInTheDocument();
       },
       { timeout: 1500 }
     );
+    expect(screen.getByText('user')).toBeInTheDocument();
   });
 
   it('should format sizes across all threshold levels when showSizes is true', () => {
@@ -332,12 +357,14 @@ describe('Viewer Component', () => {
     await user.click(screen.getByRole('button', { name: /next match/i }));
     expect(screen.getByText('3 / 3')).toBeInTheDocument();
 
-    // Switching search filter resets active match index back to first match
-    await user.click(screen.getByText('Keys'));
+    // Switching search scope resets active match index back to first match
+    await user.click(screen.getByRole('button', { name: /search scope: all/i }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Keys' }));
     expect(screen.getByText('1 / 3')).toBeInTheDocument();
 
-    await user.click(screen.getByText('Values'));
-    expect(screen.getByText('0 results found')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /search scope: keys/i }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Values' }));
+    expect(screen.getByText('0 / 0')).toBeInTheDocument();
   });
 
   it('should ignore Ctrl+Shift+K and focus/select input on Meta+K when modal is closed', async () => {
@@ -545,7 +572,7 @@ describe('Viewer Component', () => {
       await user.click(screen.getByRole('button', { name: /pageProps\.largePayload/i }));
       expect(mockDispatch).not.toHaveBeenCalledWith(SetShowPageInfo(false));
       expect(screen.getByPlaceholderText('Search keys and values...')).toHaveValue('largepayload');
-      expect(screen.getByRole('radio', { name: /^Keys Search in keys only$/i })).toBeChecked();
+      expect(screen.getByRole('button', { name: /search scope: keys/i })).toBeInTheDocument();
 
       unmount();
       mockDispatch.mockClear();
@@ -584,7 +611,7 @@ describe('Viewer Component', () => {
     }
   });
 
-  it('should report 0 rows via onRowCountChange when empty or when search has no matches', async () => {
+  it('should report 0 rows via onRowCountChange when filter mode search has no matches', async () => {
     const user = userEvent.setup();
     const onRowCountChange = jest.fn();
 
@@ -604,9 +631,16 @@ describe('Viewer Component', () => {
 
     await waitFor(
       () => {
-        expect(onRowCountChange).toHaveBeenLastCalledWith(0);
+        expect(screen.getByText('0 / 0')).toBeInTheDocument();
       },
       { timeout: 1500 }
     );
+    // Non-filtering default keeps the row visible
+    expect(onRowCountChange).toHaveBeenLastCalledWith(1);
+
+    await user.click(screen.getByRole('button', { name: /filter tree to matches only/i }));
+    await waitFor(() => {
+      expect(onRowCountChange).toHaveBeenLastCalledWith(0);
+    });
   });
 });

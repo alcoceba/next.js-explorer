@@ -59,7 +59,9 @@ function Popover({
 
       if (role === 'menu' && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         const items = Array.from(
-          rootRef.current?.querySelectorAll('[role="menuitem"]:not(:disabled)') || []
+          rootRef.current?.querySelectorAll(
+            '[role="menuitem"]:not(:disabled), [role="menuitemradio"]:not(:disabled)'
+          ) || []
         );
         if (items.length === 0) return;
         event.preventDefault();

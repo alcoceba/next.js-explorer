@@ -11,6 +11,7 @@ export default {
     activeMatchIndex: { control: 'number' },
     onNextMatch: { action: 'nextMatch' },
     onPrevMatch: { action: 'prevMatch' },
+    filterMatches: { control: 'boolean' },
     isSearching: { control: 'boolean' },
   },
 };
@@ -62,7 +63,8 @@ IsSearching.args = {
 
 const FilterTemplate = (args) => {
   const [value, setValue] = useState(args.value || '');
-  const [filterValue, setFilterValue] = useState(args.filterValue || 'all');
+  const [filterValue, setFilterValue] = useState(args.filterValue || 'both');
+  const [filterMatches, setFilterMatches] = useState(args.filterMatches || false);
   return (
     <Search
       {...args}
@@ -70,20 +72,24 @@ const FilterTemplate = (args) => {
       onChange={setValue}
       filterValue={filterValue}
       onFilterChange={setFilterValue}
+      filterMatches={filterMatches}
+      onFilterMatchesChange={setFilterMatches}
     />
   );
 };
 
 export const WithFilters = FilterTemplate.bind({});
 WithFilters.args = {
-  value: 'search term',
-  totalResults: 15,
+  value: 'zapa',
+  totalResults: 137,
+  activeMatchIndex: 0,
   filterOptions: [
-    { value: 'all', label: 'All' },
-    { value: 'active', label: 'Active' },
-    { value: 'archived', label: 'Archived' },
+    { value: 'both', label: 'All', tooltip: 'Search keys and values' },
+    { value: 'keys', label: 'Keys', tooltip: 'Search keys only' },
+    { value: 'values', label: 'Values', tooltip: 'Search values only' },
   ],
-  filterValue: 'all',
+  filterValue: 'both',
+  filterMatches: false,
 };
 
 export const CustomPlaceholder = Template.bind({});

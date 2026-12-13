@@ -1,5 +1,6 @@
 import React, { useMemo, memo, useState, useCallback, useContext, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
+import Button from './core/button/Button';
 import Drawer from './core/drawer/Drawer';
 import PageInfo from './PageInfo';
 import ControlBar from './ControlBar';
@@ -16,9 +17,9 @@ const SEARCH_DEBOUNCE_INITIAL_MS = 400;
 const SEARCH_DEBOUNCE_MS = 200;
 
 const SEARCH_TYPE_OPTIONS = [
+  { value: 'both', label: 'All', tooltip: 'Search in both keys and values' },
   { value: 'keys', label: 'Keys', tooltip: 'Search in keys only' },
   { value: 'values', label: 'Values', tooltip: 'Search in values only' },
-  { value: 'both', label: 'Keys & Values', tooltip: 'Search in both keys and values' },
 ];
 
 const FLIGHT_VIEW_OPTIONS = [
@@ -99,6 +100,7 @@ function Viewer({
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [searchType, setSearchType] = useState('both');
+  const [filterMatches, setFilterMatches] = useState(false);
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const searchInputRef = useRef(null);
   const [{ showPageInfo, showSizes, appData, sortMode = SORT_MODE.ORIGINAL }, dispatch] =
@@ -130,7 +132,10 @@ function Viewer({
   );
 
   const totalResults = searchResult.totalResults;
-  const showEmptyState = Boolean(isEmpty || (debouncedSearchTerm && !totalResults));
+  const showFilterEmptyState = Boolean(
+    !isEmpty && filterMatches && debouncedSearchTerm && !totalResults
+  );
+  const showEmptyState = Boolean(isEmpty || showFilterEmptyState);
   const safeActiveMatchIndex =
     debouncedSearchTerm && totalResults > 0 ? Math.min(activeMatchIndex, totalResults - 1) : -1;
 
@@ -142,7 +147,7 @@ function Viewer({
 
   useEffect(() => {
     setActiveMatchIndex(0);
-  }, [json, sortMode, debouncedSearchTerm, searchType, totalResults]);
+  }, [json, sortMode, debouncedSearchTerm, searchType, filterMatches, totalResults]);
 
   const handleSelectHotspot = useCallback(
     (hotspot) => {
@@ -180,8 +185,8 @@ function Viewer({
   }, [totalResults]);
 
   useEffect(() => {
-    dispatch(SetIsSearching(!!debouncedSearchTerm));
-  }, [debouncedSearchTerm, dispatch]);
+    dispatch(SetIsSearching(Boolean(debouncedSearchTerm && filterMatches)));
+  }, [debouncedSearchTerm, filterMatches, dispatch]);
 
   const hasSearchTerm = Boolean(searchTerm);
 
@@ -231,6 +236,8 @@ function Viewer({
                 filterOptions={SEARCH_TYPE_OPTIONS}
                 filterValue={searchType}
                 onFilterChange={handleSearchTypeChange}
+                filterMatches={filterMatches}
+                onFilterMatchesChange={setFilterMatches}
                 isSearching={searchTerm !== debouncedSearchTerm && !!searchTerm}
               />
             </div>
@@ -258,8 +265,16 @@ function Viewer({
       )}
 
       <div className={styles.workspace}>
-        {showEmptyState ? (
+        {isEmpty ? (
           <div className={styles.loading}>No data was found</div>
+        ) : showFilterEmptyState ? (
+          <div className={styles.empty}>
+            <p className={styles.message}>No matches in current filter</p>
+            <div className={styles.actions}>
+              <Button onClick={() => setFilterMatches(false)}>Show full tree</Button>
+              <Button onClick={() => setSearchTerm('')}>Clear search</Button>
+            </div>
+          </div>
         ) : (
           <div className={styles.treeWrapper}>
             <FlatTree
@@ -269,6 +284,7 @@ function Viewer({
               search={debouncedSearchTerm}
               searchType={searchType}
               searchResult={searchResult}
+              filterMatches={filterMatches}
               expandedPaths={expandedPaths}
               onTogglePath={onTogglePath}
               showSizes={showSizes}

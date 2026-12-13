@@ -16,6 +16,7 @@ function FlatTree({
   search = '',
   searchType = 'both',
   searchResult,
+  filterMatches = false,
   expandedPaths = new Set(),
   onTogglePath,
   showSizes = false,
@@ -55,7 +56,7 @@ function FlatTree({
   );
 
   const displayRows = useMemo(() => {
-    if (!search) return rows;
+    if (!search || !filterMatches) return rows;
 
     const { matchingPaths, ancestorPaths } = computedSearchResult;
     const filtered = [];
@@ -95,7 +96,7 @@ function FlatTree({
     }
 
     return filtered;
-  }, [rows, search, computedSearchResult]);
+  }, [rows, search, filterMatches, computedSearchResult]);
 
   useEffect(() => {
     onRowCountChange?.(displayRows.length);
@@ -271,6 +272,7 @@ FlatTree.propTypes = {
     ancestorPaths: PropTypes.instanceOf(Set),
     totalResults: PropTypes.number,
   }),
+  filterMatches: PropTypes.bool,
   expandedPaths: PropTypes.instanceOf(Set),
   onTogglePath: PropTypes.func,
   showSizes: PropTypes.bool,

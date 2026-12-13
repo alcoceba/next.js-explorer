@@ -18,6 +18,10 @@ export default {
       options: ['keys', 'values', 'both'],
       description: 'Type of search to perform',
     },
+    filterMatches: {
+      control: 'boolean',
+      description: 'When true, hide non-matching branches; when false, highlight in full tree',
+    },
     expandedPaths: {
       control: false,
       description: 'Set of expanded paths',
@@ -203,9 +207,22 @@ export const SearchAutoExpandAndActiveMatch = {
     data: sampleData,
     search: 'john',
     searchType: 'both',
+    filterMatches: false,
     showSizes: false,
     expandedPaths: new Set(),
     activeMatchIndex: 1,
+  },
+};
+
+export const SearchFilteredMode = {
+  args: {
+    data: sampleData,
+    search: 'john',
+    searchType: 'both',
+    filterMatches: true,
+    showSizes: false,
+    expandedPaths: new Set(),
+    activeMatchIndex: 0,
   },
 };
 

@@ -44,14 +44,25 @@ describe('FlatTree Component', () => {
     expect(screen.queryByText('email')).not.toBeInTheDocument();
   });
 
-  it('should filter rows when search term is provided', () => {
-    render(<FlatTree data={mockData} search="name" expandedPaths={new Set()} />);
+  it('should keep full tree visible by default during search and highlight matches without hiding siblings', () => {
+    const { container } = render(
+      <FlatTree data={mockData} search="name" expandedPaths={new Set()} />
+    );
+    expect(screen.getByText('name')).toBeInTheDocument();
+    expect(screen.getByText('age')).toBeInTheDocument();
+    expect(container.querySelectorAll('mark').length).toBeGreaterThan(0);
+  });
+
+  it('should filter rows when filterMatches is true', () => {
+    render(<FlatTree data={mockData} search="name" filterMatches expandedPaths={new Set()} />);
     expect(screen.getByText('name')).toBeInTheDocument();
     expect(screen.queryByText('age')).not.toBeInTheDocument();
   });
 
-  it('should show parent when child matches search', () => {
-    render(<FlatTree data={mockData} search="email" expandedPaths={new Set(['user'])} />);
+  it('should show parent when child matches search in filter mode', () => {
+    render(
+      <FlatTree data={mockData} search="email" filterMatches expandedPaths={new Set(['user'])} />
+    );
     expect(screen.getByText('user')).toBeInTheDocument();
     expect(screen.getByText('email')).toBeInTheDocument();
   });
@@ -102,6 +113,7 @@ describe('FlatTree Component', () => {
         data={mockData}
         search="object"
         searchType="values"
+        filterMatches
         expandedPaths={new Set(['user'])}
       />
     );
@@ -159,9 +171,13 @@ describe('FlatTree Component', () => {
     expect(screen.getByText('}')).toBeInTheDocument();
   });
 
-  it('should not show results when search has no matches', () => {
-    render(<FlatTree data={mockData} search="xyz123" expandedPaths={new Set()} />);
-    // Should have no rows displayed with search term
+  it('should keep full tree visible when search has no matches in default mode and hide rows in filterMatches mode', () => {
+    const { rerender } = render(
+      <FlatTree data={mockData} search="xyz123" expandedPaths={new Set()} />
+    );
+    expect(screen.getByText('name')).toBeInTheDocument();
+
+    rerender(<FlatTree data={mockData} search="xyz123" filterMatches expandedPaths={new Set()} />);
     expect(screen.queryByText('name')).not.toBeInTheDocument();
   });
 
