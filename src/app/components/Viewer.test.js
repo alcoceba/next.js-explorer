@@ -18,6 +18,8 @@ jest.mock('../utils/config', () => {
     setPinnedTools: jest.fn(),
     getSearchRegex: jest.fn().mockResolvedValue({ searchRegex: false }),
     setSearchRegex: jest.fn().mockResolvedValue(),
+    getAiCopyBudget: jest.fn().mockResolvedValue('balanced'),
+    setAiCopyBudget: jest.fn().mockResolvedValue(),
   };
 });
 
@@ -57,6 +59,8 @@ describe('Viewer Component', () => {
     config.getPinnedTools.mockResolvedValue(['refresh', 'sort', 'sizes']);
     config.getSearchRegex.mockResolvedValue({ searchRegex: false });
     config.setSearchRegex.mockClear();
+    config.getAiCopyBudget.mockResolvedValue('balanced');
+    config.setAiCopyBudget.mockClear();
   });
 
   it('should render tree structure when json is provided', () => {
@@ -803,7 +807,7 @@ describe('Viewer Component', () => {
     expect(screen.getByText('1 / 1')).toBeInTheDocument();
   });
 
-  it('should forward onCopyAiSummary to both ControlBar Tools menu and PageInfo Inspector Drawer', async () => {
+  it('should forward AI copy summary result to both ControlBar Tools menu and PageInfo split button', async () => {
     const user = userEvent.setup();
     const onCopyAiSummary = jest.fn();
 
@@ -828,8 +832,100 @@ describe('Viewer Component', () => {
     await user.click(screen.getByRole('button', { name: /tools menu/i }));
     await user.click(screen.getByRole('menuitem', { name: /copy ai summary/i }));
     expect(onCopyAiSummary).toHaveBeenCalledTimes(1);
+    expect(onCopyAiSummary).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        budget: 'balanced',
+        markdown: expect.stringContaining('## Data Excerpt'),
+        estimatedTokens: expect.any(Number),
+      })
+    );
 
-    await user.click(screen.getByRole('button', { name: /copy ai summary \(\.md\)/i }));
+    const splitCopyBtn = screen.getByRole('button', { name: /copy ai context/i });
+    expect(splitCopyBtn).toHaveTextContent(/~\d+.*tok/);
+    await user.click(splitCopyBtn);
     expect(onCopyAiSummary).toHaveBeenCalledTimes(2);
+  });
+
+  it('should load persisted aiCopyBudget, persist changes, and apply focusContext across split button and Tools menu', async () => {
+    const user = userEvent.setup();
+    const onCopyAiSummary = jest.fn();
+    config.getAiCopyBudget.mockResolvedValueOnce('compact');
+
+    const json = {
+      pageProps: {
+        hero: { title: 'Featured Banner', subtitle: 'Sub' },
+        hiddenBranch: { secret: 'collapsed-value', count: 2 },
+      },
+    };
+
+    renderWithContext(
+      <Viewer
+        json={json}
+        expandedPaths={new Set(['pageProps', 'pageProps.hero'])}
+        onCopyJson={jest.fn()}
+        onCopyAiSummary={onCopyAiSummary}
+        onExport={jest.fn()}
+      />,
+      {
+        showPageInfo: true,
+        appData: {
+          nextjsRouter: ROUTER.Pages,
+          nextjsPagePath: '/home',
+          pageDataSize: 800,
+          pageDataKeys: 2,
+          nextjsPageData: json,
+        },
+      }
+    );
+
+    await waitFor(() => {
+      expect(config.getAiCopyBudget).toHaveBeenCalledTimes(1);
+    });
+
+    await user.click(screen.getByRole('button', { name: /copy ai context/i }));
+    expect(onCopyAiSummary).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        budget: 'compact',
+        markdown: expect.stringContaining('## Data Schema'),
+      })
+    );
+
+    // Switch budget to balanced and enable focus context (expanded nodes)
+    await user.click(screen.getByRole('button', { name: 'AI copy options' }));
+    await user.click(screen.getByRole('button', { name: /Balanced · ~2k tok/i }));
+    expect(config.setAiCopyBudget).toHaveBeenCalledWith('balanced');
+
+    await user.click(screen.getByRole('checkbox', { name: 'Only expanded nodes' }));
+
+    // Trigger via ControlBar Tools menu to verify shared active budget & focus context
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /copy ai summary/i }));
+
+    const focusedResult = onCopyAiSummary.mock.calls[onCopyAiSummary.mock.calls.length - 1][0];
+    expect(focusedResult.budget).toBe('balanced');
+    expect(focusedResult.markdown).toContain('## Focused Data Excerpt');
+    expect(focusedResult.markdown).toContain('"Featured Banner"');
+    expect(focusedResult.markdown).toContain('"hiddenBranch": "{2 keys}"');
+    expect(focusedResult.markdown).not.toContain('collapsed-value');
+
+    // Type an active search and verify focus checkbox switches to "Only search matches"
+    const searchInput = screen.getByPlaceholderText('Search keys and values...');
+    await user.type(searchInput, 'collapsed-value');
+    await waitFor(
+      () => {
+        expect(screen.getByText('1 / 1')).toBeInTheDocument();
+      },
+      { timeout: 1500 }
+    );
+
+    await user.click(screen.getByRole('button', { name: 'AI copy options' }));
+    expect(screen.getByRole('checkbox', { name: 'Only search matches' })).toBeChecked();
+
+    await user.click(screen.getByRole('button', { name: /copy ai context/i }));
+    const searchFocusedResult =
+      onCopyAiSummary.mock.calls[onCopyAiSummary.mock.calls.length - 1][0];
+    expect(searchFocusedResult.markdown).toContain('## Focused Data Excerpt');
+    expect(searchFocusedResult.markdown).toContain('"collapsed-value"');
+    expect(searchFocusedResult.markdown).toContain('"hero": "{2 keys}"');
   });
 });

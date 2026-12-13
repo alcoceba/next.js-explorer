@@ -1,5 +1,14 @@
 import { DEFAULT_SIZE, ROUTER } from '../../helpers/constants';
-import { buildAiSummary } from './aiSummary';
+import {
+  AI_COPY_BUDGET,
+  AI_COPY_BUDGET_OPTIONS,
+  buildAiSummary,
+  buildAiSummaryResult,
+  buildSchemaSummary,
+  estimateTokens,
+  formatTokenCount,
+  pruneJsonForBudget,
+} from './aiSummary';
 
 describe('buildAiSummary', () => {
   it('generates a complete compact Markdown snapshot for Pages Router', () => {
@@ -264,5 +273,308 @@ describe('buildAiSummary', () => {
       json: {},
     });
     expect(pagesWithEmptyJson).not.toContain('## Structure Summary');
+  });
+});
+
+describe('AI copy budget utilities', () => {
+  it('exposes budget constants, options, token estimation, and token formatting', () => {
+    expect(AI_COPY_BUDGET).toEqual({
+      COMPACT: 'compact',
+      BALANCED: 'balanced',
+      DETAILED: 'detailed',
+    });
+
+    expect(AI_COPY_BUDGET_OPTIONS).toEqual([
+      expect.objectContaining({
+        id: 'compact',
+        label: 'Compact',
+        approxTokens: '~500 tok',
+        maxChars: 2000,
+      }),
+      expect.objectContaining({
+        id: 'balanced',
+        label: 'Balanced',
+        approxTokens: '~2k tok',
+        maxChars: 8000,
+      }),
+      expect.objectContaining({
+        id: 'detailed',
+        label: 'Detailed',
+        approxTokens: '~8k tok',
+        maxChars: 32000,
+      }),
+    ]);
+
+    expect(estimateTokens('')).toBe(0);
+    expect(estimateTokens(null)).toBe(0);
+    expect(estimateTokens(undefined)).toBe(0);
+    expect(estimateTokens('abcd')).toBe(1);
+    expect(estimateTokens('abcde')).toBe(2);
+
+    expect(formatTokenCount(0)).toBe('~0 tok');
+    expect(formatTokenCount(-10)).toBe('~0 tok');
+    expect(formatTokenCount(Number.NaN)).toBe('~0 tok');
+    expect(formatTokenCount(420)).toBe('~420 tok');
+    expect(formatTokenCount(1000)).toBe('~1k tok');
+    expect(formatTokenCount(1840)).toBe('~1.8k tok');
+    expect(formatTokenCount(2000)).toBe('~2k tok');
+  });
+
+  it('buildSchemaSummary outlines nested types, array lengths, large string sizes, and enforces limits', () => {
+    expect(buildSchemaSummary(null)).toBe('');
+    expect(buildSchemaSummary(undefined)).toBe('');
+    expect(buildSchemaSummary({ a: 1 }, { maxChars: 0 })).toBe('');
+
+    const schema = buildSchemaSummary({
+      title: 'Hello',
+      count: 42,
+      active: true,
+      empty: null,
+      'special-key': {},
+      emptyList: [],
+      products: Array.from({ length: 48 }, (_, i) => ({
+        id: `p-${i}`,
+        html: 'x'.repeat(4200),
+      })),
+    });
+
+    expect(schema).toContain('title: string');
+    expect(schema).toContain('count: number');
+    expect(schema).toContain('active: boolean');
+    expect(schema).toContain('empty: null');
+    expect(schema).toContain('"special-key": {}');
+    expect(schema).toContain('emptyList: Array(0)');
+    expect(schema).toContain('products: Array(48) [{ id: string, html: string (4.2 Kb) }]');
+
+    // Circular reference safety
+    const circular = { name: 'loop' };
+    circular.self = circular;
+    expect(buildSchemaSummary(circular)).toContain('self: [Circular]');
+
+    // Depth and key caps + maxChars clamp
+    const wide = {};
+    for (let i = 0; i < 30; i++) {
+      wide[`field${i}`] = { nested: { deep: { leaf: 'val' } } };
+    }
+    const cappedSchema = buildSchemaSummary(wide, { maxDepth: 2, maxKeys: 5, maxChars: 180 });
+    expect(cappedSchema.length).toBeLessThanOrEqual(180);
+  });
+
+  it('pruneJsonForBudget truncates long strings, caps arrays/keys, and respects maxChars strictly', () => {
+    expect(pruneJsonForBudget(null)).toEqual({ text: '', truncated: false });
+    expect(pruneJsonForBudget({ a: 1 }, { maxChars: 0 })).toEqual({ text: '', truncated: true });
+
+    const data = {
+      bio: 'a'.repeat(1400),
+      items: [
+        { id: 1, label: 'first' },
+        { id: 2, label: 'second' },
+        { id: 3, label: 'third' },
+        { id: 4, label: 'fourth' },
+      ],
+      nested: { a: { b: { c: { d: 'too deep' } } } },
+    };
+
+    const pruned = pruneJsonForBudget(data, {
+      maxChars: 4000,
+      maxDepth: 3,
+      maxArrayItems: 2,
+      maxStringLen: 20,
+    });
+
+    expect(pruned.truncated).toBe(true);
+    expect(pruned.text).toContain(`${'a'.repeat(20)}... [1.4 Kb total]`);
+    expect(pruned.text).toContain('... (+2 more items)');
+    expect(pruned.text).not.toContain('"third"');
+    expect(pruned.text).toContain('{1 keys}');
+    expect(pruned.text.length).toBeLessThanOrEqual(4000);
+
+    // Huge payload strictly bounded by maxChars
+    const huge = {};
+    for (let i = 0; i < 200; i++) {
+      huge[`prop${i}`] = { text: `value-${i}-${'z'.repeat(100)}` };
+    }
+    const bounded = pruneJsonForBudget(huge, {
+      maxChars: 500,
+      maxDepth: 5,
+      maxArrayItems: 2,
+      maxStringLen: 80,
+      maxObjectKeys: 10,
+    });
+    expect(bounded.truncated).toBe(true);
+    expect(bounded.text.length).toBeLessThanOrEqual(500);
+  });
+
+  it('pruneJsonForBudget supports focusPaths for expanded nodes and search matches', () => {
+    const data = {
+      pageProps: {
+        title: 'Storefront',
+        user: { name: 'Ada Lovelace', role: 'admin' },
+        catalog: [
+          { id: 0, title: 'Zero' },
+          { id: 1, title: 'One' },
+          { id: 2, title: 'Needle Product' },
+        ],
+      },
+      extra: { a: 1, b: 2 },
+    };
+
+    // Expanded nodes mode: keeps primitives in expanded branch, collapses non-expanded subtrees
+    const expandedPruned = pruneJsonForBudget(data, {
+      maxChars: 4000,
+      focusPaths: new Set(['pageProps', 'pageProps.user']),
+    });
+    expect(expandedPruned.text).toContain('"title": "Storefront"');
+    expect(expandedPruned.text).toContain('"name": "Ada Lovelace"');
+    expect(expandedPruned.text).toContain('"catalog": "[3 items]"');
+    expect(expandedPruned.text).toContain('"extra": "{2 keys}"');
+
+    // Search focus mode: includes deep array match beyond maxArrayItems and collapses unrelated subtrees
+    const searchPruned = pruneJsonForBudget(data, {
+      maxChars: 4000,
+      maxArrayItems: 2,
+      focusPaths: new Set([
+        'pageProps',
+        'pageProps.catalog',
+        'pageProps.catalog.2',
+        'pageProps.catalog.2.title',
+      ]),
+      directMatchPaths: new Set(['pageProps.catalog.2.title']),
+      isSearchFocus: true,
+    });
+    expect(searchPruned.text).toContain('"Needle Product"');
+    expect(searchPruned.text).toContain('"user": "{2 keys}"');
+    expect(searchPruned.text).toContain('"extra": "{2 keys}"');
+    expect(searchPruned.text).not.toContain('"Ada Lovelace"');
+    expect(searchPruned.text).toContain('... (+2 more items)');
+  });
+});
+
+describe('buildAiSummaryResult budgets and focusContext', () => {
+  const buildLargePayload = () => {
+    const pageProps = {
+      hero: { title: 'Welcome', description: 'd'.repeat(500) },
+      products: Array.from({ length: 12 }, (_, idx) => ({
+        id: idx + 1,
+        name: `Item ${idx + 1}`,
+        body: 'b'.repeat(400),
+      })),
+    };
+    for (let i = 0; i < 12; i++) {
+      pageProps[`section${i}`] = { summary: `Section ${i}`, blob: 'x'.repeat(300) };
+    }
+    return { pageProps };
+  };
+
+  it('generates compact (schema), balanced (pruned JSON), and detailed (deep JSON) outputs within budgets', () => {
+    const json = buildLargePayload();
+    const appData = {
+      pageUrl: 'https://shop.example.com/catalog',
+      nextjsRouter: ROUTER.Pages,
+      nextjsVersion: '15.2.0',
+      reactVersion: '19.0.0',
+      pageDataSize: 18000,
+      nextjsPagePath: '/catalog',
+      nextjsPageData: json,
+    };
+
+    const compact = buildAiSummaryResult({ appData, json, budget: AI_COPY_BUDGET.COMPACT });
+    expect(compact.budget).toBe('compact');
+    expect(compact.markdown).toContain('## Data Schema');
+    expect(compact.markdown).not.toContain('## Data Excerpt');
+    expect(compact.markdown).toContain('products: Array(12)');
+    expect(compact.markdown.length).toBeLessThanOrEqual(2000);
+    expect(compact.estimatedTokens).toBe(estimateTokens(compact.markdown));
+
+    const balanced = buildAiSummaryResult({ appData, json, budget: AI_COPY_BUDGET.BALANCED });
+    expect(balanced.budget).toBe('balanced');
+    expect(balanced.markdown).toContain('## Data Excerpt');
+    expect(balanced.markdown).toContain('... (+10 more items)');
+    expect(balanced.markdown).toContain('[400 bytes total]');
+    expect(balanced.markdown.length).toBeLessThanOrEqual(8000);
+    expect(balanced.truncated).toBe(true);
+
+    const detailed = buildAiSummaryResult({ appData, json, budget: AI_COPY_BUDGET.DETAILED });
+    expect(detailed.budget).toBe('detailed');
+    expect(detailed.markdown).toContain('## Data Excerpt');
+    expect(detailed.markdown).toContain('... (+7 more items)');
+    expect(detailed.markdown.length).toBeLessThanOrEqual(32000);
+    expect(detailed.markdown.length).toBeGreaterThan(balanced.markdown.length);
+
+    // Invalid budget falls back cleanly to balanced
+    const fallback = buildAiSummaryResult({ appData, json, budget: 'unknown-preset' });
+    expect(fallback.budget).toBe('balanced');
+  });
+
+  it('adjusts client module limits per budget on App Router (10 / 20 / 40)', () => {
+    const chunks = Array.from({ length: 45 }, (_, idx) => ({
+      type: 'Module',
+      key: String(idx),
+      content: { id: `./components/Mod${idx}.js` },
+    }));
+    const appData = {
+      nextjsRouter: ROUTER.App,
+      nextjsPageData: chunks,
+    };
+
+    const compact = buildAiSummaryResult({ appData, json: chunks, budget: 'compact' });
+    expect(compact.markdown).toContain('...and 35 more');
+
+    const balanced = buildAiSummaryResult({ appData, json: chunks, budget: 'balanced' });
+    expect(balanced.markdown).toContain('...and 25 more');
+
+    const detailed = buildAiSummaryResult({ appData, json: chunks, budget: 'detailed' });
+    expect(detailed.markdown).toContain('...and 5 more');
+  });
+
+  it('supports focusContext with active search matches and with expandedPaths', () => {
+    const json = {
+      pageProps: {
+        hero: { title: 'Main Banner', subtitle: 'Sub' },
+        catalog: { count: 10, items: ['a', 'b', 'c'] },
+      },
+      meta: { env: 'prod', version: 1 },
+    };
+    const appData = {
+      nextjsRouter: ROUTER.Pages,
+      nextjsPagePath: '/',
+      nextjsPageData: json,
+    };
+
+    const searchFocused = buildAiSummaryResult({
+      appData,
+      json,
+      budget: 'balanced',
+      focusContext: true,
+      searchMatchingPaths: new Set(['pageProps.hero.title']),
+      searchAncestorPaths: new Set(['pageProps', 'pageProps.hero']),
+    });
+    expect(searchFocused.markdown).toContain('## Focused Data Excerpt');
+    expect(searchFocused.markdown).toContain('"Main Banner"');
+    expect(searchFocused.markdown).toContain('"catalog": "{2 keys}"');
+    expect(searchFocused.markdown).toContain('"meta": "{2 keys}"');
+    expect(searchFocused.markdown).not.toContain('"Sub"');
+
+    const expandedFocused = buildAiSummaryResult({
+      appData,
+      json,
+      budget: 'balanced',
+      focusContext: true,
+      expandedPaths: new Set(['pageProps']),
+    });
+    expect(expandedFocused.markdown).toContain('## Focused Data Excerpt');
+    expect(expandedFocused.markdown).toContain('"hero": "{2 keys}"');
+    expect(expandedFocused.markdown).toContain('"catalog": "{2 keys}"');
+    expect(expandedFocused.markdown).toContain('"meta": "{2 keys}"');
+
+    const compactFocused = buildAiSummaryResult({
+      appData,
+      json,
+      budget: 'compact',
+      focusContext: true,
+      expandedPaths: new Set(['pageProps']),
+    });
+    expect(compactFocused.markdown).toContain('## Data Schema');
+    expect(compactFocused.markdown).toContain('hero: {2 keys}');
   });
 });

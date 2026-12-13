@@ -13,11 +13,16 @@ import HelpCircleIcon from '../icons/HelpCircleIcon';
 import { Context } from '../context/context';
 import { SetShowPageInfo, SetIsSearching } from '../context/actions';
 import {
+  DEFAULT_AI_COPY_BUDGET,
+  getAiCopyBudget,
   getSearchRegex,
   getShowInspector,
+  sanitizeAiCopyBudget,
+  setAiCopyBudget,
   setSearchRegex,
   setShowInspector,
 } from '../utils/config';
+import { buildAiSummaryResult } from '../utils/aiSummary';
 import { formatSize, getValueByteSize } from '../utils/object';
 import { ROUTER, SORT_MODE, THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
 import * as styles from './Viewer.module.css';
@@ -114,9 +119,12 @@ function Viewer({
   const [filterMatches, setFilterMatches] = useState(false);
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const [flightHelpOpen, setFlightHelpOpen] = useState(false);
+  const [aiCopyBudget, setAiCopyBudgetState] = useState(DEFAULT_AI_COPY_BUDGET);
+  const [aiCopyFocusContext, setAiCopyFocusContext] = useState(false);
   const searchInputRef = useRef(null);
   const hasUserToggledInspectorRef = useRef(false);
   const hasUserModifiedRegexRef = useRef(false);
+  const hasUserModifiedAiBudgetRef = useRef(false);
   const [{ showPageInfo, showSizes, appData, sortMode = SORT_MODE.ORIGINAL }, dispatch] =
     useContext(Context);
   const isAppRouter = appData?.nextjsRouter === ROUTER.App;
@@ -147,6 +155,32 @@ function Viewer({
     setSearchRegex(enabled);
   }, []);
 
+  const handleAiCopyBudgetChange = useCallback((nextBudget) => {
+    hasUserModifiedAiBudgetRef.current = true;
+    const sanitized = sanitizeAiCopyBudget(nextBudget);
+    setAiCopyBudgetState(sanitized);
+    setAiCopyBudget(sanitized);
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadAiCopyBudget = async () => {
+      try {
+        const storedBudget = await getAiCopyBudget();
+        if (mounted && !hasUserModifiedAiBudgetRef.current) {
+          setAiCopyBudgetState(sanitizeAiCopyBudget(storedBudget));
+        }
+      } catch {
+        // Keep default AI copy budget if storage is unavailable
+      }
+    };
+
+    loadAiCopyBudget();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   useEffect(() => {
     let mounted = true;
     const loadSearchRegex = async () => {
@@ -174,6 +208,66 @@ function Viewer({
     () => searchJson(json, debouncedSearchTerm, searchType, { useRegex }),
     [json, debouncedSearchTerm, searchType, useRegex]
   );
+
+  const hasActiveSearch = Boolean(debouncedSearchTerm && !searchResult.error);
+  const activeExpandedPaths = aiCopyFocusContext && !hasActiveSearch ? expandedPaths : null;
+  const activeSearchMatchingPaths =
+    aiCopyFocusContext && hasActiveSearch ? searchResult.matchingPaths : null;
+  const activeSearchAncestorPaths =
+    aiCopyFocusContext && hasActiveSearch ? searchResult.ancestorPaths : null;
+
+  const aiSummaryPreview = useMemo(() => {
+    if (isEmpty || !onCopyAiSummary) return null;
+    return buildAiSummaryResult({
+      appData,
+      json,
+      flightViewMode,
+      budget: aiCopyBudget,
+      focusContext: aiCopyFocusContext,
+      expandedPaths: activeExpandedPaths,
+      searchMatchingPaths: activeSearchMatchingPaths,
+      searchAncestorPaths: activeSearchAncestorPaths,
+    });
+  }, [
+    isEmpty,
+    onCopyAiSummary,
+    appData,
+    json,
+    flightViewMode,
+    aiCopyBudget,
+    aiCopyFocusContext,
+    activeExpandedPaths,
+    activeSearchMatchingPaths,
+    activeSearchAncestorPaths,
+  ]);
+
+  const handleCopyAiSummary = useCallback(() => {
+    if (!onCopyAiSummary) return;
+    onCopyAiSummary(
+      aiSummaryPreview ||
+        buildAiSummaryResult({
+          appData,
+          json,
+          flightViewMode,
+          budget: aiCopyBudget,
+          focusContext: aiCopyFocusContext,
+          expandedPaths: activeExpandedPaths,
+          searchMatchingPaths: activeSearchMatchingPaths,
+          searchAncestorPaths: activeSearchAncestorPaths,
+        })
+    );
+  }, [
+    onCopyAiSummary,
+    aiSummaryPreview,
+    appData,
+    json,
+    flightViewMode,
+    aiCopyBudget,
+    aiCopyFocusContext,
+    activeExpandedPaths,
+    activeSearchMatchingPaths,
+    activeSearchAncestorPaths,
+  ]);
 
   const totalResults = searchResult.totalResults;
   const showFilterEmptyState = Boolean(
@@ -354,7 +448,7 @@ function Viewer({
             <ControlBar
               onExport={onExport}
               onCopy={onCopyJson}
-              onCopyAiSummary={onCopyAiSummary}
+              onCopyAiSummary={onCopyAiSummary ? handleCopyAiSummary : undefined}
               onShowInfo={handleToggleInspector}
               onExpandAll={onExpandAll}
               onCollapseAll={onCollapseAll}
@@ -405,7 +499,13 @@ function Viewer({
             <PageInfo
               onSelectHotspot={handleSelectHotspot}
               onCopy={onCopy}
-              onCopyAiSummary={onCopyAiSummary}
+              onCopyAiSummary={onCopyAiSummary ? handleCopyAiSummary : undefined}
+              aiCopyBudget={aiCopyBudget}
+              onAiCopyBudgetChange={handleAiCopyBudgetChange}
+              aiCopyFocusContext={aiCopyFocusContext}
+              onAiCopyFocusContextChange={setAiCopyFocusContext}
+              aiEstimatedTokens={aiSummaryPreview?.estimatedTokens ?? null}
+              hasActiveSearch={hasActiveSearch}
             />
           </Drawer>
         )}
