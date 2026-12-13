@@ -720,7 +720,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(exports[1].content).toContain('\n  ');
     });
 
-    it('virtualizes large trees with smart initial expansion, bounded DOM rows, and smooth scrolling', async () => {
+    it('opens large trees fully expanded by default while keeping virtualized DOM rows bounded', async () => {
       const { page, previousExplorerUrls } = await openFixtureAndTrigger(
         browser,
         server.baseUrl,
@@ -728,13 +728,6 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       );
       trackPage(page);
       const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
-      await waitForText(explorerPage, 'aaaSummary');
-
-      // Smart initial expansion keeps deep nested nodes collapsed for large payloads (>500 nodes)
-      const initialBody = await explorerPage.evaluate(() => document.body.innerText);
-      expect(initialBody).not.toContain('deep-nested-leaf');
-
-      await clickToolAction(explorerPage, 'Expand all');
       await waitForText(explorerPage, 'deep-nested-leaf');
 
       const expandedMetrics = await explorerPage.evaluate(() => {
@@ -746,7 +739,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
         };
       });
       expect(expandedMetrics.mountedRows).toBeGreaterThan(10);
-      expect(expandedMetrics.mountedRows).toBeLessThan(120);
+      expect(expandedMetrics.mountedRows).toBeLessThan(100);
       expect(expandedMetrics.scrollHeight).toBeGreaterThan(50000);
 
       await scrollTreeToBottom(explorerPage);
@@ -763,7 +756,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
           hasTopLeaf: document.body.innerText.includes('deep-nested-leaf'),
         };
       });
-      expect(scrolledState.mountedRows).toBeLessThan(120);
+      expect(scrolledState.mountedRows).toBeLessThan(100);
       expect(scrolledState.lineNum).toBeGreaterThan(5000);
       expect(scrolledState.hasTopLeaf).toBe(false);
 
@@ -781,6 +774,9 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await clickByAriaLabel(explorerPage, 'Collapse all');
       await waitForText(explorerPage, 'pageProps');
       await waitForNoText(explorerPage, 'deep-nested-leaf');
+
+      await clickToolAction(explorerPage, 'Expand all');
+      await waitForText(explorerPage, 'deep-nested-leaf');
     });
 
     it('refreshes page data in place from source tab and handles closed source tab gracefully', async () => {

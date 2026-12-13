@@ -1,4 +1,5 @@
 import {
+  DEFAULT_AUTO_EXPAND_MAX_NODES,
   flattenJson,
   formatJsonPath,
   getAllPaths,
@@ -198,13 +199,28 @@ describe('FlatTree Utils', () => {
   });
 
   describe('getInitialExpandedPaths', () => {
-    it('should expand all paths when node count is within threshold', () => {
+    it('should use 50000 as the default safety threshold and fully expand large realistic payloads', () => {
+      expect(DEFAULT_AUTO_EXPAND_MAX_NODES).toBe(50000);
+
+      const realisticLargeData = {
+        sectionA: { nested: { leaf: 'visible-by-default' } },
+        catalog: Array.from({ length: 1500 }, (_, i) => ({ sku: `item_${i}`, price: i })),
+      };
+      const result = getInitialExpandedPaths(realisticLargeData);
+      expect(result.has('sectionA')).toBe(true);
+      expect(result.has('sectionA.nested')).toBe(true);
+      expect(result.has('catalog')).toBe(true);
+      expect(result.has('catalog.0')).toBe(true);
+      expect(result.has('catalog.1499')).toBe(true);
+    });
+
+    it('should expand all paths when node count is within custom threshold', () => {
       const result = getInitialExpandedPaths(mockData, 50);
       expect(result.has('user')).toBe(true);
       expect(result.has('user.profile')).toBe(true);
     });
 
-    it('should expand only first-level paths when node count exceeds threshold', () => {
+    it('should fall back to first-level paths when node count exceeds maxNodes safety limit', () => {
       const largeData = {
         sectionA: { nested: { leaf: 'hidden-initially' } },
         items: Array.from({ length: 600 }, (_, i) => ({ id: i })),
@@ -216,8 +232,54 @@ describe('FlatTree Utils', () => {
       expect(result.has('items.0')).toBe(false);
     });
 
-    it('should return empty set for null or non-object data', () => {
+    it('should match getAllPaths exactly across mixed objects, arrays, and empty containers', () => {
+      const mixed = {
+        emptyObj: {},
+        emptyArr: [],
+        nested: { list: [{ a: 1 }, []], leaf: 'ok' },
+      };
+      expect(getInitialExpandedPaths(mixed)).toEqual(getAllPaths(mixed));
+
+      const topArray = [{ item: { x: 1 } }, []];
+      expect(getInitialExpandedPaths(topArray)).toEqual(getAllPaths(topArray));
+    });
+
+    it('should respect the exact inclusive maxNodes boundary and maxNodes === 0', () => {
+      // mockData has 6 total nodes: name, age, user, email, profile, bio
+      expect(getInitialExpandedPaths(mockData, 6)).toEqual(getAllPaths(mockData));
+      expect(getInitialExpandedPaths(mockData, 5)).toEqual(getFirstLevelPaths(mockData));
+      expect(getInitialExpandedPaths(mockData, 0)).toEqual(getFirstLevelPaths(mockData));
+      expect(getInitialExpandedPaths({}, 0).size).toBe(0);
+      expect(getInitialExpandedPaths([], 0).size).toBe(0);
+    });
+
+    it('should fall back safely on extreme payloads (> 50000 nodes), wide roots, and deep nesting', () => {
+      const extremePayload = {
+        sectionA: { nested: { leaf: 'hidden' } },
+        items: new Array(50001).fill(0),
+      };
+      const extremeResult = getInitialExpandedPaths(extremePayload);
+      expect(extremeResult).toEqual(getFirstLevelPaths(extremePayload));
+
+      const wideRoot = Array.from({ length: 12 }, (_, i) => ({ id: i }));
+      expect(getInitialExpandedPaths(wideRoot, 10).size).toBe(0);
+
+      let deep = { leaf: 'bottom' };
+      for (let i = 0; i < 400; i++) {
+        deep = { child: deep };
+      }
+      const deepResult = getInitialExpandedPaths(deep);
+      expect(deepResult).toEqual(getFirstLevelPaths(deep));
+    });
+
+    it('should return empty set for null, primitives, and empty containers', () => {
       expect(getInitialExpandedPaths(null).size).toBe(0);
+      expect(getInitialExpandedPaths(undefined).size).toBe(0);
+      expect(getInitialExpandedPaths('str').size).toBe(0);
+      expect(getInitialExpandedPaths(123).size).toBe(0);
+      expect(getInitialExpandedPaths(true).size).toBe(0);
+      expect(getInitialExpandedPaths({}).size).toBe(0);
+      expect(getInitialExpandedPaths([]).size).toBe(0);
     });
   });
 

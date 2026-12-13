@@ -207,40 +207,74 @@ export function getFirstLevelPaths(data) {
   return paths;
 }
 
-export const DEFAULT_AUTO_EXPAND_MAX_NODES = 500;
+export const DEFAULT_AUTO_EXPAND_MAX_NODES = 50000;
+const MAX_AUTO_EXPAND_DEPTH = 256;
 
 /**
- * Returns all expandable paths for small/medium payloads, or only first-level paths
- * when total node count exceeds maxNodes to keep initial rendering fast.
+ * Returns all expandable paths by default so normal and large Next.js payloads open fully expanded,
+ * falling back safely only on extreme payloads (node count > maxNodes or pathological nesting depth).
+ * Uses an iterative stack and single-pass key inspection to avoid stack overflows and extra allocations.
  * @param {object|array} data - The JSON data
- * @param {number} maxNodes - Maximum total nodes before falling back to first-level expansion
+ * @param {number} maxNodes - Maximum total nodes before falling back
  * @returns {Set} Set of initial expanded paths
  */
 export function getInitialExpandedPaths(data, maxNodes = DEFAULT_AUTO_EXPAND_MAX_NODES) {
   if (!data || typeof data !== 'object') return new Set();
 
-  let count = 0;
-  let exceeded = false;
+  const limit = Number.isFinite(maxNodes) ? maxNodes : DEFAULT_AUTO_EXPAND_MAX_NODES;
+  const rootIsArray = Array.isArray(data);
+  const rootKeys = rootIsArray ? null : Object.keys(data);
+  const rootLength = rootIsArray ? data.length : rootKeys.length;
 
-  const countNodes = (obj) => {
-    if (exceeded || !obj || typeof obj !== 'object') return;
-    const values = Array.isArray(obj) ? obj : Object.values(obj);
-    for (let i = 0; i < values.length; i++) {
+  if (rootLength === 0) return new Set();
+  if (rootLength > limit) {
+    return limit <= 0 ? getFirstLevelPaths(data) : new Set();
+  }
+
+  const paths = new Set();
+  let count = 0;
+  const stack = [{ obj: data, parentPath: '', depth: 0, keys: rootKeys, isArray: rootIsArray }];
+
+  while (stack.length > 0) {
+    const { obj, parentPath, depth, keys, isArray } = stack.pop();
+    const len = isArray ? obj.length : keys.length;
+    const childrenToPush = [];
+
+    for (let i = 0; i < len; i++) {
       count++;
-      if (count > maxNodes) {
-        exceeded = true;
-        return;
+      if (count > limit) {
+        return getFirstLevelPaths(data);
       }
-      const val = values[i];
+
+      const key = isArray ? i : keys[i];
+      const val = obj[key];
       if (val !== null && typeof val === 'object') {
-        countNodes(val);
-        if (exceeded) return;
+        const valIsArray = Array.isArray(val);
+        const valKeys = valIsArray ? null : Object.keys(val);
+        const valLen = valIsArray ? val.length : valKeys.length;
+        if (valLen > 0) {
+          if (depth + 1 > MAX_AUTO_EXPAND_DEPTH) {
+            return getFirstLevelPaths(data);
+          }
+          const path = parentPath ? `${parentPath}.${key}` : String(key);
+          paths.add(path);
+          childrenToPush.push({
+            obj: val,
+            parentPath: path,
+            depth: depth + 1,
+            keys: valKeys,
+            isArray: valIsArray,
+          });
+        }
       }
     }
-  };
 
-  countNodes(data);
-  return exceeded ? getFirstLevelPaths(data) : getAllPaths(data);
+    for (let i = childrenToPush.length - 1; i >= 0; i--) {
+      stack.push(childrenToPush[i]);
+    }
+  }
+
+  return paths;
 }
 
 const isSearchablePrimitive = (value) =>

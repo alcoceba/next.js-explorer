@@ -230,7 +230,7 @@ describe('App Component', () => {
     });
   });
 
-  it('should initially expand only first-level paths for large payloads and allow Expand All', async () => {
+  it('should initially expand large realistic payloads fully by default and support Collapse/Expand All', async () => {
     const user = userEvent.setup();
     helpers.getContext.mockResolvedValueOnce({
       next: {
@@ -242,7 +242,7 @@ describe('App Component', () => {
           assetPrefix: '',
           props: {
             pageProps: {
-              summary: { deepMarker: 'initially-collapsed-leaf' },
+              summary: { deepMarker: 'visible-on-load' },
               catalog: Array.from({ length: 600 }, (_, i) => ({ id: i })),
             },
           },
@@ -254,15 +254,16 @@ describe('App Component', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText('summary')).toBeInTheDocument();
+      expect(screen.getByText('"visible-on-load"')).toBeInTheDocument();
     });
 
-    // First-level 'pageProps' is expanded showing 'summary', but deeper 'summary.deepMarker' is collapsed
-    expect(screen.queryByText('"initially-collapsed-leaf"')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /tools menu/i }));
+    await user.click(screen.getByRole('menuitem', { name: /collapse all/i }));
+    expect(screen.queryByText('"visible-on-load"')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /tools menu/i }));
     await user.click(screen.getByRole('menuitem', { name: /expand all/i }));
-    expect(screen.getByText('"initially-collapsed-leaf"')).toBeInTheDocument();
+    expect(screen.getByText('"visible-on-load"')).toBeInTheDocument();
   });
 
   it('should refresh page data in place and show confirmation toast on success', async () => {

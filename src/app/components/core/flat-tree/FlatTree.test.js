@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import FlatTree from './FlatTree';
+import { getInitialExpandedPaths } from './utils';
 
 describe('FlatTree Component', () => {
   const mockData = {
@@ -204,6 +205,34 @@ describe('FlatTree Component', () => {
 
       const renderedItems = screen.getAllByText(/^item_\d+$/);
       expect(renderedItems.length).toBeLessThan(100);
+    });
+
+    it('should keep fewer than 100 mounted DOM rows when a 10,000-row tree opens fully expanded', () => {
+      const hugeData = {
+        items: Array.from({ length: 2500 }, (_, i) => ({
+          id: i,
+          name: `item_${i}`,
+        })),
+      };
+      const expandedPaths = getInitialExpandedPaths(hugeData);
+      expect(expandedPaths.has('items')).toBe(true);
+      expect(expandedPaths.has('items.2499')).toBe(true);
+
+      const onRowCountChange = jest.fn();
+      render(
+        <FlatTree
+          data={hugeData}
+          expandedPaths={expandedPaths}
+          rowHeight={22}
+          overscan={10}
+          onRowCountChange={onRowCountChange}
+        />
+      );
+
+      expect(onRowCountChange).toHaveBeenLastCalledWith(10002);
+      const viewport = screen.getByTestId('flat-tree-viewport');
+      expect(viewport.children.length).toBeGreaterThan(10);
+      expect(viewport.children.length).toBeLessThan(100);
     });
 
     it('should reveal distant rows with accurate line numbers when scrolled', () => {
