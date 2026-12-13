@@ -3,7 +3,6 @@ import {
   SetTheme,
   SetShowSizes,
   SetIsCollapsed,
-  SetShowPageInfo,
   SetIsInit,
   SetAppData,
   ToggleExpandedPath,
@@ -18,7 +17,6 @@ describe('Context Reducer', () => {
     theme: THEME.Dark,
     showSizes: false,
     isCollapsed: false,
-    showPageInfo: false,
     isInit: false,
     appData: {},
     expandedPaths: new Set(['root']),
@@ -47,11 +45,8 @@ describe('Context Reducer', () => {
     expect(newState.isCollapsed).toBe(2);
   });
 
-  it('should handle SET_SHOW_PAGE_INFO, SET_IS_INIT, SET_APP_DATA, SET_IS_SEARCHING', () => {
-    let state = reducer(initialState, SetShowPageInfo(true));
-    expect(state.showPageInfo).toBe(true);
-
-    state = reducer(state, SetIsInit(true));
+  it('should handle SET_IS_INIT, SET_APP_DATA, SET_IS_SEARCHING, and SET_SORT_MODE', () => {
+    let state = reducer(initialState, SetIsInit(true));
     expect(state.isInit).toBe(true);
 
     state = reducer(state, SetAppData({ nextjsVersion: '15.0.0' }));

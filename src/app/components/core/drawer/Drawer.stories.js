@@ -13,6 +13,10 @@ export default {
     title: { control: 'text' },
     width: { control: 'number' },
     closeLabel: { control: 'text' },
+    resizable: { control: 'boolean' },
+    minWidth: { control: 'number' },
+    maxWidth: { control: 'number' },
+    defaultWidth: { control: 'number' },
   },
 };
 
@@ -48,4 +52,47 @@ export const DockedDesktop = {
     width: 340,
   },
   render: (args) => <DockedDesktopDemo {...args} />,
+};
+
+function PermanentResizableDemo(args) {
+  const [width, setWidth] = React.useState(args.width ?? 340);
+  return (
+    <div
+      style={{
+        position: 'relative',
+        display: 'flex',
+        height: '420px',
+        background: 'var(--color-bg-editor)',
+      }}
+    >
+      <div style={{ flex: 1, padding: '1rem', color: 'var(--color-text)' }}>
+        <p>Permanent docked inspector ({width}px wide).</p>
+        <p>Drag the left edge, double-click it to reset, or use ArrowLeft / ArrowRight / Home.</p>
+      </div>
+      <Drawer
+        {...args}
+        open
+        resizable
+        width={width}
+        onWidthChange={setWidth}
+        onWidthCommit={setWidth}
+      >
+        <p>Payload: 148.2 KB</p>
+        <p>Chunks: 64</p>
+      </Drawer>
+    </div>
+  );
+}
+
+export const PermanentResizable = {
+  args: {
+    open: true,
+    title: 'Page Inspector',
+    width: 340,
+    minWidth: 240,
+    maxWidth: 640,
+    defaultWidth: 340,
+    resizable: true,
+  },
+  render: (args) => <PermanentResizableDemo {...args} />,
 };

@@ -3,6 +3,7 @@
 }
 
 .drawer {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -15,6 +16,40 @@
   color: var(--color-text);
   font-family: var(--font-sans);
   overflow: hidden;
+}
+
+.handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 2;
+  touch-action: none;
+  user-select: none;
+  background-color: transparent;
+}
+
+.handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 2px;
+  background-color: transparent;
+  transition: background-color 0.15s ease;
+}
+
+.handle:hover::after,
+.handle:focus-visible::after,
+.resizing::after {
+  background-color: var(--color-accent);
+}
+
+.handle:focus-visible {
+  outline: none;
 }
 
 .header {
@@ -86,7 +121,7 @@
     z-index: 39;
   }
 
-  .drawer {
+  .drawer:not(.permanent) {
     position: absolute;
     top: 0;
     right: 0;
@@ -95,5 +130,22 @@
     width: min(var(--drawer-width, 340px), calc(100% - 24px));
     box-shadow: -8px 0 24px var(--color-shadow);
     z-index: 40;
+  }
+}
+
+@media (width < 768px) {
+  .permanent {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: 45vh;
+    border-left: none;
+    border-top: 1px solid var(--color-border);
+    box-shadow: none;
+  }
+
+  .permanent .handle {
+    display: none;
   }
 }

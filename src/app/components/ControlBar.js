@@ -19,7 +19,6 @@ import CollapseIcon from '../icons/CollapseIcon';
 import CopyIcon from '../icons/CopyIcon';
 import DownloadIcon from '../icons/DownloadIcon';
 import ExpandIcon from '../icons/ExpandIcon';
-import PanelRightIcon from '../icons/PanelRightIcon';
 import PinIcon from '../icons/PinIcon';
 import RefreshIcon from '../icons/RefreshIcon';
 import SizesIcon from '../icons/SizesIcon';
@@ -51,13 +50,12 @@ function ControlBar({
   onExport,
   onCopy,
   onCopyAiSummary,
-  onShowInfo,
   onExpandAll,
   onCollapseAll,
   onRefresh,
   isRefreshing = false,
 }) {
-  const [{ showSizes, isSearching, showPageInfo, sortMode = SORT_MODE.ORIGINAL }, dispatch] =
+  const [{ showSizes, isSearching, sortMode = SORT_MODE.ORIGINAL }, dispatch] =
     React.useContext(Context);
   const [toolsOpen, setToolsOpen] = React.useState(false);
   const [pinnedTools, setPinnedToolsState] = React.useState(DEFAULT_PINNED_TOOLS);
@@ -348,23 +346,6 @@ function ControlBar({
           {exportTools.map(renderMenuRow)}
         </div>
       </Popover>
-
-      {onShowInfo && (
-        <Tooltip
-          content={showPageInfo ? 'Close inspector panel' : 'Open inspector panel'}
-          position={Position.BOTTOM}
-        >
-          <Button
-            onClick={onShowInfo}
-            ariaLabel="Toggle inspector"
-            aria-expanded={Boolean(showPageInfo)}
-            variant={showPageInfo ? Variant.ACCENT : Variant.DEFAULT}
-          >
-            <PanelRightIcon />
-            <span>Inspector</span>
-          </Button>
-        </Tooltip>
-      )}
     </div>
   );
 }
@@ -373,7 +354,6 @@ ControlBar.propTypes = {
   onCopy: PropTypes.func.isRequired,
   onCopyAiSummary: PropTypes.func,
   onExport: PropTypes.func.isRequired,
-  onShowInfo: PropTypes.func,
   onExpandAll: PropTypes.func,
   onCollapseAll: PropTypes.func,
   onRefresh: PropTypes.func,

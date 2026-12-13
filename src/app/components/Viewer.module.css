@@ -103,3 +103,14 @@
 .critical {
   color: var(--color-critical);
 }
+
+@media (width < 768px) {
+  .workspace {
+    flex-direction: column;
+  }
+
+  .treeWrapper {
+    height: auto;
+    min-height: 200px;
+  }
+}

@@ -2,7 +2,6 @@ import {
   SET_IS_COLLAPSED,
   SET_SHOW_SIZES,
   SET_THEME,
-  SET_SHOW_PAGE_INFO,
   SET_IS_INIT,
   SET_APP_DATA,
   TOGGLE_EXPANDED_PATH,
@@ -18,7 +17,6 @@ const reducer = (state, action) => {
     case SET_THEME:
     case SET_SHOW_SIZES:
     case SET_IS_COLLAPSED:
-    case SET_SHOW_PAGE_INFO:
     case SET_IS_INIT:
     case SET_APP_DATA:
     case SET_EXPANDED_PATHS:

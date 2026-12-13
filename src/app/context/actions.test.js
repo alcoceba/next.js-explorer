@@ -2,7 +2,6 @@ import {
   SET_THEME,
   SET_SHOW_SIZES,
   SET_IS_COLLAPSED,
-  SET_SHOW_PAGE_INFO,
   SET_IS_INIT,
   SET_APP_DATA,
   TOGGLE_EXPANDED_PATH,
@@ -12,7 +11,6 @@ import {
   SetTheme,
   SetShowSizes,
   SetIsCollapsed,
-  SetShowPageInfo,
   SetIsInit,
   SetAppData,
   ToggleExpandedPath,
@@ -53,13 +51,6 @@ describe('Context Actions', () => {
     expect(SetIsCollapsed(false)).toEqual({
       type: SET_IS_COLLAPSED,
       data: { isCollapsed: false },
-    });
-  });
-
-  it('should create SET_SHOW_PAGE_INFO action', () => {
-    expect(SetShowPageInfo(true)).toEqual({
-      type: SET_SHOW_PAGE_INFO,
-      data: { showPageInfo: true },
     });
   });
 

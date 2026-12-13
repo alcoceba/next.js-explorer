@@ -22,7 +22,6 @@ describe('ControlBar Component', () => {
   const mockContextValue = {
     theme: 'dark',
     showSizes: false,
-    showPageInfo: false,
     isCollapsed: false,
     appData: {
       nextjsRouter: ROUTER.App,
@@ -46,22 +45,15 @@ describe('ControlBar Component', () => {
     getPinnedTools.mockResolvedValue(['refresh', 'sort', 'sizes']);
   });
 
-  it('renders only default pinned tools (Refresh, Sort, Sizes), Tools menu, and Inspector on toolbar', async () => {
+  it('renders only default pinned tools (Refresh, Sort, Sizes) and Tools menu without an Inspector toggle button', async () => {
     getShowSizes.mockResolvedValueOnce({ sizes: true });
-    renderWithContext(
-      <ControlBar
-        onCopy={jest.fn()}
-        onExport={jest.fn()}
-        onShowInfo={jest.fn()}
-        onRefresh={jest.fn()}
-      />
-    );
+    renderWithContext(<ControlBar onCopy={jest.fn()} onExport={jest.fn()} onRefresh={jest.fn()} />);
 
     expect(screen.getByRole('button', { name: /refresh page data/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /sort: original/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /show sizes|hide sizes/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /tools menu/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /toggle inspector/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /toggle inspector/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /copy JSON/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /export raw/i })).not.toBeInTheDocument();
 
@@ -85,41 +77,6 @@ describe('ControlBar Component', () => {
       </Context.Provider>
     );
     expect(screen.getByRole('button', { name: /hide sizes/i })).toBeInTheDocument();
-  });
-
-  it('renders Inspector toggle button for both routers when onShowInfo is provided', async () => {
-    const onShowInfo = jest.fn();
-    const user = userEvent.setup();
-
-    const { rerender } = renderWithContext(
-      <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onShowInfo={onShowInfo} />
-    );
-    const appInfoButton = screen.getByRole('button', { name: /toggle inspector/i });
-    expect(appInfoButton).toHaveAttribute('aria-expanded', 'false');
-    await user.click(appInfoButton);
-    expect(onShowInfo).toHaveBeenCalledTimes(1);
-
-    const pagesContext = {
-      ...mockContextValue,
-      showPageInfo: true,
-      appData: { ...mockContextValue.appData, nextjsRouter: ROUTER.Pages },
-    };
-    rerender(
-      <Context.Provider value={[pagesContext, mockDispatch]}>
-        <ControlBar onCopy={jest.fn()} onExport={jest.fn()} onShowInfo={onShowInfo} />
-      </Context.Provider>
-    );
-    expect(screen.getByRole('button', { name: /toggle inspector/i })).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
-
-    rerender(
-      <Context.Provider value={[pagesContext, mockDispatch]}>
-        <ControlBar onCopy={jest.fn()} onExport={jest.fn()} />
-      </Context.Provider>
-    );
-    expect(screen.queryByRole('button', { name: /toggle inspector/i })).not.toBeInTheDocument();
   });
 
   it('opens Tools menu and executes tree, copy, export, and refresh actions', async () => {

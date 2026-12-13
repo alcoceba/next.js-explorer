@@ -16,15 +16,26 @@ export const sanitizePinnedTools = (ids) => {
   return PINNABLE_TOOL_IDS.filter((id) => unique.has(id));
 };
 
+export const DEFAULT_INSPECTOR_WIDTH = 340;
+export const MIN_INSPECTOR_WIDTH = 240;
+export const MAX_INSPECTOR_WIDTH = 640;
+
+export const sanitizeInspectorWidth = (value) => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return DEFAULT_INSPECTOR_WIDTH;
+  }
+  return Math.round(Math.min(MAX_INSPECTOR_WIDTH, Math.max(MIN_INSPECTOR_WIDTH, value)));
+};
+
 export const getTheme = async () => browser.storage.local.get('theme');
 export const setTheme = async (theme) => browser.storage.local.set({ theme });
 
 export const getShowSizes = async () => browser.storage.local.get('sizes');
 export const setShowSizes = async (sizes) => browser.storage.local.set({ sizes });
 
-export const getShowInspector = async () => browser.storage.local.get('showInspector');
-export const setShowInspector = async (showInspector) =>
-  browser.storage.local.set({ showInspector });
+export const getInspectorWidth = async () => browser.storage.local.get('inspectorWidth');
+export const setInspectorWidth = async (width) =>
+  browser.storage.local.set({ inspectorWidth: sanitizeInspectorWidth(width) });
 
 export const getSearchRegex = async () => browser.storage.local.get('searchRegex');
 export const setSearchRegex = async (enabled) =>

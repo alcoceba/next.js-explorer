@@ -1,9 +1,9 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Viewer from './Viewer';
 import { Context } from '../context/context';
 import { ROUTER } from '../../helpers/constants';
-import { SetShowPageInfo, SetIsSearching } from '../context/actions';
+import { SetIsSearching } from '../context/actions';
 import * as config from '../utils/config';
 
 jest.mock('../utils/config', () => {
@@ -12,8 +12,8 @@ jest.mock('../utils/config', () => {
     ...actual,
     getShowSizes: jest.fn().mockResolvedValue({ sizes: false }),
     setShowSizes: jest.fn(),
-    getShowInspector: jest.fn().mockResolvedValue({}),
-    setShowInspector: jest.fn(),
+    getInspectorWidth: jest.fn().mockResolvedValue({}),
+    setInspectorWidth: jest.fn(),
     getPinnedTools: jest.fn().mockResolvedValue(['refresh', 'sort', 'sizes']),
     setPinnedTools: jest.fn(),
     getSearchRegex: jest.fn().mockResolvedValue({ searchRegex: false }),
@@ -26,7 +26,6 @@ const renderWithContext = (component, contextValue = {}, mockDispatch = jest.fn(
     theme: 'dark',
     showSizes: false,
     isCollapsed: false,
-    showPageInfo: false,
     appData: {
       nextjsRouter: ROUTER.App,
       nextjsVersion: '16.0.0',
@@ -53,7 +52,7 @@ describe('Viewer Component', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     config.getShowSizes.mockResolvedValue({ sizes: false });
-    config.getShowInspector.mockResolvedValue({});
+    config.getInspectorWidth.mockResolvedValue({});
     config.getPinnedTools.mockResolvedValue(['refresh', 'sort', 'sizes']);
     config.getSearchRegex.mockResolvedValue({ searchRegex: false });
     config.setSearchRegex.mockClear();
@@ -86,7 +85,6 @@ describe('Viewer Component', () => {
           {
             theme: 'dark',
             showSizes: false,
-            showPageInfo: false,
             appData: { nextjsRouter: ROUTER.App },
             isSearching: false,
           },
@@ -237,13 +235,11 @@ describe('Viewer Component', () => {
     expect(screen.getByText('other')).toBeInTheDocument();
   });
 
-  it('should open and close Page Inspector drawer on Pages Router', async () => {
+  it('should always render Page Inspector drawer without toggle or close buttons on Pages Router', async () => {
     const user = userEvent.setup();
-    const mockDispatch = jest.fn();
-    const { rerender } = renderWithContext(
+    renderWithContext(
       <Viewer json={{ pageProps: { ok: true } }} onCopyJson={jest.fn()} onExport={jest.fn()} />,
       {
-        showPageInfo: false,
         appData: {
           nextjsRouter: ROUTER.Pages,
           nextjsPagePath: '/products',
@@ -252,44 +248,18 @@ describe('Viewer Component', () => {
           pageDataSize: 2000,
           pageDataKeys: 3,
         },
-      },
-      mockDispatch
+      }
     );
 
-    await user.click(screen.getByRole('button', { name: /toggle inspector/i }));
-    expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(true));
-
-    rerender(
-      <Context.Provider
-        value={[
-          {
-            theme: 'dark',
-            showSizes: false,
-            showPageInfo: true,
-            isSearching: false,
-            appData: {
-              nextjsRouter: ROUTER.Pages,
-              nextjsPagePath: '/products',
-              nextjsPageQuery: { id: '42' },
-              nextjsPageAssetPrefix: '/static',
-              pageDataSize: 2000,
-              pageDataKeys: 3,
-            },
-          },
-          mockDispatch,
-        ]}
-      >
-        <Viewer json={{ pageProps: { ok: true } }} onCopyJson={jest.fn()} onExport={jest.fn()} />
-      </Context.Provider>
-    );
-
+    expect(screen.queryByRole('button', { name: /toggle inspector/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /close inspector/i })).not.toBeInTheDocument();
     expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
     expect(screen.getByText('/products')).toBeInTheDocument();
     expect(screen.getByText('{"id":"42"}')).toBeInTheDocument();
     expect(screen.getByText('/static')).toBeInTheDocument();
 
     await user.keyboard('{Escape}');
-    expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(false));
+    expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
   });
 
   it('should not falsely match container objects when searching for "object"', async () => {
@@ -383,11 +353,10 @@ describe('Viewer Component', () => {
     expect(screen.getByText('0 / 0')).toBeInTheDocument();
   });
 
-  it('should ignore Ctrl+Shift+K and focus/select input on Meta+K when modal is closed', async () => {
+  it('should ignore Ctrl+Shift+K and focus/select input on Meta+K', async () => {
     const user = userEvent.setup();
     renderWithContext(
-      <Viewer json={{ alpha: 'one', beta: 'two' }} onCopyJson={jest.fn()} onExport={jest.fn()} />,
-      { showPageInfo: false }
+      <Viewer json={{ alpha: 'one', beta: 'two' }} onCopyJson={jest.fn()} onExport={jest.fn()} />
     );
 
     const searchInput = screen.getByPlaceholderText('Search keys and values...');
@@ -404,17 +373,25 @@ describe('Viewer Component', () => {
     expect(searchInput.selectionEnd).toBe(5);
   });
 
-  it('should focus search on Ctrl+K and / even while drawer is open, and clear search on Escape only when drawer is closed', async () => {
+  it('should focus search on Ctrl+K and / and clear search directly on Escape while keeping Inspector open', async () => {
     const user = userEvent.setup();
-    const mockDispatch = jest.fn();
-    const { rerender } = renderWithContext(
+    renderWithContext(
       <Viewer json={{ alpha: 'one', beta: 'two' }} onCopyJson={jest.fn()} onExport={jest.fn()} />,
-      { showPageInfo: false },
-      mockDispatch
+      {
+        appData: {
+          nextjsRouter: ROUTER.Pages,
+          nextjsPagePath: '/test',
+          nextjsPageQuery: {},
+          nextjsPageAssetPrefix: '',
+          pageDataSize: 100,
+          pageDataKeys: 2,
+        },
+      }
     );
 
     const searchInput = screen.getByPlaceholderText('Search keys and values...');
     expect(searchInput).not.toHaveFocus();
+    expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
 
     await user.keyboard('/');
     expect(searchInput).toHaveFocus();
@@ -432,70 +409,10 @@ describe('Viewer Component', () => {
     await user.keyboard('{Control>}k{/Control}');
     expect(searchInput).toHaveFocus();
 
-    // When drawer is open, Ctrl+K and / still focus search, while Escape closes drawer without clearing search
-    rerender(
-      <Context.Provider
-        value={[
-          {
-            theme: 'dark',
-            showSizes: false,
-            showPageInfo: true,
-            isSearching: true,
-            appData: {
-              nextjsRouter: ROUTER.Pages,
-              nextjsPagePath: '/test',
-              nextjsPageQuery: {},
-              nextjsPageAssetPrefix: '',
-              pageDataSize: 100,
-              pageDataKeys: 2,
-            },
-          },
-          mockDispatch,
-        ]}
-      >
-        <Viewer json={{ alpha: 'one', beta: 'two' }} onCopyJson={jest.fn()} onExport={jest.fn()} />
-      </Context.Provider>
-    );
-
-    searchInput.blur();
-    await user.keyboard('{Control>}k{/Control}');
-    expect(searchInput).toHaveFocus();
-
-    searchInput.blur();
-    await user.keyboard('/');
-    expect(searchInput).toHaveFocus();
-
-    await user.keyboard('{Escape}');
-    expect(searchInput).toHaveValue('alpha/');
-    expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(false));
-
-    // When drawer is closed, Escape clears the active search term
-    rerender(
-      <Context.Provider
-        value={[
-          {
-            theme: 'dark',
-            showSizes: false,
-            showPageInfo: false,
-            isSearching: true,
-            appData: {
-              nextjsRouter: ROUTER.Pages,
-              nextjsPagePath: '/test',
-              nextjsPageQuery: {},
-              nextjsPageAssetPrefix: '',
-              pageDataSize: 100,
-              pageDataKeys: 2,
-            },
-          },
-          mockDispatch,
-        ]}
-      >
-        <Viewer json={{ alpha: 'one', beta: 'two' }} onCopyJson={jest.fn()} onExport={jest.fn()} />
-      </Context.Provider>
-    );
-
+    // Pressing Escape clears search immediately without closing the permanent Inspector
     await user.keyboard('{Escape}');
     expect(searchInput).toHaveValue('');
+    expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
   });
 
   it('should show Raw Flight / Resolved toggle on App Router and hide it on Pages Router', async () => {
@@ -517,23 +434,23 @@ describe('Viewer Component', () => {
       { appData: { nextjsRouter: ROUTER.App } }
     );
 
-    expect(screen.getByText('Raw Flight')).toBeInTheDocument();
-    expect(screen.getByText('Resolved')).toBeInTheDocument();
+    const flightToggle = screen.getByRole('radiogroup', { name: 'Flight view mode' });
+    expect(within(flightToggle).getByText('Raw Flight')).toBeInTheDocument();
+    expect(within(flightToggle).getByText('Resolved')).toBeInTheDocument();
 
     const helpButton = screen.getByRole('button', { name: 'About Raw Flight and Resolved views' });
     expect(helpButton).toBeInTheDocument();
     await user.click(helpButton);
-    expect(
-      screen.getByRole('dialog', { name: 'Understanding RSC Flight Views' })
-    ).toBeInTheDocument();
-    expect(screen.getByText('Flight Token Legend')).toBeInTheDocument();
+    const helpDialog = screen.getByRole('dialog', { name: 'Understanding RSC Flight Views' });
+    expect(helpDialog).toBeInTheDocument();
+    expect(within(helpDialog).getByText('Flight Token Legend')).toBeInTheDocument();
 
     await user.keyboard('{Escape}');
     expect(
       screen.queryByRole('dialog', { name: 'Understanding RSC Flight Views' })
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByText('Resolved'));
+    await user.click(within(flightToggle).getByText('Resolved'));
     expect(onFlightViewModeChange).toHaveBeenCalledWith('resolved');
 
     rerender(
@@ -542,7 +459,6 @@ describe('Viewer Component', () => {
           {
             theme: 'dark',
             showSizes: false,
-            showPageInfo: false,
             isSearching: false,
             appData: { nextjsRouter: ROUTER.Pages },
           },
@@ -566,10 +482,8 @@ describe('Viewer Component', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('should keep Inspector Drawer open on desktop and close on narrow viewport when clicking a hotspot property', async () => {
+  it('should keep Inspector Drawer open and focus search when clicking a hotspot property', async () => {
     const user = userEvent.setup();
-    const mockDispatch = jest.fn();
-    const originalInnerWidth = window.innerWidth;
     const pageJson = {
       pageProps: {
         title: 'Heavy',
@@ -577,71 +491,22 @@ describe('Viewer Component', () => {
       },
     };
 
-    try {
-      Object.defineProperty(window, 'innerWidth', {
-        configurable: true,
-        writable: true,
-        value: 1280,
-      });
+    renderWithContext(<Viewer json={pageJson} onCopyJson={jest.fn()} onExport={jest.fn()} />, {
+      appData: {
+        nextjsRouter: ROUTER.Pages,
+        nextjsPagePath: '/heavy',
+        nextjsPageQuery: {},
+        nextjsPageAssetPrefix: '',
+        pageDataSize: 2100,
+        pageDataKeys: 3,
+        nextjsPageData: pageJson,
+      },
+    });
 
-      const { unmount } = renderWithContext(
-        <Viewer json={pageJson} onCopyJson={jest.fn()} onExport={jest.fn()} />,
-        {
-          showPageInfo: true,
-          appData: {
-            nextjsRouter: ROUTER.Pages,
-            nextjsPagePath: '/heavy',
-            nextjsPageQuery: {},
-            nextjsPageAssetPrefix: '',
-            pageDataSize: 2100,
-            pageDataKeys: 3,
-            nextjsPageData: pageJson,
-          },
-        },
-        mockDispatch
-      );
-
-      await user.click(screen.getByRole('button', { name: /pageProps\.largePayload/i }));
-      expect(mockDispatch).not.toHaveBeenCalledWith(SetShowPageInfo(false));
-      expect(screen.getByPlaceholderText('Search keys and values...')).toHaveValue('largepayload');
-      expect(screen.getByRole('button', { name: /search scope: keys/i })).toBeInTheDocument();
-
-      unmount();
-      mockDispatch.mockClear();
-
-      Object.defineProperty(window, 'innerWidth', {
-        configurable: true,
-        writable: true,
-        value: 760,
-      });
-
-      renderWithContext(
-        <Viewer json={pageJson} onCopyJson={jest.fn()} onExport={jest.fn()} />,
-        {
-          showPageInfo: true,
-          appData: {
-            nextjsRouter: ROUTER.Pages,
-            nextjsPagePath: '/heavy',
-            nextjsPageQuery: {},
-            nextjsPageAssetPrefix: '',
-            pageDataSize: 2100,
-            pageDataKeys: 3,
-            nextjsPageData: pageJson,
-          },
-        },
-        mockDispatch
-      );
-
-      await user.click(screen.getByRole('button', { name: /pageProps\.largePayload/i }));
-      expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(false));
-      expect(config.setShowInspector).not.toHaveBeenCalled();
-    } finally {
-      Object.defineProperty(window, 'innerWidth', {
-        configurable: true,
-        writable: true,
-        value: originalInnerWidth,
-      });
-    }
+    await user.click(screen.getByRole('button', { name: /pageProps\.largePayload/i }));
+    expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search keys and values...')).toHaveValue('largepayload');
+    expect(screen.getByRole('button', { name: /search scope: keys/i })).toBeInTheDocument();
   });
 
   it('should report 0 rows via onRowCountChange when filter mode search has no matches', async () => {
@@ -677,26 +542,79 @@ describe('Viewer Component', () => {
     });
   });
 
-  it('should load persisted showInspector preference on mount and persist explicit toggle/close actions', async () => {
+  it('should load persisted inspectorWidth on mount and persist resized width via drag, keyboard, and double-click', async () => {
     const user = userEvent.setup();
-    config.getShowInspector.mockResolvedValueOnce({ showInspector: false });
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: 1280,
+    });
+    config.getInspectorWidth.mockResolvedValueOnce({ inspectorWidth: 460 });
 
-    const { mockDispatch } = renderWithContext(
-      <Viewer json={{ alpha: 'beta' }} onCopyJson={jest.fn()} onExport={jest.fn()} />,
-      { showPageInfo: true }
+    try {
+      renderWithContext(
+        <Viewer json={{ alpha: 'beta' }} onCopyJson={jest.fn()} onExport={jest.fn()} />
+      );
+
+      const aside = screen.getByRole('complementary', { name: 'RSC Inspector' });
+      const handle = screen.getByRole('separator', { name: 'Resize inspector panel' });
+
+      await waitFor(() => {
+        expect(config.getInspectorWidth).toHaveBeenCalledTimes(1);
+        expect(aside).toHaveStyle('--drawer-width: 460px');
+      });
+
+      // Drag left by 40px -> 500px
+      fireEvent.mouseDown(handle, { button: 0, clientX: 800 });
+      fireEvent.mouseMove(window, { clientX: 760 });
+      expect(aside).toHaveStyle('--drawer-width: 500px');
+      expect(config.setInspectorWidth).not.toHaveBeenCalled();
+
+      fireEvent.mouseUp(window);
+      expect(config.setInspectorWidth).toHaveBeenCalledWith(500);
+
+      // Keyboard ArrowRight narrows by 16px -> 484px
+      handle.focus();
+      await user.keyboard('{ArrowRight}');
+      expect(aside).toHaveStyle('--drawer-width: 484px');
+      expect(config.setInspectorWidth).toHaveBeenLastCalledWith(484);
+
+      // Double-click resets to default 340px
+      fireEvent.doubleClick(handle);
+      expect(aside).toHaveStyle('--drawer-width: 340px');
+      expect(config.setInspectorWidth).toHaveBeenLastCalledWith(340);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        writable: true,
+        value: originalInnerWidth,
+      });
+    }
+  });
+
+  it('should not overwrite a user-resized inspector width when async storage load finishes later', async () => {
+    let resolveStoredWidth;
+    config.getInspectorWidth.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveStoredWidth = resolve;
+      })
     );
 
+    renderWithContext(
+      <Viewer json={{ alpha: 'beta' }} onCopyJson={jest.fn()} onExport={jest.fn()} />
+    );
+
+    const aside = screen.getByRole('complementary', { name: 'RSC Inspector' });
+    const handle = screen.getByRole('separator', { name: 'Resize inspector panel' });
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+    expect(aside).toHaveStyle('--drawer-width: 356px');
+
+    resolveStoredWidth({ inspectorWidth: 500 });
     await waitFor(() => {
-      expect(config.getShowInspector).toHaveBeenCalledTimes(1);
-      expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(false));
+      expect(config.getInspectorWidth).toHaveBeenCalledTimes(1);
     });
-
-    await user.click(screen.getByRole('button', { name: /toggle inspector/i }));
-    expect(config.setShowInspector).toHaveBeenCalledWith(false);
-    expect(mockDispatch).toHaveBeenCalledWith(SetShowPageInfo(false));
-
-    await user.keyboard('{Escape}');
-    expect(config.setShowInspector).toHaveBeenLastCalledWith(false);
+    expect(aside).toHaveStyle('--drawer-width: 356px');
   });
 
   it('should focus and search App Router chunk key when clicking a Largest Chunks hotspot', async () => {
@@ -709,7 +627,6 @@ describe('Viewer Component', () => {
     renderWithContext(
       <Viewer json={chunks} onCopyJson={jest.fn()} onExport={jest.fn()} flightViewMode="raw" />,
       {
-        showPageInfo: true,
         appData: {
           nextjsRouter: ROUTER.App,
           nextjsPageData: chunks,
@@ -779,7 +696,6 @@ describe('Viewer Component', () => {
     };
 
     renderWithContext(<Viewer json={pageJson} onCopyJson={jest.fn()} onExport={jest.fn()} />, {
-      showPageInfo: true,
       appData: {
         nextjsRouter: ROUTER.Pages,
         nextjsPagePath: '/special',
@@ -815,7 +731,6 @@ describe('Viewer Component', () => {
         onExport={jest.fn()}
       />,
       {
-        showPageInfo: true,
         appData: {
           nextjsRouter: ROUTER.Pages,
           nextjsPagePath: '/summary',
