@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Next.js Explorer - NextJS App & Pages Router",
   "description": "Inspect Next.js App Router (RSC Flight) & Pages Router (__NEXT_DATA__) payloads, sizes, client modules, and runtime insights.",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "icons": {
     "16": "public/images/icon-16.png",
     "32": "public/images/icon-32.png",
@@ -33,7 +33,13 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "bitqat@gmail.com"
+      "id": "bitqat@gmail.com",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
   }
 }

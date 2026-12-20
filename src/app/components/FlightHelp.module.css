@@ -22,11 +22,76 @@
   gap: 0.875rem;
 }
 
+.index {
+  position: sticky;
+  top: -0.5rem;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: -0.5rem -0.5rem 0;
+  padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid var(--color-border);
+  background-color: var(--color-bg-secondary);
+}
+
+.compact .index {
+  top: -0.875rem;
+  margin: -0.875rem -0.875rem 0;
+  padding: 0.5rem 0.875rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.45rem;
+  border: 1px solid var(--color-border);
+  border-radius: 9999px;
+  background-color: var(--color-bg-editor);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.chip:hover {
+  border-color: var(--color-border-strong);
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.chipactive {
+  border-color: var(--color-accent-border);
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.chipactive:hover {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
 .section {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  scroll-margin-top: 0.5rem;
+  scroll-margin-top: 4.5rem;
+}
+
+.anchor {
+  scroll-margin-top: 4.5rem;
 }
 
 .modes {
@@ -197,6 +262,83 @@
   font-size: 11px;
   line-height: 1.35;
   color: var(--color-text-muted);
+}
+
+.auditrules {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.auditrule {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-editor);
+}
+
+.auditruletitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.auditrulecat {
+  font-size: 9.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-text-muted);
+}
+
+.auditrulebadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.06rem 0.35rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.mcptools {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.mcptool {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-editor);
+}
+
+.mcptoolbadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.06rem 0.35rem;
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 .docs[href] {

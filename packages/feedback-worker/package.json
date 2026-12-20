@@ -1,0 +1,15 @@
+{
+  "name": "nextjs-explorer-feedback-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "100% anonymous feedback micro-endpoint for Next.js Explorer (Cloudflare Worker)",
+  "scripts": {
+    "test": "node --test",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

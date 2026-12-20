@@ -1,0 +1,12 @@
+name = "nextjs-explorer-feedback"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# Copy this file to wrangler.local.toml (gitignored) and paste your KV namespace ID:
+#   npx wrangler kv namespace create FEEDBACK_KV
+# Then deploy with:
+#   npx wrangler deploy -c wrangler.local.toml
+#
+# [[kv_namespaces]]
+# binding = "FEEDBACK_KV"
+# id = "<your-kv-namespace-id>"

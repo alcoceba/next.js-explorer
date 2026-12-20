@@ -34,19 +34,19 @@ describe('config utils', () => {
   });
 
   it('sanitizeInspectorWidth clamps valid finite numbers and falls back to default for invalid inputs', () => {
-    expect(config.DEFAULT_INSPECTOR_WIDTH).toBe(340);
-    expect(config.MIN_INSPECTOR_WIDTH).toBe(240);
+    expect(config.DEFAULT_INSPECTOR_WIDTH).toBe(420);
+    expect(config.MIN_INSPECTOR_WIDTH).toBe(400);
     expect(config.MAX_INSPECTOR_WIDTH).toBe(640);
 
     expect(config.sanitizeInspectorWidth(420)).toBe(420);
     expect(config.sanitizeInspectorWidth(420.6)).toBe(421);
-    expect(config.sanitizeInspectorWidth(100)).toBe(240);
+    expect(config.sanitizeInspectorWidth(100)).toBe(400);
     expect(config.sanitizeInspectorWidth(900)).toBe(640);
-    expect(config.sanitizeInspectorWidth(undefined)).toBe(340);
-    expect(config.sanitizeInspectorWidth(null)).toBe(340);
-    expect(config.sanitizeInspectorWidth('400')).toBe(340);
-    expect(config.sanitizeInspectorWidth(Number.NaN)).toBe(340);
-    expect(config.sanitizeInspectorWidth(Number.POSITIVE_INFINITY)).toBe(340);
+    expect(config.sanitizeInspectorWidth(undefined)).toBe(420);
+    expect(config.sanitizeInspectorWidth(null)).toBe(420);
+    expect(config.sanitizeInspectorWidth('400')).toBe(420);
+    expect(config.sanitizeInspectorWidth(Number.NaN)).toBe(420);
+    expect(config.sanitizeInspectorWidth(Number.POSITIVE_INFINITY)).toBe(420);
   });
 
   it('getInspectorWidth reads inspectorWidth from browser.storage.local', async () => {
@@ -60,7 +60,7 @@ describe('config utils', () => {
     expect(browser.storage.local.set).toHaveBeenCalledWith({ inspectorWidth: 480 });
 
     await config.setInspectorWidth(120);
-    expect(browser.storage.local.set).toHaveBeenCalledWith({ inspectorWidth: 240 });
+    expect(browser.storage.local.set).toHaveBeenCalledWith({ inspectorWidth: 400 });
 
     await config.setInspectorWidth(999);
     expect(browser.storage.local.set).toHaveBeenCalledWith({ inspectorWidth: 640 });
@@ -143,5 +143,272 @@ describe('config utils', () => {
 
     await config.setAiCopyBudget('unknown');
     expect(browser.storage.local.set).toHaveBeenCalledWith({ aiCopyBudget: 'balanced' });
+  });
+
+  describe('feedback persistence', () => {
+    it('getFeedbackState returns safe defaults when storage is empty or malformed', async () => {
+      await expect(config.getFeedbackState()).resolves.toEqual({
+        openCount: 0,
+        submitted: false,
+        dismissed: false,
+        rating: null,
+      });
+
+      browser.storage.local.get.mockResolvedValueOnce({
+        feedbackOpenCount: -3,
+        feedbackSubmitted: 0,
+        feedbackDismissed: '',
+        feedbackRating: 'invalid-rating',
+      });
+      await expect(config.getFeedbackState()).resolves.toEqual({
+        openCount: 0,
+        submitted: false,
+        dismissed: false,
+        rating: null,
+      });
+
+      browser.storage.local.get.mockResolvedValueOnce({
+        feedbackOpenCount: '5',
+        feedbackRating: 42,
+      });
+      await expect(config.getFeedbackState()).resolves.toEqual({
+        openCount: 0,
+        submitted: false,
+        dismissed: false,
+        rating: null,
+      });
+    });
+
+    it('getFeedbackState returns normalized persisted values', async () => {
+      browser.storage.local.get.mockResolvedValueOnce({
+        feedbackOpenCount: 7.9,
+        feedbackSubmitted: true,
+        feedbackDismissed: false,
+        feedbackRating: 'great',
+      });
+
+      await expect(config.getFeedbackState()).resolves.toEqual({
+        openCount: 7,
+        submitted: true,
+        dismissed: false,
+        rating: 'great',
+      });
+      expect(browser.storage.local.get).toHaveBeenCalledWith([
+        'feedbackOpenCount',
+        'feedbackSubmitted',
+        'feedbackDismissed',
+        'feedbackRating',
+      ]);
+    });
+
+    it('incrementOpenCount increments feedbackOpenCount and returns updated FeedbackState', async () => {
+      browser.storage.local.get.mockResolvedValueOnce({
+        feedbackOpenCount: 4,
+        feedbackSubmitted: false,
+        feedbackDismissed: false,
+        feedbackRating: null,
+      });
+
+      await expect(config.incrementOpenCount()).resolves.toEqual({
+        openCount: 5,
+        submitted: false,
+        dismissed: false,
+        rating: null,
+      });
+      expect(browser.storage.local.set).toHaveBeenCalledWith({ feedbackOpenCount: 5 });
+    });
+
+    it('incrementOpenCount serializes concurrent calls atomically without lost updates', async () => {
+      let storedCount = 0;
+      browser.storage.local.get.mockImplementation(async () => ({
+        feedbackOpenCount: storedCount,
+      }));
+      browser.storage.local.set.mockImplementation(async (patch) => {
+        await Promise.resolve();
+        if (typeof patch.feedbackOpenCount === 'number') {
+          storedCount = patch.feedbackOpenCount;
+        }
+      });
+
+      const [first, second, third] = await Promise.all([
+        config.incrementOpenCount(),
+        config.incrementOpenCount(),
+        config.incrementOpenCount(),
+      ]);
+
+      expect(first.openCount).toBe(1);
+      expect(second.openCount).toBe(2);
+      expect(third.openCount).toBe(3);
+      expect(storedCount).toBe(3);
+    });
+
+    it('saveFeedbackVote persists valid ratings and ignores invalid ratings', async () => {
+      await config.saveFeedbackVote('good');
+      expect(browser.storage.local.set).toHaveBeenCalledWith({
+        feedbackSubmitted: true,
+        feedbackRating: 'good',
+        feedbackDismissed: false,
+      });
+
+      browser.storage.local.set.mockClear();
+      await config.saveFeedbackVote('invalid');
+      await config.saveFeedbackVote(null);
+      expect(browser.storage.local.set).not.toHaveBeenCalled();
+    });
+
+    it('dismissFeedbackPrompt sets feedbackDismissed to true', async () => {
+      await config.dismissFeedbackPrompt();
+      expect(browser.storage.local.set).toHaveBeenCalledWith({ feedbackDismissed: true });
+    });
+  });
+
+  describe('MCP bridge config persistence', () => {
+    it('DEFAULT_MCP_CONFIG disables the bridge by default on port 19372', () => {
+      expect(config.DEFAULT_MCP_CONFIG).toEqual({
+        enabled: false,
+        port: 19372,
+        token: '',
+      });
+    });
+
+    it('sanitizeMcpConfig validates port bounds, trims token, and falls back to safe defaults', () => {
+      expect(config.sanitizeMcpConfig(undefined)).toEqual({
+        enabled: false,
+        port: 19372,
+        token: '',
+      });
+      expect(config.sanitizeMcpConfig(null)).toEqual({
+        enabled: false,
+        port: 19372,
+        token: '',
+      });
+      expect(config.sanitizeMcpConfig({ enabled: 1, port: '20400', token: '  abc123  ' })).toEqual({
+        enabled: true,
+        port: 20400,
+        token: 'abc123',
+      });
+      expect(config.sanitizeMcpConfig({ enabled: true, port: 0, token: 't' })).toEqual({
+        enabled: true,
+        port: 19372,
+        token: 't',
+      });
+      expect(config.sanitizeMcpConfig({ enabled: true, port: 70000, token: 't' })).toEqual({
+        enabled: true,
+        port: 19372,
+        token: 't',
+      });
+      expect(config.sanitizeMcpConfig({ enabled: false, port: 19372.5, token: 123 })).toEqual({
+        enabled: false,
+        port: 19372,
+        token: '',
+      });
+    });
+
+    it('getMcpConfig reads and sanitizes mcpConfig from browser.storage.local', async () => {
+      await expect(config.getMcpConfig()).resolves.toEqual({
+        enabled: false,
+        port: 19372,
+        token: '',
+      });
+      expect(browser.storage.local.get).toHaveBeenCalledWith('mcpConfig');
+
+      browser.storage.local.get.mockResolvedValueOnce({
+        mcpConfig: { enabled: true, port: 19400, token: 'secret-token' },
+      });
+      await expect(config.getMcpConfig()).resolves.toEqual({
+        enabled: true,
+        port: 19400,
+        token: 'secret-token',
+      });
+    });
+
+    it('setMcpConfig sanitizes and persists mcpConfig to browser.storage.local', async () => {
+      const saved = await config.setMcpConfig({
+        enabled: true,
+        port: '19500',
+        token: '  tok-123 ',
+      });
+
+      expect(saved).toEqual({
+        enabled: true,
+        port: 19500,
+        token: 'tok-123',
+      });
+      expect(browser.storage.local.set).toHaveBeenCalledWith({
+        mcpConfig: {
+          enabled: true,
+          port: 19500,
+          token: 'tok-123',
+        },
+      });
+    });
+  });
+
+  describe('sidebar tab & layout persistence', () => {
+    it('sanitizes active inspector tab with safe fallback', () => {
+      expect(config.sanitizeInspectorTab('tree')).toBe('tree');
+      expect(config.sanitizeInspectorTab('network')).toBe('network');
+      expect(config.sanitizeInspectorTab('unknown')).toBe('inspector');
+      expect(config.sanitizeInspectorTab(null)).toBe('inspector');
+    });
+
+    it('getInspectorTab and setInspectorTab read and persist active tab', async () => {
+      await expect(config.getInspectorTab()).resolves.toBe('inspector');
+      expect(browser.storage.local.get).toHaveBeenCalledWith('inspectorTab');
+
+      browser.storage.local.get.mockResolvedValueOnce({ inspectorTab: 'tree' });
+      await expect(config.getInspectorTab()).resolves.toBe('tree');
+
+      await expect(config.setInspectorTab('audit')).resolves.toBe('audit');
+      expect(browser.storage.local.set).toHaveBeenCalledWith({ inspectorTab: 'audit' });
+    });
+
+    it('sanitizeSidebarTabs deduplicates order, appends missing tabs, and keeps at least one tab visible', () => {
+      expect(config.sanitizeSidebarTabs(null)).toEqual({
+        order: ['inspector', 'tree', 'audit', 'diff', 'network'],
+        hidden: [],
+      });
+
+      expect(
+        config.sanitizeSidebarTabs({
+          order: ['tree', 'network', 'tree', 'invalid'],
+          hidden: ['diff', 'invalid'],
+        })
+      ).toEqual({
+        order: ['tree', 'network', 'inspector', 'audit', 'diff'],
+        hidden: ['diff'],
+      });
+
+      // Attempting to hide all tabs keeps the first tab in order visible
+      expect(
+        config.sanitizeSidebarTabs({
+          order: ['network', 'tree', 'inspector', 'audit', 'diff'],
+          hidden: ['network', 'tree', 'inspector', 'audit', 'diff'],
+        })
+      ).toEqual({
+        order: ['network', 'tree', 'inspector', 'audit', 'diff'],
+        hidden: ['tree', 'inspector', 'audit', 'diff'],
+      });
+    });
+
+    it('getSidebarTabs and setSidebarTabs read and persist sanitized tab config', async () => {
+      browser.storage.local.get.mockResolvedValueOnce({
+        sidebarTabs: { order: ['tree', 'inspector'], hidden: ['diff'] },
+      });
+      await expect(config.getSidebarTabs()).resolves.toEqual({
+        order: ['tree', 'inspector', 'audit', 'diff', 'network'],
+        hidden: ['diff'],
+      });
+
+      const saved = await config.setSidebarTabs({
+        order: ['audit', 'tree'],
+        hidden: ['network'],
+      });
+      expect(saved).toEqual({
+        order: ['audit', 'tree', 'inspector', 'diff', 'network'],
+        hidden: ['network'],
+      });
+      expect(browser.storage.local.set).toHaveBeenCalledWith({ sidebarTabs: saved });
+    });
   });
 });

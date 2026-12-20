@@ -6,6 +6,8 @@ import {
   getAllPaths,
   getFirstLevelPaths,
   getInitialExpandedPaths,
+  getKeyHighlightTerm,
+  parsePathSearchTokens,
   parseSafeHttpUrl,
   searchJson,
 } from './utils';
@@ -388,6 +390,173 @@ describe('FlatTree Utils', () => {
       const literalVal = searchJson(data, '10.50', 'values', { useRegex: false });
       expect(literalVal.error).toBeNull();
       expect(literalVal.matchingPaths).toEqual(new Set(['price$usd']));
+    });
+
+    it('should match multi-token whitespace path queries against key and ordered ancestors without matching descendants or unrelated branches', () => {
+      const data = {
+        model: {
+          items: [
+            { price: { pvr: 100, currency: 'EUR' } },
+            { price: { pvr: 200, currency: 'USD' } },
+            { price: { pvr: 300, currency: 'GBP', tax: 30 } },
+          ],
+        },
+        other: {
+          price: { pvr: 999 },
+        },
+      };
+
+      const modelPrice = searchJson(data, 'model price', 'both');
+      expect(modelPrice.error).toBeNull();
+      expect(modelPrice.matchingPaths).toEqual(
+        new Set(['model.items.0.price', 'model.items.1.price', 'model.items.2.price'])
+      );
+      expect(modelPrice.matchingPaths.has('other.price')).toBe(false);
+      expect(modelPrice.matchingPaths.has('model.items.2.price.pvr')).toBe(false);
+      expect(modelPrice.ancestorPaths).toEqual(
+        new Set(['model', 'model.items', 'model.items.0', 'model.items.1', 'model.items.2'])
+      );
+
+      const modelPricePvr = searchJson(data, 'model price pvr', 'keys');
+      expect(modelPricePvr.matchingPaths).toEqual(
+        new Set(['model.items.0.price.pvr', 'model.items.1.price.pvr', 'model.items.2.price.pvr'])
+      );
+
+      const model2Pvr = searchJson(data, 'model 2 pvr', 'both');
+      expect(model2Pvr.matchingPaths).toEqual(new Set(['model.items.2.price.pvr']));
+      expect(model2Pvr.ancestorPaths).toEqual(
+        new Set(['model', 'model.items', 'model.items.2', 'model.items.2.price'])
+      );
+    });
+
+    it('should match dot and bracket path queries and match array indices accurately', () => {
+      const items = Array.from({ length: 13 }, (_, idx) => ({
+        price: { pvr: (idx + 1) * 10 },
+      }));
+      const data = {
+        model: {
+          price: { pvr: 5 },
+          items,
+        },
+        pageProps: {
+          'my-section': {
+            title: 'Hero',
+          },
+        },
+        'a.b': {
+          leaf: 'exact-dot-key',
+        },
+      };
+
+      const fullBracketPath = searchJson(data, 'model.items[2].price.pvr', 'both');
+      expect(fullBracketPath.matchingPaths).toEqual(new Set(['model.items.2.price.pvr']));
+      expect(fullBracketPath.matchingPaths.has('model.items.12.price.pvr')).toBe(false);
+
+      const modelDotPrice = searchJson(data, 'model.price', 'keys');
+      expect(modelDotPrice.matchingPaths.has('model.price')).toBe(true);
+      expect(modelDotPrice.matchingPaths.has('model.items.2.price')).toBe(true);
+      expect(modelDotPrice.matchingPaths.size).toBe(14);
+
+      const quotedBracketPath = searchJson(data, 'pageProps["my-section"].title', 'keys');
+      expect(quotedBracketPath.matchingPaths).toEqual(new Set(['pageProps.my-section.title']));
+
+      const literalDotKey = searchJson(data, 'a.b', 'keys');
+      expect(literalDotKey.matchingPaths).toEqual(new Set(['a.b']));
+    });
+
+    it('should support ancestor substring matching and require ordered distinct ancestors', () => {
+      const data = {
+        modelData: {
+          unitPrice: 42,
+        },
+        price: {
+          model: 'reversed',
+        },
+      };
+
+      const matched = searchJson(data, 'model price', 'keys');
+      expect(matched.matchingPaths).toEqual(new Set(['modelData.unitPrice']));
+    });
+
+    it('should preserve exact phrase matching in values and literal keys containing spaces', () => {
+      const data = {
+        'first name': 'Ada',
+        greeting: 'say hello world!',
+        hello: {
+          world: 'nested',
+        },
+      };
+
+      const spacedKey = searchJson(data, 'first name', 'keys');
+      expect(spacedKey.matchingPaths).toEqual(new Set(['first name']));
+
+      const phraseValue = searchJson(data, 'hello world', 'values');
+      expect(phraseValue.matchingPaths).toEqual(new Set(['greeting']));
+
+      const phraseBoth = searchJson(data, 'hello world', 'both');
+      expect(phraseBoth.matchingPaths).toEqual(new Set(['greeting', 'hello.world']));
+    });
+
+    it('should keep regex mode untouched for space or dot patterns', () => {
+      const data = {
+        model: {
+          price: 100,
+        },
+        'model price': 'exact',
+      };
+
+      const regexSpace = searchJson(data, 'model price', 'keys', { useRegex: true });
+      expect(regexSpace.error).toBeNull();
+      expect(regexSpace.matchingPaths).toEqual(new Set(['model price']));
+      expect(regexSpace.matchingPaths.has('model.price')).toBe(false);
+    });
+  });
+
+  describe('parsePathSearchTokens and getKeyHighlightTerm', () => {
+    it('should parse multi-token path queries and return null for single-token queries', () => {
+      expect(parsePathSearchTokens('model price')).toEqual(['model', 'price']);
+      expect(parsePathSearchTokens('model.items[2].price.pvr')).toEqual([
+        'model',
+        'items',
+        '2',
+        'price',
+        'pvr',
+      ]);
+      expect(parsePathSearchTokens('["a.b"].items[0]["my-prop"]')).toEqual([
+        'a.b',
+        'items',
+        '0',
+        'my-prop',
+      ]);
+      expect(parsePathSearchTokens('single')).toBeNull();
+      expect(parsePathSearchTokens('   ')).toBeNull();
+      expect(parsePathSearchTokens('')).toBeNull();
+    });
+
+    it('should return the matched leaf token only for rows matching the path query', () => {
+      const matchingRow = {
+        path: 'model.items.2.price',
+        key: 'price',
+        pathSegments: [
+          { key: 'model', isIndex: false },
+          { key: 'items', isIndex: false },
+          { key: 2, isIndex: true },
+          { key: 'price', isIndex: false },
+        ],
+      };
+      const unrelatedRow = {
+        path: 'other.price',
+        key: 'price',
+        pathSegments: [
+          { key: 'other', isIndex: false },
+          { key: 'price', isIndex: false },
+        ],
+      };
+
+      expect(getKeyHighlightTerm('model price', matchingRow, false)).toBe('price');
+      expect(getKeyHighlightTerm('model.items[2].price', matchingRow, false)).toBe('price');
+      expect(getKeyHighlightTerm('model price', unrelatedRow, false)).toBe('');
+      expect(getKeyHighlightTerm('model price', matchingRow, true)).toBe('model price');
     });
   });
 

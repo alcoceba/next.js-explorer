@@ -3,7 +3,12 @@ import React, { memo, useCallback, useMemo } from 'react';
 import { classNames } from '../../../utils/classNames';
 import CopyIcon from '../../../icons/CopyIcon';
 import HighlightedText from '../highlighted-text';
-import { DEFAULT_COPYABLE_TYPES, formatJsonPath, parseSafeHttpUrl } from './utils';
+import {
+  DEFAULT_COPYABLE_TYPES,
+  formatJsonPath,
+  getKeyHighlightTerm,
+  parseSafeHttpUrl,
+} from './utils';
 
 import * as styles from './FlatRow.module.css';
 
@@ -72,10 +77,12 @@ function FlatDataRow({
 }) {
   const { path, pathSegments, key, value, depth, type, expandable, childCount, isExpanded } = row;
 
-  const shouldHighlightKey = useMemo(
-    () => search && (searchType === 'both' || searchType === 'keys'),
-    [search, searchType]
-  );
+  const keyHighlightSearch = useMemo(() => {
+    if (!search || (searchType !== 'both' && searchType !== 'keys')) {
+      return '';
+    }
+    return getKeyHighlightTerm(search, row, useRegex);
+  }, [search, searchType, row, useRegex]);
   const shouldHighlightValue = useMemo(
     () => search && (searchType === 'both' || searchType === 'values'),
     [search, searchType]
@@ -208,11 +215,7 @@ function FlatDataRow({
           </span>
         )}
         <span className={keyClassName}>
-          <HighlightedText
-            text={key}
-            search={shouldHighlightKey ? search : ''}
-            useRegex={useRegex}
-          />
+          <HighlightedText text={key} search={keyHighlightSearch} useRegex={useRegex} />
         </span>
         <span className={styles.colon}>:</span>
         <span className={classNames(styles.value, valueClassName)}>

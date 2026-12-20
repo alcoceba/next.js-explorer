@@ -1,10 +1,11 @@
 import PropTypes from 'prop-types';
 import React from 'react';
 import browser from 'webextension-polyfill';
-import { SORT_MODE } from '../../helpers/constants';
+import { FEEDBACK_RATINGS, SORT_MODE } from '../../helpers/constants';
 import { Context } from '../context/context';
 import { formatSize, getObjSize } from '../utils/object';
 import GitHubIcon from '../icons/GitHubIcon';
+import FeedbackWidget from './FeedbackWidget';
 
 import * as styles from './Footer.module.css';
 
@@ -33,7 +34,16 @@ const isMacPlatform = () => {
   return /macintosh|mac os x|iphone|ipad|ipod/i.test(navigator.userAgent || '');
 };
 
-function Footer({ lineCount = 0 }) {
+function Footer({
+  lineCount = 0,
+  autoOpenFeedback = false,
+  feedbackSubmitted = false,
+  feedbackRating = null,
+  onFeedbackVote,
+  onFeedbackDismiss,
+  singleTabMode = false,
+  onToggleSingleTabMode,
+} = {}) {
   const contextValue = React.useContext(Context);
   const state = Array.isArray(contextValue) ? contextValue[0] : undefined;
   const appData = state?.appData;
@@ -84,6 +94,28 @@ function Footer({ lineCount = 0 }) {
       </div>
 
       <div className={styles.meta}>
+        {onToggleSingleTabMode && (
+          <>
+            <button
+              type="button"
+              className={`${styles['workspace-pill']} ${
+                singleTabMode ? styles['workspace-pill-active'] : ''
+              }`}
+              aria-pressed={singleTabMode}
+              onClick={() => onToggleSingleTabMode(!singleTabMode)}
+              title={
+                singleTabMode
+                  ? 'Single-Tab Mode is enabled — click to return to one Explorer tab per page'
+                  : 'Enable Single-Tab Mode to manage all inspected Next.js tabs from one Explorer window'
+              }
+            >
+              {singleTabMode ? 'Single-Tab: On' : 'Single-Tab: Off'}
+            </button>
+            <span className={styles.divider} aria-hidden="true">
+              ·
+            </span>
+          </>
+        )}
         <span className={styles.shortcut}>{searchShortcut}</span>
         <span className={styles.divider} aria-hidden="true">
           ·
@@ -118,6 +150,19 @@ function Footer({ lineCount = 0 }) {
         >
           <span>{icon}</span>
         </button>
+        <span className={styles.divider} aria-hidden="true">
+          ·
+        </span>
+        <FeedbackWidget
+          placement="top"
+          align="right"
+          autoOpen={autoOpenFeedback}
+          submitted={feedbackSubmitted}
+          initialRating={feedbackRating}
+          version={extensionVersion || ''}
+          onVote={onFeedbackVote}
+          onDismiss={onFeedbackDismiss}
+        />
       </div>
     </footer>
   );
@@ -125,6 +170,13 @@ function Footer({ lineCount = 0 }) {
 
 Footer.propTypes = {
   lineCount: PropTypes.number,
+  autoOpenFeedback: PropTypes.bool,
+  feedbackSubmitted: PropTypes.bool,
+  feedbackRating: PropTypes.oneOf(Object.values(FEEDBACK_RATINGS)),
+  onFeedbackVote: PropTypes.func,
+  onFeedbackDismiss: PropTypes.func,
+  singleTabMode: PropTypes.bool,
+  onToggleSingleTabMode: PropTypes.func,
 };
 
 export default Footer;

@@ -27,6 +27,7 @@ const InitialState = {
    * - pageDataSize: number - Size in bytes of page data
    * - pageUrl: string - Full URL of the inspected source page
    * - pageTitle: string - Document title of the inspected source page
+   * - resources: object|null - Passive PerformanceResourceTiming snapshot
    */
   appData: {
     nextjsVersion: null,
@@ -49,6 +50,7 @@ const InitialState = {
     pageDataSize: null,
     pageUrl: null,
     pageTitle: null,
+    resources: null,
   },
 
   expandedPaths: new Set(),

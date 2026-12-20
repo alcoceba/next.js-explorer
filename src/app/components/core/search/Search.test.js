@@ -3,10 +3,12 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Search from './Search';
 
+const DEFAULT_PLACEHOLDER = 'Search keys, values, or path (e.g. "model price")...';
+
 describe('Search Component', () => {
   it('should render search input with default placeholder', () => {
     render(<Search value="" onChange={jest.fn()} />);
-    expect(screen.getByPlaceholderText('Search...')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(DEFAULT_PLACEHOLDER)).toBeInTheDocument();
   });
 
   it('should render search input with custom placeholder', () => {
@@ -19,7 +21,7 @@ describe('Search Component', () => {
     const handleChange = jest.fn();
     render(<Search value="" onChange={handleChange} />);
 
-    const input = screen.getByPlaceholderText('Search...');
+    const input = screen.getByPlaceholderText(DEFAULT_PLACEHOLDER);
     await user.type(input, 'search');
 
     expect(handleChange).toHaveBeenCalledTimes(6);
@@ -159,7 +161,7 @@ describe('Search Component', () => {
     await user.click(screen.getByRole('button', { name: /next match/i }));
     expect(onNextMatch).toHaveBeenCalledTimes(1);
 
-    const input = screen.getByPlaceholderText('Search...');
+    const input = screen.getByPlaceholderText(DEFAULT_PLACEHOLDER);
     await user.click(input);
     await user.keyboard('{Enter}');
     expect(onNextMatch).toHaveBeenCalledTimes(2);
@@ -215,6 +217,9 @@ describe('Search Component', () => {
     expect(alert).toHaveTextContent('Invalid regex');
     expect(alert).toHaveAttribute('title', errorMsg);
     expect(screen.queryByText('0 / 0')).not.toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Search...')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByPlaceholderText(DEFAULT_PLACEHOLDER)).toHaveAttribute(
+      'aria-invalid',
+      'true'
+    );
   });
 });

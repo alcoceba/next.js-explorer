@@ -3,6 +3,7 @@ import React from 'react';
 import { Context } from '../context/context';
 import Badge, { Variant } from './core/badge/Badge';
 import Popover from './core/popover/Popover';
+import Tooltip, { Position } from './core/tooltip/Tooltip';
 import { CHUNK_TYPE_DESCRIPTIONS } from './FlightHelp';
 import CheckIcon from '../icons/CheckIcon';
 import ChevronDownIcon from '../icons/ChevronDownIcon';
@@ -11,25 +12,18 @@ import HelpCircleIcon from '../icons/HelpCircleIcon';
 import SparklesIcon from '../icons/SparklesIcon';
 import { classNames } from '../utils/classNames';
 import * as styles from './PageInfo.module.css';
-import { DEFAULT_SIZE, ROUTER, THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
+import { DEFAULT_SIZE, ROUTER } from '../../helpers/constants';
 import { deriveRenderingStrategy } from '../../background/utils/pageInsights';
 import { AI_COPY_BUDGET, AI_COPY_BUDGET_OPTIONS, formatTokenCount } from '../utils/aiSummary';
 import { copyToClipboard } from '../utils/copy';
-import { getLargestFlightChunks, summarizeFlightData } from '../utils/flightView';
-import { formatSize, getLargestProps } from '../utils/object';
+import { summarizeFlightData } from '../utils/flightView';
+import { formatSize } from '../utils/object';
 
 const STRATEGY_VARIANT = {
   SSR: Variant.INFO,
   SSG: Variant.PRIMARY,
   'ISR / Fallback': Variant.ACCENT,
   CSR: Variant.DEFAULT,
-};
-
-const getBarToneClass = (bytes) => {
-  if (bytes > THRESHOLD_MODEL_SIZE.CRITICAL) return styles.critical;
-  if (bytes > THRESHOLD_MODEL_SIZE.ALERT) return styles.alert;
-  if (bytes > THRESHOLD_MODEL_SIZE.WARN) return styles.warn;
-  return styles.normal;
 };
 
 const formatTimingDuration = (duration) => {
@@ -213,18 +207,20 @@ function BuildFeaturesSection({ appData, isAppRouter, onCopy, onOpenGuide }) {
       {featureChips.length > 0 && (
         <div className={styles.breakdown}>
           {featureChips.map((chip) => (
-            <span
-              key={chip.key}
-              className={classNames(
-                styles.chip,
-                styles.chiphelp,
-                chip.count === 0 && styles.chipinactive
-              )}
-              title={chip.title}
-              data-inactive={chip.count === 0 ? 'true' : undefined}
-            >
-              {chip.text}
-            </span>
+            <Tooltip key={chip.key} content={chip.title} position={Position.TOP}>
+              <span
+                className={classNames(
+                  styles.chip,
+                  styles.chiphelp,
+                  chip.count === 0 && styles.chipinactive
+                )}
+                tabIndex={0}
+                aria-label={chip.title}
+                data-inactive={chip.count === 0 ? 'true' : undefined}
+              >
+                {chip.text}
+              </span>
+            </Tooltip>
           ))}
         </div>
       )}
@@ -388,7 +384,7 @@ AiCopySplitButton.propTypes = {
 };
 
 function PageInfo({
-  onSelectHotspot,
+  flightSummary: flightSummaryProp,
   onCopy,
   onOpenGuide,
   onCopyAiSummary,
@@ -402,20 +398,14 @@ function PageInfo({
   const [{ appData }] = React.useContext(Context);
   const isAppRouter = appData.nextjsRouter === ROUTER.App;
 
-  const flightSummary = React.useMemo(
-    () => (isAppRouter ? summarizeFlightData(appData.nextjsPageData) : null),
-    [isAppRouter, appData.nextjsPageData]
+  const computedFlightSummary = React.useMemo(
+    () =>
+      isAppRouter && flightSummaryProp === undefined
+        ? summarizeFlightData(appData.nextjsPageData)
+        : null,
+    [isAppRouter, flightSummaryProp, appData.nextjsPageData]
   );
-
-  const largestChunks = React.useMemo(
-    () => (isAppRouter ? getLargestFlightChunks(appData.nextjsPageData, 5) : []),
-    [isAppRouter, appData.nextjsPageData]
-  );
-
-  const hotspots = React.useMemo(
-    () => (!isAppRouter ? getLargestProps(appData.nextjsPageData, 5) || [] : []),
-    [isAppRouter, appData.nextjsPageData]
-  );
+  const flightSummary = flightSummaryProp !== undefined ? flightSummaryProp : computedFlightSummary;
 
   if (isAppRouter && flightSummary) {
     const breakdownEntries = Object.entries(flightSummary.countsByType);
@@ -446,40 +436,6 @@ function PageInfo({
           onOpenGuide={onOpenGuide}
         />
 
-        {largestChunks.length > 0 && (
-          <section className={styles.section}>
-            <h3 className={styles.heading}>Largest Chunks</h3>
-            <ul className={styles.hotspots}>
-              {largestChunks.map((chunk) => {
-                const barWidth = Math.max(4, Math.min(100, Number(chunk.percentage) || 0));
-                return (
-                  <li key={`${chunk.key}-${chunk.index}`}>
-                    <button
-                      type="button"
-                      className={styles.hotspot}
-                      onClick={() => onSelectHotspot?.(chunk)}
-                      title={`Inspect ${chunk.label}`}
-                    >
-                      <div className={styles.top}>
-                        <span className={styles.path}>{chunk.label}</span>
-                        <span className={styles.meta}>
-                          {formatSize(chunk.bytes)} ({chunk.percentage}%)
-                        </span>
-                      </div>
-                      <div className={styles.track} aria-hidden="true">
-                        <div
-                          className={`${styles.fill} ${getBarToneClass(chunk.bytes)}`}
-                          style={{ width: `${barWidth}%` }}
-                        />
-                      </div>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-
         <section className={styles.section}>
           <div className={styles.sectionheader}>
             <div className={styles.headingrow}>
@@ -498,15 +454,21 @@ function PageInfo({
           </div>
           {breakdownEntries.length > 0 ? (
             <div className={styles.breakdown}>
-              {breakdownEntries.map(([type, count]) => (
-                <span
-                  key={type}
-                  className={classNames(styles.chip, styles.chiphelp)}
-                  title={CHUNK_TYPE_DESCRIPTIONS[type] || CHUNK_TYPE_DESCRIPTIONS.Unknown}
-                >
-                  {type}: {count}
-                </span>
-              ))}
+              {breakdownEntries.map(([type, count]) => {
+                const description =
+                  CHUNK_TYPE_DESCRIPTIONS[type] || CHUNK_TYPE_DESCRIPTIONS.Unknown;
+                return (
+                  <Tooltip key={type} content={description} position={Position.TOP}>
+                    <span
+                      className={classNames(styles.chip, styles.chiphelp)}
+                      tabIndex={0}
+                      aria-label={`${type}: ${count} — ${description}`}
+                    >
+                      {type}: {count}
+                    </span>
+                  </Tooltip>
+                );
+              })}
             </div>
           ) : (
             <p className={styles.empty}>None</p>
@@ -606,40 +568,6 @@ function PageInfo({
         </dl>
       </section>
 
-      {hotspots.length > 0 && (
-        <section className={styles.section}>
-          <h3 className={styles.heading}>Largest properties</h3>
-          <ul className={styles.hotspots}>
-            {hotspots.map((hotspot) => {
-              const barWidth = Math.max(4, Math.min(100, Number(hotspot.percentage) || 0));
-              return (
-                <li key={hotspot.path}>
-                  <button
-                    type="button"
-                    className={styles.hotspot}
-                    onClick={() => onSelectHotspot?.(hotspot)}
-                    title={`Inspect ${hotspot.path}`}
-                  >
-                    <div className={styles.top}>
-                      <span className={styles.path}>{hotspot.path}</span>
-                      <span className={styles.meta}>
-                        {formatSize(hotspot.bytes)} ({hotspot.percentage}%)
-                      </span>
-                    </div>
-                    <div className={styles.track} aria-hidden="true">
-                      <div
-                        className={`${styles.fill} ${getBarToneClass(hotspot.bytes)}`}
-                        style={{ width: `${barWidth}%` }}
-                      />
-                    </div>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
       {onCopyAiSummary && (
         <AiCopySplitButton
           onCopyAiSummary={onCopyAiSummary}
@@ -656,7 +584,7 @@ function PageInfo({
 }
 
 PageInfo.propTypes = {
-  onSelectHotspot: PropTypes.func,
+  flightSummary: PropTypes.object,
   onCopy: PropTypes.func,
   onOpenGuide: PropTypes.func,
   onCopyAiSummary: PropTypes.func,

@@ -7,6 +7,7 @@ import CopyIcon from './CopyIcon';
 import DownloadIcon from './DownloadIcon';
 import ExpandIcon from './ExpandIcon';
 import ExternalLinkIcon from './ExternalLinkIcon';
+import FeedbackIcon from './FeedbackIcon';
 import FilterIcon from './FilterIcon';
 import GitHubIcon from './GitHubIcon';
 import HelpCircleIcon from './HelpCircleIcon';
@@ -34,6 +35,7 @@ const icons = [
   { name: 'DownloadIcon', component: DownloadIcon, description: 'Export / download JSON' },
   { name: 'ExpandIcon', component: ExpandIcon, description: 'Expand tree nodes' },
   { name: 'ExternalLinkIcon', component: ExternalLinkIcon, description: 'Open external link' },
+  { name: 'FeedbackIcon', component: FeedbackIcon, description: 'Anonymous feedback' },
   { name: 'FilterIcon', component: FilterIcon, description: 'Filter tree to matches only' },
   { name: 'GitHubIcon', component: GitHubIcon, description: 'GitHub link' },
   { name: 'HelpCircleIcon', component: HelpCircleIcon, description: 'Help / shortcuts' },

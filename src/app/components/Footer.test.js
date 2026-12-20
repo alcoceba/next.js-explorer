@@ -148,4 +148,50 @@ describe('Footer Component (Status Bar)', () => {
     expect(randomSpy).not.toHaveBeenCalled();
     randomSpy.mockRestore();
   });
+
+  it('should render Feedback trigger next to the heart and open its dialog manually', async () => {
+    const user = userEvent.setup();
+    render(<Footer />);
+
+    const feedbackButton = screen.getByRole('button', { name: 'Send anonymous feedback' });
+    expect(feedbackButton).toBeInTheDocument();
+    expect(feedbackButton).toHaveTextContent('Feedback');
+    expect(screen.queryByRole('dialog', { name: 'Anonymous feedback' })).not.toBeInTheDocument();
+
+    await user.click(feedbackButton);
+    expect(screen.getByRole('dialog', { name: 'Anonymous feedback' })).toBeInTheDocument();
+    expect(screen.getByText('Enjoying Next.js Explorer?')).toBeInTheDocument();
+  });
+
+  it('should forward autoOpenFeedback and dismissal callback to FeedbackWidget in footer', async () => {
+    const user = userEvent.setup();
+    const onFeedbackDismiss = jest.fn();
+
+    render(<Footer autoOpenFeedback onFeedbackDismiss={onFeedbackDismiss} />);
+
+    expect(screen.getByRole('dialog', { name: 'Anonymous feedback' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Dismiss feedback prompt' }));
+    expect(onFeedbackDismiss).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: 'Anonymous feedback' })).not.toBeInTheDocument();
+  });
+
+  it('should render Single-Tab Mode toggle pill in both Off and On states', async () => {
+    const user = userEvent.setup();
+    const onToggleSingleTabMode = jest.fn();
+
+    const { rerender } = render(
+      <Footer singleTabMode={false} onToggleSingleTabMode={onToggleSingleTabMode} />
+    );
+
+    const offPill = screen.getByRole('button', { name: 'Single-Tab: Off' });
+    expect(offPill).toHaveAttribute('aria-pressed', 'false');
+    await user.click(offPill);
+    expect(onToggleSingleTabMode).toHaveBeenCalledWith(true);
+
+    rerender(<Footer singleTabMode={true} onToggleSingleTabMode={onToggleSingleTabMode} />);
+    const onPill = screen.getByRole('button', { name: 'Single-Tab: On' });
+    expect(onPill).toHaveAttribute('aria-pressed', 'true');
+    await user.click(onPill);
+    expect(onToggleSingleTabMode).toHaveBeenCalledWith(false);
+  });
 });

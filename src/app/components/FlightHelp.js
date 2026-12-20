@@ -1,5 +1,6 @@
 import PropTypes from 'prop-types';
 import React from 'react';
+import { FEATURE_FLAGS } from '../../helpers/constants';
 import ExternalLinkIcon from '../icons/ExternalLinkIcon';
 import { classNames } from '../utils/classNames';
 
@@ -104,18 +105,124 @@ const FEATURE_CHECKS = [
   },
 ];
 
+const AUDIT_RULES = [
+  {
+    name: 'dev-mode-non-localhost',
+    category: 'Security',
+    label:
+      'Critical: flags Next.js development mode running on a non-local http/https host (outside localhost, 127.0.0.1, [::1], .local, or .localhost).',
+  },
+  {
+    name: 'oversized-payload',
+    category: 'Size',
+    label:
+      'Flags payloads above 128 KB (warn) or 256 KB (critical). Trim unused server props or paginate large datasets.',
+  },
+  {
+    name: 'giant-inline-string',
+    category: 'Size',
+    label:
+      'Detects inline Base64 images (> 10 KB, critical > 32 KB), large inline SVGs, and > 15 KB HTML/text blobs. Serve media as static assets or via next/image.',
+  },
+  {
+    name: 'duplicate-payload',
+    category: 'Size',
+    label:
+      'Finds identical strings or serialized objects/arrays (>= 2 KB) repeated across chunks or branches. Deduplicate shared data before serialization.',
+  },
+  {
+    name: 'dominant-hotspot',
+    category: 'Size',
+    label:
+      'Highlights a single prop or Flight chunk taking > 55% (info) or > 75% (warn) of a > 32 KB payload. Split, trim, or lazy-load heavy branches.',
+  },
+  {
+    name: 'large-unpaginated-array',
+    category: 'Performance',
+    label:
+      'Warn: detects arrays with > 100 items (or > 50 items and > 25 KB serialized). Paginate, cap, or stream large lists on the server.',
+  },
+  {
+    name: 'high-client-modules',
+    category: 'Performance',
+    label:
+      "App Router only: flags > 25 (warn) or > 50 (critical) 'use client' modules. Push 'use client' boundaries down to leaf components.",
+  },
+  {
+    name: 'excessive-rsc-chunks',
+    category: 'Performance',
+    label:
+      'App Router only: flags > 150 (warn) or > 400 (critical) streamed RSC Flight chunks. Consolidate overly granular Suspense or client boundaries.',
+  },
+  {
+    name: 'deep-nesting',
+    category: 'Structure',
+    label:
+      'Info: flags object/array nesting deeper than 14 levels. Flatten deeply nested structures to simplify serialization and hydration.',
+  },
+  {
+    name: 'null-empty-bloat',
+    category: 'Structure',
+    label:
+      'Info: when payloads > 16 KB have >= 40 leaf properties and > 40% are null, empty strings, or empty []/{}, suggests ORM select or DTO projection.',
+  },
+];
+
+const MCP_TOOLS = [
+  {
+    name: 'nextjs_explorer_list_tabs',
+    label: 'List open non-incognito Explorer tabs, router types, versions, and payload sizes',
+  },
+  {
+    name: 'nextjs_explorer_get_page_summary',
+    label:
+      'Router, build features, Server-Timing headers, client modules, and Payload Audit findings',
+  },
+  {
+    name: 'nextjs_explorer_get_payload_hotspots',
+    label: 'Top largest RSC Flight chunks (App Router) or root props (Pages Router)',
+  },
+  {
+    name: 'nextjs_explorer_query_page_data',
+    label: 'Read a bounded JSON slice at a specific path with maxDepth and maxBytes caps',
+  },
+  {
+    name: 'nextjs_explorer_search_page_data',
+    label: 'Search keys, values, or multi-token paths with text or regex and pagination',
+  },
+  {
+    name: 'nextjs_explorer_get_resource_timings',
+    label: 'Passive Next.js asset and fetch/XHR PerformanceResourceTiming waterfall summary',
+  },
+  {
+    name: 'nextjs_explorer_get_snapshot_diff',
+    label: 'Compare the current payload against the previous refresh snapshot in session memory',
+  },
+];
+
 const SHORTCUT_TIPS = [
   {
     key: 'Ctrl+K / ⌘K',
     label: 'Focus search input (Esc clears active search)',
   },
   {
+    key: 'Path Search',
+    label:
+      'Multi-token path matching: type space-separated tokens like "model price" to match nested paths such as model.items[2].price',
+  },
+  {
     key: '.* Regex',
     label: 'Toggle regex matching and filter tree to matches only',
   },
   {
-    key: 'Hotspots',
-    label: 'Click any Largest Chunk or Largest property to jump straight to that tree node',
+    key: 'Tree Inspector',
+    label:
+      'Open the Tree tab in the sidebar to drill down recursively into Largest Chunks or Largest properties, or click {} to jump straight to that JSON node',
+  },
+  {
+    key: 'Sidebar Tabs',
+    label:
+      'Remembers your last active sidebar tab automatically; click the sliders button next to the tabs to reorder or hide tabs',
   },
   {
     key: 'Resize',
@@ -125,7 +232,47 @@ const SHORTCUT_TIPS = [
     key: 'Pin Tools',
     label: 'Pin frequently used actions to the toolbar from the Tools menu',
   },
+  {
+    key: 'Single-Tab Mode',
+    label:
+      'Optional mode (toggleable from the footer or header dropdown) to inspect all Next.js tabs inside one Explorer window',
+  },
 ];
+
+const APP_GUIDE_SECTIONS = [
+  { id: 'guide-views', label: 'Views' },
+  { id: 'guide-tokens', label: 'Tokens' },
+  { id: 'guide-chunks', label: 'Chunks' },
+  { id: 'guide-modules', label: 'Modules' },
+  { id: 'guide-features', label: 'Features' },
+  { id: 'guide-timing', label: 'Timing' },
+  { id: 'guide-audit', label: 'Audit' },
+  { id: 'guide-diff', label: 'Diff' },
+  { id: 'guide-network', label: 'Network' },
+  { id: 'guide-mcp', label: 'MCP' },
+  { id: 'guide-shortcuts', label: 'Shortcuts' },
+];
+
+const PAGES_GUIDE_SECTIONS = [
+  { id: 'guide-pages', label: 'Pages' },
+  { id: 'guide-features', label: 'Features' },
+  { id: 'guide-timing', label: 'Timing' },
+  { id: 'guide-audit', label: 'Audit' },
+  { id: 'guide-diff', label: 'Diff' },
+  { id: 'guide-network', label: 'Network' },
+  { id: 'guide-mcp', label: 'MCP' },
+  { id: 'guide-shortcuts', label: 'Shortcuts' },
+];
+
+const resolveChipId = (sectionId, sections) => {
+  if (!sectionId || typeof sectionId !== 'string') {
+    return sections[0]?.id || null;
+  }
+  const normalized = sectionId === 'guide-flight' ? 'guide-views' : sectionId;
+  return sections.some((section) => section.id === normalized)
+    ? normalized
+    : sections[0]?.id || null;
+};
 
 const RSC_DOCS_URL =
   'https://nextjs.org/docs/app/building-your-application/rendering/server-components';
@@ -138,17 +285,45 @@ function FlightHelp({
   scrollNonce = 0,
 }) {
   const containerRef = React.useRef(null);
+  const rawSections = isAppRouter ? APP_GUIDE_SECTIONS : PAGES_GUIDE_SECTIONS;
+  const sections = React.useMemo(
+    () =>
+      FEATURE_FLAGS.MCP_BRIDGE
+        ? rawSections
+        : rawSections.filter((section) => section.id !== 'guide-mcp'),
+    [rawSections]
+  );
+  const [selectedSection, setSelectedSection] = React.useState(() =>
+    resolveChipId(activeSection, sections)
+  );
 
-  React.useEffect(() => {
-    if (!activeSection || typeof activeSection !== 'string') return;
+  const scrollToSection = React.useCallback((sectionId) => {
+    if (!sectionId || typeof sectionId !== 'string') return;
     const container = containerRef.current;
     const target =
-      Array.from(container?.querySelectorAll('[id]') || []).find((el) => el.id === activeSection) ||
-      document.getElementById(activeSection);
+      Array.from(container?.querySelectorAll('[id]') || []).find((el) => el.id === sectionId) ||
+      document.getElementById(sectionId);
     if (target && typeof target.scrollIntoView === 'function') {
       target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  }, [activeSection, scrollNonce, isAppRouter]);
+  }, []);
+
+  React.useEffect(() => {
+    if (activeSection && typeof activeSection === 'string') {
+      setSelectedSection(resolveChipId(activeSection, sections));
+      scrollToSection(activeSection);
+      return;
+    }
+
+    setSelectedSection((current) =>
+      sections.some((section) => section.id === current) ? current : sections[0]?.id || null
+    );
+  }, [activeSection, scrollNonce, isAppRouter, sections, scrollToSection]);
+
+  const handleJump = (sectionId) => {
+    setSelectedSection(sectionId);
+    scrollToSection(sectionId);
+  };
 
   const docsUrl = isAppRouter ? RSC_DOCS_URL : PAGES_DOCS_URL;
   const docsLabel = isAppRouter
@@ -161,10 +336,27 @@ function FlightHelp({
       className={classNames(styles.container, compact && styles.compact)}
       data-compact={compact ? 'true' : 'false'}
     >
+      <nav aria-label="Guide sections" className={styles.index}>
+        {sections.map(({ id, label }) => {
+          const isSelected = selectedSection === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              className={classNames(styles.chip, isSelected && styles.chipactive)}
+              aria-current={isSelected ? 'location' : undefined}
+              onClick={() => handleJump(id)}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </nav>
+
       {isAppRouter ? (
         <>
           <section id="guide-flight" className={styles.section}>
-            <div className={styles.modes}>
+            <div id="guide-views" className={classNames(styles.modes, styles.anchor)}>
               <div className={styles.mode}>
                 <div className={styles.title}>Raw Flight</div>
                 <p className={styles.description}>
@@ -183,7 +375,7 @@ function FlightHelp({
               </div>
             </div>
 
-            <div className={styles.legend}>
+            <div id="guide-tokens" className={classNames(styles.legend, styles.anchor)}>
               <h3 className={styles.heading}>Flight Token Legend</h3>
               <dl className={styles.tokens}>
                 {FLIGHT_TOKENS.map(({ token, label }) => (
@@ -289,6 +481,92 @@ function FlightHelp({
           </p>
         </div>
       </section>
+
+      <section id="guide-audit" className={styles.section}>
+        <h3 className={styles.heading}>Payload Audit</h3>
+        <p className={styles.description}>
+          Runs 100% locally in the <strong>Audit</strong> tab with 10 deterministic checkpoints (8
+          on Pages Router, 10 on App Router) covering security, size, performance, and structure.
+          Click any finding with a hotspot to jump straight to that node in the tree.
+        </p>
+        <dl className={styles.auditrules}>
+          {AUDIT_RULES.map(({ name, category, label }) => (
+            <div key={name} className={styles.auditrule}>
+              <dt className={styles.auditruletitle}>
+                <code className={styles.auditrulebadge}>{name}</code>
+                <span className={styles.auditrulecat}>{category}</span>
+              </dt>
+              <dd className={styles.chunkdesc}>{label}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section id="guide-diff" className={styles.section}>
+        <div className={styles.mode}>
+          <h3 className={styles.title}>Snapshot Diff</h3>
+          <p className={styles.description}>
+            Compares your current payload against the previous snapshot saved automatically on{' '}
+            <strong>Refresh</strong>, or against a manual <strong>Pinned baseline</strong>. Shows
+            total byte delta plus added, changed, and removed keys or RSC Flight chunks — click any
+            added or changed entry to jump straight to it in the tree.
+          </p>
+        </div>
+      </section>
+
+      <section id="guide-network" className={styles.section}>
+        <div className={styles.mode}>
+          <h3 className={styles.title}>Network &amp; Resource Timing</h3>
+          <p className={styles.description}>
+            Passively reads the browser&apos;s native{' '}
+            <code className={styles.code}>PerformanceResourceTiming</code> buffer (up to 250
+            prioritized <code className={styles.code}>fetch</code>/XHR calls and Next.js assets,
+            with zero extra permissions or monkey-patching). Click <strong>Refresh</strong> in the
+            header anytime to capture newly triggered calls too.
+          </p>
+          <p className={styles.description}>
+            Status badges: <strong>CACHE</strong> (local browser disk/memory/SW cache — 0 transfer
+            bytes or <code className={styles.code}>deliveryType: cache</code>),{' '}
+            <strong>CF HIT / CDN HIT</strong> (edge cache reported by{' '}
+            <code className={styles.code}>Server-Timing</code> headers such as Cloudflare{' '}
+            <code className={styles.code}>cfCacheStatus</code>), <strong>NET</strong> (fetched over
+            the network), and <strong>CORS</strong> (cross-origin resource without{' '}
+            <code className={styles.code}>Timing-Allow-Origin</code>). Protocol badges display the
+            negotiated transport such as <strong>HTTP/2</strong>, <strong>HTTP/3</strong>, or{' '}
+            <strong>HTTP/1.1</strong> when reported by the browser.
+          </p>
+        </div>
+      </section>
+
+      {FEATURE_FLAGS.MCP_BRIDGE && (
+        <section id="guide-mcp" className={styles.section}>
+          <h3 className={styles.heading}>Local MCP Bridge</h3>
+          <div className={styles.mode}>
+            <p className={styles.description}>
+              Opt-in local AI integration over loopback{' '}
+              <code className={styles.code}>127.0.0.1</code> — strictly read-only, authenticated
+              with a pairing token, and never shares incognito/private tabs (only open non-incognito
+              Explorer tabs are exposed).
+            </p>
+            <p className={styles.description}>
+              Zero manual terminal needed: paste the snippet from the header <strong>MCP</strong>{' '}
+              button into Cursor, Claude Code, Antigravity, or Windsurf, and your IDE spawns{' '}
+              <code className={styles.code}>npx -y nextjs-explorer-mcp@0.2.0</code> automatically
+              over <code className={styles.code}>stdio</code>.
+            </p>
+          </div>
+          <dl className={styles.mcptools}>
+            {MCP_TOOLS.map(({ name, label }) => (
+              <div key={name} className={styles.mcptool}>
+                <dt className={styles.term}>
+                  <code className={styles.mcptoolbadge}>{name}</code>
+                </dt>
+                <dd className={styles.chunkdesc}>{label}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
 
       <section id="guide-shortcuts" className={styles.section}>
         <h3 className={styles.heading}>Shortcuts &amp; Tips</h3>

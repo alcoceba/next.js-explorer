@@ -1,10 +1,17 @@
 /* eslint-disable no-undef */
 require('@testing-library/jest-dom');
 const { TextEncoder, TextDecoder } = require('util');
+const { webcrypto } = require('crypto');
 
-// Polyfill TextEncoder/TextDecoder for jsdom
+// Polyfill TextEncoder/TextDecoder and Web Crypto for jsdom
 global.TextEncoder = TextEncoder;
 global.TextDecoder = TextDecoder;
+if (!global.crypto || !global.crypto.subtle) {
+  Object.defineProperty(global, 'crypto', {
+    value: webcrypto,
+    configurable: true,
+  });
+}
 
 // Polyfill atob and btoa for Node.js test environment
 if (!global.atob) {

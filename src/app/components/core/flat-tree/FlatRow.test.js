@@ -361,4 +361,50 @@ describe('FlatRow Component', () => {
     const marks = Array.from(container.querySelectorAll('mark')).map((el) => el.textContent);
     expect(marks).toEqual(['42', '123', '456']);
   });
+
+  it('should highlight the matched leaf token for multi-token path searches only on matching paths', () => {
+    const matchingRow = {
+      ...mockRow,
+      path: 'model.items.2.price',
+      pathSegments: [
+        { key: 'model', isIndex: false },
+        { key: 'items', isIndex: false },
+        { key: 2, isIndex: true },
+        { key: 'price', isIndex: false },
+      ],
+      key: 'price',
+      value: 300,
+      type: 'num',
+    };
+    const unrelatedRow = {
+      ...matchingRow,
+      path: 'other.price',
+      pathSegments: [
+        { key: 'other', isIndex: false },
+        { key: 'price', isIndex: false },
+      ],
+    };
+
+    const { container, rerender } = render(
+      <FlatRow lineNumber={1} row={matchingRow} search="model price" searchType="both" />
+    );
+    expect(Array.from(container.querySelectorAll('mark')).map((el) => el.textContent)).toEqual([
+      'price',
+    ]);
+
+    rerender(<FlatRow lineNumber={2} row={unrelatedRow} search="model price" searchType="both" />);
+    expect(container.querySelectorAll('mark')).toHaveLength(0);
+
+    const spacedKeyRow = {
+      ...mockRow,
+      path: 'first name',
+      pathSegments: [{ key: 'first name', isIndex: false }],
+      key: 'first name',
+      value: 'Ada',
+    };
+    rerender(<FlatRow lineNumber={3} row={spacedKeyRow} search="first name" searchType="keys" />);
+    expect(Array.from(container.querySelectorAll('mark')).map((el) => el.textContent)).toEqual([
+      'first name',
+    ]);
+  });
 });

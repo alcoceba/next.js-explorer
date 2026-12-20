@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import fs from 'fs';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PageInfo from './PageInfo';
 import { Context } from '../context/context';
@@ -83,11 +84,16 @@ describe('PageInfo Component', () => {
     expect(screen.getByText('Chunk Breakdown')).toBeInTheDocument();
     const dataChip = screen.getByText(/Data:\s*1/);
     const instanceChip = screen.getByText(/Instance:\s*1/);
-    expect(dataChip).toHaveAttribute('title', 'Serialized React trees, props, and JSON payloads');
-    expect(instanceChip).toHaveAttribute(
-      'title',
-      "Client component import ('use client' boundary)"
-    );
+    expect(dataChip).not.toHaveAttribute('title');
+    expect(instanceChip).not.toHaveAttribute('title');
+    expect(
+      within(dataChip.parentElement).getByText('Serialized React trees, props, and JSON payloads')
+    ).toBeInTheDocument();
+    expect(
+      within(instanceChip.parentElement).getByText(
+        "Client component import ('use client' boundary)"
+      )
+    ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Client Modules' })).toBeInTheDocument();
     expect(screen.getByText("'use client' boundaries hydrated in the browser")).toBeInTheDocument();
     expect(screen.getByText('./components/Header.js')).toBeInTheDocument();
@@ -130,46 +136,6 @@ describe('PageInfo Component', () => {
     });
 
     expect(screen.getByText('🔴')).toBeInTheDocument();
-  });
-
-  it('should render Top 5 Largest properties on Pages Router and invoke onSelectHotspot on click', async () => {
-    const user = userEvent.setup();
-    const onSelectHotspot = jest.fn();
-
-    render(
-      <Context.Provider
-        value={[
-          {
-            appData: {
-              nextjsRouter: ROUTER.Pages,
-              pageDataSize: 5000,
-              pageDataKeys: 10,
-              nextjsPagePath: '/heavy',
-              nextjsPageQuery: {},
-              nextjsPageAssetPrefix: '',
-              nextjsPageData: {
-                pageProps: {
-                  title: 'Heavy',
-                  largePayload: 'x'.repeat(3000),
-                  mediumProp: 'y'.repeat(500),
-                },
-              },
-            },
-          },
-          jest.fn(),
-        ]}
-      >
-        <PageInfo onSelectHotspot={onSelectHotspot} />
-      </Context.Provider>
-    );
-
-    expect(screen.getByText('Largest properties')).toBeInTheDocument();
-    const topButton = screen.getByRole('button', { name: /pageProps\.largePayload/i });
-    expect(topButton).toBeInTheDocument();
-    await user.click(topButton);
-    expect(onSelectHotspot).toHaveBeenCalledWith(
-      expect.objectContaining({ key: 'largePayload', path: 'pageProps.largePayload' })
-    );
   });
 
   it('should render Build & Features on Pages Router with env, strategy, Build ID copy, locale, features, and server timing', async () => {
@@ -218,19 +184,25 @@ describe('PageInfo Component', () => {
     const imageChip = screen.getByText('next/image · 3');
     const fontChip = screen.getByText('next/font · 2');
     const scriptChip = screen.getByText('next/script · 1');
-    expect(imageChip).toHaveAttribute(
-      'title',
-      'next/image: 3 Next.js optimized images detected on this page'
-    );
+    expect(imageChip).not.toHaveAttribute('title');
+    expect(
+      within(imageChip.parentElement).getByText(
+        'next/image: 3 Next.js optimized images detected on this page'
+      )
+    ).toBeInTheDocument();
     expect(imageChip).not.toHaveAttribute('data-inactive');
-    expect(fontChip).toHaveAttribute(
-      'title',
-      'next/font: 2 Next.js managed fonts detected on this page'
-    );
-    expect(scriptChip).toHaveAttribute(
-      'title',
-      'next/script: 1 Next.js managed script detected on this page'
-    );
+    expect(fontChip).not.toHaveAttribute('title');
+    expect(
+      within(fontChip.parentElement).getByText(
+        'next/font: 2 Next.js managed fonts detected on this page'
+      )
+    ).toBeInTheDocument();
+    expect(scriptChip).not.toHaveAttribute('title');
+    expect(
+      within(scriptChip.parentElement).getByText(
+        'next/script: 1 Next.js managed script detected on this page'
+      )
+    ).toBeInTheDocument();
     expect(screen.getByText('Server Timing')).toBeInTheDocument();
     expect(screen.queryByText('None reported')).not.toBeInTheDocument();
     expect(screen.getByText('db')).toBeInTheDocument();
@@ -292,10 +264,7 @@ describe('PageInfo Component', () => {
     expect(screen.getByText('CSR')).toBeInTheDocument();
   });
 
-  it('should render Build & Features and Top 5 Largest Chunks on App Router and invoke onSelectHotspot', async () => {
-    const user = userEvent.setup();
-    const onSelectHotspot = jest.fn();
-
+  it('should render Build & Features on App Router with feature chips and empty Server Timing', () => {
     render(
       <Context.Provider
         value={[
@@ -318,7 +287,7 @@ describe('PageInfo Component', () => {
           jest.fn(),
         ]}
       >
-        <PageInfo onSelectHotspot={onSelectHotspot} />
+        <PageInfo />
       </Context.Provider>
     );
 
@@ -330,10 +299,12 @@ describe('PageInfo Component', () => {
     const scriptChip = screen.getByText('next/script · 1');
     expect(imageChip).not.toHaveAttribute('data-inactive');
     expect(fontChip).toHaveAttribute('data-inactive', 'true');
-    expect(fontChip).toHaveAttribute(
-      'title',
-      'next/font: 0 detected on this page (checks Next.js font preloads and generated font classes)'
-    );
+    expect(fontChip).not.toHaveAttribute('title');
+    expect(
+      within(fontChip.parentElement).getByText(
+        'next/font: 0 detected on this page (checks Next.js font preloads and generated font classes)'
+      )
+    ).toBeInTheDocument();
     expect(scriptChip).not.toHaveAttribute('data-inactive');
 
     expect(screen.getByText('Server Timing')).toBeInTheDocument();
@@ -343,18 +314,7 @@ describe('PageInfo Component', () => {
       'title',
       'Reads HTTP Server-Timing response headers from server, CDN, or middleware'
     );
-
-    expect(screen.getByText('Largest Chunks')).toBeInTheDocument();
-    const chunkButton = screen.getByRole('button', { name: /Chunk #big \(Data\)/i });
-    expect(chunkButton).toBeInTheDocument();
-    await user.click(chunkButton);
-    expect(onSelectHotspot).toHaveBeenCalledWith(
-      expect.objectContaining({
-        key: 'big',
-        type: 'Data',
-        label: 'Chunk #big (Data)',
-      })
-    );
+    expect(screen.queryByText('Largest Chunks')).not.toBeInTheDocument();
   });
 
   it('should render Copy AI context split button in both Pages Router and App Router when onCopyAiSummary is provided', async () => {
@@ -546,5 +506,85 @@ describe('PageInfo Component', () => {
 
     await user.click(screen.getByRole('button', { name: 'Learn about Client Modules' }));
     expect(onOpenGuide).toHaveBeenLastCalledWith('guide-modules');
+  });
+
+  it('should not render embedded Payload Audit section on either router', () => {
+    const { rerender } = renderPageInfo({
+      nextjsRouter: ROUTER.Pages,
+      pageDataSize: 260000,
+      pageDataKeys: 4,
+      nextjsPageData: { pageProps: { title: 'Heavy page' } },
+    });
+
+    expect(screen.queryByRole('heading', { name: 'Payload Audit' })).not.toBeInTheDocument();
+
+    rerender(
+      <Context.Provider
+        value={[
+          {
+            appData: {
+              nextjsRouter: ROUTER.App,
+              nextjsPageData: [{ type: 'Data', key: '0', content: { hello: 'world' } }],
+            },
+          },
+          jest.fn(),
+        ]}
+      >
+        <PageInfo />
+      </Context.Provider>
+    );
+
+    expect(screen.queryByRole('heading', { name: 'Payload Audit' })).not.toBeInTheDocument();
+  });
+
+  it('should render custom instant Tooltips on Build & Features and Chunk Breakdown chips without native title or cursor: help', async () => {
+    const user = userEvent.setup();
+
+    renderPageInfo({
+      nextjsRouter: ROUTER.App,
+      insights: {
+        env: 'production',
+        buildId: 'tooltip-build',
+        features: { images: 1, fonts: 0, scripts: 2 },
+        serverTiming: [],
+      },
+      nextjsPageData: [
+        { type: 'Data', key: '0', content: { hello: 'world' } },
+        { type: 'Hints', key: '1', content: ['preload'] },
+      ],
+    });
+
+    const imageChip = screen.getByText('next/image · 1');
+    const fontChip = screen.getByText('next/font · 0');
+    const scriptChip = screen.getByText('next/script · 2');
+    const dataChip = screen.getByText(/Data:\s*1/);
+    const hintsChip = screen.getByText(/Hints:\s*1/);
+
+    [imageChip, fontChip, scriptChip, dataChip, hintsChip].forEach((chip) => {
+      expect(chip).not.toHaveAttribute('title');
+      expect(chip).toHaveAttribute('tabindex', '0');
+    });
+
+    await user.hover(imageChip);
+    expect(
+      within(imageChip.parentElement).getByText(
+        'next/image: 1 Next.js optimized image detected on this page'
+      )
+    ).toBeInTheDocument();
+
+    await user.hover(scriptChip);
+    expect(
+      within(scriptChip.parentElement).getByText(
+        'next/script: 2 Next.js managed scripts detected on this page'
+      )
+    ).toBeInTheDocument();
+
+    await user.hover(hintsChip);
+    expect(
+      within(hintsChip.parentElement).getByText('Preload hints for CSS, fonts, or scripts')
+    ).toBeInTheDocument();
+
+    const pageInfoCss = fs.readFileSync('src/app/components/PageInfo.module.css', 'utf8');
+    expect(pageInfoCss).not.toMatch(/cursor:\s*help/i);
   });
 });

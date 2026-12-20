@@ -197,4 +197,86 @@ function parseFlightPushData(flightChunk) {
   return parsed;
 }
 
+export const ALLOWED_FLIGHT_SCRIPT_TYPES = Object.freeze(
+  new Set(['', 'text/javascript', 'application/javascript', 'module'])
+);
+
+export function extractFlightCallsFromScripts(scriptElements) {
+  const flightData = [];
+  if (!scriptElements || typeof scriptElements[Symbol.iterator] !== 'function') {
+    return flightData;
+  }
+
+  const parsePushCalls = (content) => {
+    const args = [];
+    const prefix = 'self.__next_f.push(';
+    let searchStart = 0;
+
+    while (true) {
+      const callIndex = content.indexOf(prefix, searchStart);
+      if (callIndex === -1) break;
+
+      const openParen = callIndex + prefix.length;
+      let depth = 0;
+      let inString = false;
+      let stringChar = null;
+      let escape = false;
+      let i = openParen;
+
+      for (; i < content.length; i++) {
+        const ch = content[i];
+        if (escape) {
+          escape = false;
+          continue;
+        }
+        if (ch === '\\') {
+          escape = true;
+          continue;
+        }
+        if (inString) {
+          if (ch === stringChar) inString = false;
+          continue;
+        }
+        if (ch === '"' || ch === "'") {
+          inString = true;
+          stringChar = ch;
+          continue;
+        }
+        if (ch === '(') {
+          depth++;
+        } else if (ch === ')') {
+          if (depth === 0) break;
+          depth--;
+        }
+      }
+
+      args.push(content.slice(openParen, i));
+      searchStart = i + 1;
+    }
+
+    return args;
+  };
+
+  for (const script of scriptElements) {
+    if (!script || script.id === '__NEXT_DATA__') continue;
+    const scriptType = (typeof script.type === 'string' ? script.type : '').trim().toLowerCase();
+    if (!ALLOWED_FLIGHT_SCRIPT_TYPES.has(scriptType)) continue;
+
+    const content = typeof script.textContent === 'string' ? script.textContent : '';
+    const args = parsePushCalls(content);
+    for (const arg of args) {
+      try {
+        const parsed = JSON.parse(arg);
+        if (Array.isArray(parsed)) {
+          flightData.push(parsed);
+        }
+      } catch {
+        // Strictly reject non-JSON expressions; never execute arbitrary JS
+      }
+    }
+  }
+
+  return flightData;
+}
+
 export default parseFlightPushData;

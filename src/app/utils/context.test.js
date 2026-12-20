@@ -174,4 +174,46 @@ describe('context utils', () => {
       hasChanges: false,
     });
   });
+
+  it('prefers browser.storage.session when available, never writes incognito to disk local storage, and stores origin', async () => {
+    // Incognito tab must never write to storage.local when storage.session is absent
+    await context.setContext(
+      99,
+      { page: { url: 'https://secret.example.com/a' } },
+      { incognito: true }
+    );
+    expect(browser.storage.local.set).not.toHaveBeenCalled();
+
+    // When storage.session is available, snapshots use in-memory session storage and record origin
+    const sessionStore = {
+      get: jest.fn(async () => ({
+        context_50: {
+          data: { page: { url: 'https://app.example.com/dashboard?x=1' } },
+          origin: 'https://app.example.com',
+          savedAt: 1000,
+          incognito: true,
+        },
+      })),
+      set: jest.fn(() => Promise.resolve()),
+      remove: jest.fn(() => Promise.resolve()),
+    };
+    browser.storage.session = sessionStore;
+
+    try {
+      await context.setContext(
+        50,
+        { page: { url: 'https://app.example.com/dashboard?x=1' } },
+        { incognito: true }
+      );
+      expect(sessionStore.set).toHaveBeenCalledWith({
+        context_50: expect.objectContaining({
+          origin: 'https://app.example.com',
+          incognito: true,
+        }),
+      });
+      expect(await context.getContextOrigin(50)).toBe('https://app.example.com');
+    } finally {
+      delete browser.storage.session;
+    }
+  });
 });

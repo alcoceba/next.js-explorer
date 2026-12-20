@@ -70,7 +70,15 @@ export const MESSAGE_TYPE = {
   REFRESH_TAB_DATA: 'refresh-tab-data',
   SOURCE_TAB_UPDATED: 'source-tab-updated',
   CHECK_TAB_UPDATES: 'check-tab-updates',
+  MCP_GET_STATUS: 'mcp-get-status',
+  MCP_CONNECT: 'mcp-connect',
+  MCP_DISCONNECT: 'mcp-disconnect',
+  MCP_STATUS_CHANGED: 'mcp-status-changed',
+  WORKSPACE_ACTIVATE_TAB: 'workspace-activate-tab',
+  WORKSPACE_GET_TABS: 'workspace-get-tabs',
 };
+
+export const DEFAULT_MCP_PORT = 19372;
 
 export const SORT_MODE = {
   ORIGINAL: 'original',
@@ -80,4 +88,22 @@ export const SORT_MODE = {
 
 export const FEATURE_FLAGS = {
   AI_COPY: false,
+  MCP_BRIDGE: false,
+};
+
+export const FEEDBACK_RATINGS = {
+  GREAT: 'great',
+  GOOD: 'good',
+  OKAY: 'okay',
+  BAD: 'bad',
+};
+
+export const FEEDBACK_TRIGGER_OPEN_COUNT = 5;
+
+export const FEEDBACK_ENDPOINT = 'https://nextjs-explorer-feedback.megatxi.workers.dev/vote';
+
+export const STORE_REVIEW_URLS = {
+  chrome:
+    'https://chromewebstore.google.com/detail/nextjs-explorer-nextjs-ap/iiekmbomdcmddchlplbdlkkpdgncgpdg/reviews',
+  firefox: 'https://addons.mozilla.org/en-US/firefox/addon/nextjs/reviews/',
 };

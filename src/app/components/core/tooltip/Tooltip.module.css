@@ -7,51 +7,54 @@
   visibility: hidden;
   opacity: 0;
   width: max-content;
+  max-width: 220px;
   background: var(--color-bg-secondary);
   color: var(--color-text);
   border: 1px solid var(--color-border-strong);
   box-shadow: 0 6px 18px var(--color-shadow);
-  text-align: center;
+  text-align: left;
   border-radius: var(--radius-sm);
-  padding: 0.25rem 0.5rem;
+  padding: 0.3rem 0.55rem;
   font-family: var(--font-sans);
   font-size: 11px;
   line-height: 1.4;
   position: absolute;
-  z-index: 30;
+  z-index: 50;
   pointer-events: none;
-  transition: opacity 0.15s ease-in-out;
-  white-space: nowrap;
+  transition: opacity 0.08s ease;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
-.wrapper:hover .tooltip {
+.wrapper:hover .tooltip,
+.wrapper:focus-within .tooltip {
   visibility: visible;
   opacity: 1;
 }
 
 .tooltip.top {
-  bottom: 125%;
+  bottom: 100%;
   left: 50%;
   transform: translateX(-50%);
   margin-bottom: 6px;
 }
 
 .tooltip.bottom {
-  top: 125%;
+  top: 100%;
   left: 50%;
   transform: translateX(-50%);
   margin-top: 6px;
 }
 
 .tooltip.left {
-  right: 125%;
+  right: 100%;
   top: 50%;
   transform: translateY(-50%);
   margin-right: 6px;
 }
 
 .tooltip.right {
-  left: 125%;
+  left: 100%;
   top: 50%;
   transform: translateY(-50%);
   margin-left: 6px;

@@ -1,4 +1,4 @@
-import parseFlightPushData from './parseFlightPushData';
+import parseFlightPushData, { extractFlightCallsFromScripts } from './parseFlightPushData';
 
 describe('parseFlightPushData', () => {
   it('returns undefined for non-string input', () => {
@@ -128,5 +128,43 @@ describe('parseFlightPushData', () => {
     expect(result).toHaveLength(2);
     expect(result[0]).toMatchObject({ type: 'Text', key: '1', length: 12, value: 'héllo world' });
     expect(result[1]).toMatchObject({ type: 'Data', key: '2', content: ['a'] });
+  });
+
+  describe('extractFlightCallsFromScripts (F-01 UXSS regression)', () => {
+    it('ignores non-executable JSON/LD+JSON/__NEXT_DATA__ script tags and never executes non-JSON JS payloads', () => {
+      let pwned = false;
+      globalThis.__f01_pwn = () => {
+        pwned = true;
+      };
+
+      const scripts = [
+        {
+          id: '__NEXT_DATA__',
+          type: 'application/json',
+          textContent: '{"msg":"self.__next_f.push((globalThis.__f01_pwn(), [1, \\"evil\\"]))"}',
+        },
+        {
+          id: '',
+          type: 'application/ld+json',
+          textContent: '{"name":"self.__next_f.push([1, \\"ld-json-ignored\\"])"}',
+        },
+        {
+          id: '',
+          type: 'text/javascript',
+          textContent: 'self.__next_f.push((globalThis.__f01_pwn(), [1, "non-json-expr"]))',
+        },
+        {
+          id: '',
+          type: '',
+          textContent: 'self.__next_f.push([1, "0:\\"legit\\"\\n"])',
+        },
+      ];
+
+      const extracted = extractFlightCallsFromScripts(scripts);
+
+      expect(pwned).toBe(false);
+      expect(extracted).toEqual([[1, '0:"legit"\n']]);
+      delete globalThis.__f01_pwn;
+    });
   });
 });

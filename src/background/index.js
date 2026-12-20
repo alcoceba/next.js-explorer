@@ -1,5 +1,5 @@
 import browser from 'webextension-polyfill';
-import { DEFAULT_SIZE, MESSAGE_TYPE, ROUTER } from '../helpers/constants';
+import { DEFAULT_SIZE, FEATURE_FLAGS, MESSAGE_TYPE, ROUTER } from '../helpers/constants';
 import { computeDataFingerprint } from '../helpers/fingerprint';
 import { getObjSize } from './utils/getObjSize';
 import { getCurrentTab, shouldInspectTabUpdate } from './utils/tabs';
@@ -8,12 +8,25 @@ import {
   checkTabUpdates,
   createRuntimeMessageListener,
   handleIconClick,
+  handleMcpConnect,
+  handleMcpDisconnect,
+  handleMcpGetStatus,
   handleTabRemoved,
+  listWorkspaceTabs,
   refreshTabData,
 } from './utils/handlers';
 import decode from './utils/decode';
+import { createMcpBridgeClient } from './utils/mcpClient';
 import { normalizeInsights } from './utils/pageInsights';
-import { getStoredContextIds, removeContexts, setContext } from '../app/utils/context';
+import { normalizeResourceTimings } from './utils/resourceTiming';
+import { getMcpConfig, getSingleTabMode, setMcpConfig } from '../app/utils/config';
+import {
+  getContext,
+  getContextOrigin,
+  getStoredContextIds,
+  removeContexts,
+  setContext,
+} from '../app/utils/context';
 
 let updateQueue = Promise.resolve();
 
@@ -96,23 +109,29 @@ const getRawData = async (tabId) => {
           return args;
         };
 
+        const ALLOWED_SCRIPT_TYPES = new Set([
+          '',
+          'text/javascript',
+          'application/javascript',
+          'module',
+        ]);
+
         for (const script of scriptTags) {
+          if (script.id === '__NEXT_DATA__') continue;
+          const scriptType = (script.type || '').trim().toLowerCase();
+          if (!ALLOWED_SCRIPT_TYPES.has(scriptType)) continue;
+
           const content = script.textContent || '';
           const args = parsePushCalls(content);
 
           for (const arg of args) {
             try {
               const parsed = JSON.parse(arg);
-              flightData.push(parsed);
-            } catch {
-              try {
-                const parsed = new Function('return ' + arg)();
-                if (Array.isArray(parsed)) {
-                  flightData.push(parsed);
-                }
-              } catch {
-                // Skip malformed entries
+              if (Array.isArray(parsed)) {
+                flightData.push(parsed);
               }
+            } catch {
+              // Strictly accept JSON-only payloads; never execute arbitrary JS via eval/new Function
             }
           }
         }
@@ -232,20 +251,128 @@ const getRawData = async (tabId) => {
         serverTiming = [];
       }
 
+      let rawResources = null;
+      try {
+        const perfEntries = performance?.getEntriesByType?.('resource');
+        if (perfEntries && typeof perfEntries.length === 'number') {
+          const maxEntries = 250;
+          const getPriority = (name, initiatorType) => {
+            const lowerName = name.toLowerCase();
+            if (
+              initiatorType === 'fetch' ||
+              initiatorType === 'xmlhttprequest' ||
+              lowerName.includes('/_next/data/') ||
+              /[?&]_rsc=/.test(lowerName)
+            ) {
+              return 0;
+            }
+            if (lowerName.includes('/_next/static/') || lowerName.includes('/_next/image')) {
+              return 1;
+            }
+            if (initiatorType === 'script' || initiatorType === 'link' || initiatorType === 'css') {
+              return 2;
+            }
+            return 3;
+          };
+
+          const mapped = [];
+          for (let i = 0; i < perfEntries.length; i++) {
+            const entry = perfEntries[i];
+            const name = typeof entry?.name === 'string' ? entry.name.trim() : '';
+            if (!name) continue;
+
+            const initiatorType =
+              typeof entry?.initiatorType === 'string'
+                ? entry.initiatorType.trim().toLowerCase()
+                : '';
+            const startTime = Number.isFinite(Number(entry.startTime))
+              ? Number(entry.startTime)
+              : 0;
+            const deliveryType =
+              typeof entry.deliveryType === 'string' ? entry.deliveryType.trim().toLowerCase() : '';
+            const rawResTiming = entry.serverTiming;
+            const resServerTiming = [];
+            if (rawResTiming && typeof rawResTiming.length === 'number') {
+              for (let j = 0; j < rawResTiming.length && resServerTiming.length < 8; j++) {
+                const st = rawResTiming[j];
+                if (st && typeof st.name === 'string' && st.name.trim()) {
+                  resServerTiming.push({
+                    name: st.name.trim(),
+                    duration: Number.isFinite(Number(st.duration)) ? Number(st.duration) : 0,
+                    description: typeof st.description === 'string' ? st.description.trim() : '',
+                  });
+                }
+              }
+            }
+
+            mapped.push({
+              priority: getPriority(name, initiatorType),
+              index: i,
+              item: {
+                name,
+                initiatorType,
+                startTime,
+                duration: Number.isFinite(Number(entry.duration)) ? Number(entry.duration) : 0,
+                requestStart: Number.isFinite(Number(entry.requestStart))
+                  ? Number(entry.requestStart)
+                  : 0,
+                responseStart: Number.isFinite(Number(entry.responseStart))
+                  ? Number(entry.responseStart)
+                  : 0,
+                transferSize: Number.isFinite(Number(entry.transferSize))
+                  ? Number(entry.transferSize)
+                  : 0,
+                decodedBodySize: Number.isFinite(Number(entry.decodedBodySize))
+                  ? Number(entry.decodedBodySize)
+                  : 0,
+                nextHopProtocol:
+                  typeof entry.nextHopProtocol === 'string' ? entry.nextHopProtocol.trim() : '',
+                ...(deliveryType ? { deliveryType } : {}),
+                ...(resServerTiming.length > 0 ? { serverTiming: resServerTiming } : {}),
+              },
+            });
+          }
+
+          if (mapped.length > maxEntries) {
+            mapped.sort((a, b) => {
+              if (a.priority !== b.priority) return a.priority - b.priority;
+              // Keep newest fetch/XHR/RSC entries first so freshly triggered requests are never dropped
+              if (a.priority === 0) {
+                return b.item.startTime - a.item.startTime || b.index - a.index;
+              }
+              return a.item.startTime - b.item.startTime || a.index - b.index;
+            });
+            rawResources = mapped.slice(0, maxEntries).map((entry) => entry.item);
+          } else {
+            rawResources = mapped.map((entry) => entry.item);
+          }
+        }
+      } catch {
+        rawResources = null;
+      }
+
+      const rawReactVersion = getReactVersion();
+      const rawNextVersion = window?.next?.version;
+      const safeReactVersion =
+        typeof rawReactVersion === 'string' ? rawReactVersion.trim().slice(0, 64) || null : null;
+      const safeNextVersion =
+        typeof rawNextVersion === 'string' ? rawNextVersion.trim().slice(0, 64) || null : null;
+
       return {
         appRawData: appRawData,
         pagesRawData,
         isAppRouter: isAppRouter,
-        reactVersion: getReactVersion(),
-        nextVersion: window?.next?.version,
-        pageUrl: window?.location?.href || '',
-        pageTitle: document?.title || '',
+        reactVersion: safeReactVersion,
+        nextVersion: safeNextVersion,
+        pageUrl: typeof window?.location?.href === 'string' ? window.location.href : '',
+        pageTitle: typeof document?.title === 'string' ? document.title : '',
         insights: {
           env,
           buildId,
           features: { images, fonts, scripts },
           serverTiming,
         },
+        rawResources,
       };
       // eslint-disable-next-line no-unused-vars
     } catch (e) {
@@ -291,6 +418,9 @@ const parseData = (data) => {
         url: data?.pageUrl || '',
         title: data?.pageTitle || '',
       },
+      resources: Array.isArray(data?.rawResources)
+        ? normalizeResourceTimings(data.rawResources, data?.pageUrl || null)
+        : null,
     },
   };
 };
@@ -331,27 +461,6 @@ const inspectTab = async (explicitTabId) => {
   return { tabId, model, icon };
 };
 
-const handleOnIconClick = (clickedTab) =>
-  handleIconClick(clickedTab, {
-    inspectTab,
-    saveContext: setContext,
-    createTab: (options) => browser.tabs.create(options),
-    showToast: injectToast,
-  });
-
-const handleRefreshTabData = (tabId) =>
-  refreshTabData(tabId, {
-    getTab: (id) => browser.tabs.get(id),
-    inspectTab,
-    saveContext: setContext,
-  });
-
-const handleCheckTabUpdates = (tabId, currentFingerprint) =>
-  checkTabUpdates(tabId, currentFingerprint, {
-    getTab: (id) => browser.tabs.get(id),
-    inspectTab,
-  });
-
 const notifySourceTabUpdated = (tabId, model) => {
   if (!tabId || !model?.data?.next?.data) return;
   const fingerprint = computeDataFingerprint(model.data);
@@ -368,6 +477,62 @@ const notifySourceTabUpdated = (tabId, model) => {
     // Best-effort notification when no Explorer tab is listening.
   }
 };
+
+const activateWorkspaceTab = async (explorerTabId, { tabId, data }) => {
+  const payload = {
+    type: MESSAGE_TYPE.WORKSPACE_ACTIVATE_TAB,
+    tabId,
+    data,
+  };
+  try {
+    if (typeof browser?.tabs?.sendMessage === 'function') {
+      await browser.tabs.sendMessage(explorerTabId, payload);
+      return;
+    }
+  } catch {
+    // Fall back to runtime broadcast below
+  }
+  try {
+    await Promise.resolve(browser.runtime.sendMessage(payload)).catch(() => {});
+  } catch {
+    // Best-effort delivery
+  }
+};
+
+const handleOnIconClick = (clickedTab) =>
+  handleIconClick(clickedTab, {
+    inspectTab,
+    saveContext: setContext,
+    createTab: (options) => browser.tabs.create(options),
+    showToast: injectToast,
+    queryTabs: (query) => browser.tabs.query(query),
+    getExtensionBaseUrl: () => browser.runtime.getURL('index.html'),
+    updateTab: (tabId, updateProps) => browser.tabs.update(tabId, updateProps),
+    updateWindow: (windowId, updateProps) => browser.windows.update(windowId, updateProps),
+    notifySourceTabUpdated,
+    getSingleTabMode,
+    activateWorkspaceTab,
+  });
+
+const handleWorkspaceGetTabs = () =>
+  listWorkspaceTabs({
+    queryTabs: (query) => browser.tabs.query(query),
+    getStoredContextIds,
+    getContext,
+  });
+
+const handleRefreshTabData = (tabId) =>
+  refreshTabData(tabId, {
+    getTab: (id) => browser.tabs.get(id),
+    inspectTab,
+    saveContext: setContext,
+  });
+
+const handleCheckTabUpdates = (tabId, currentFingerprint) =>
+  checkTabUpdates(tabId, currentFingerprint, {
+    getTab: (id) => browser.tabs.get(id),
+    inspectTab,
+  });
 
 const queueTabInspection = (tabId, { notify = false } = {}) => {
   updateQueue = updateQueue
@@ -442,6 +607,74 @@ const handleE2eMessage = (message, sender) => {
   return undefined;
 };
 
+const detectBackgroundBrowser = () => {
+  try {
+    const extensionUrl = browser?.runtime?.getURL?.('');
+    if (typeof extensionUrl === 'string' && extensionUrl.startsWith('moz-extension://')) {
+      return 'firefox';
+    }
+  } catch {
+    // Ignore runtime errors
+  }
+  return 'chrome';
+};
+
+const broadcastMcpStatus = (mcpStatus) => {
+  if (mcpStatus?.enabled === false && Boolean(mcpStatus?.error)) {
+    Promise.resolve(getMcpConfig())
+      .then((current) => {
+        if (current?.enabled) {
+          return setMcpConfig({ ...current, enabled: false });
+        }
+        return undefined;
+      })
+      .catch(() => {});
+  }
+
+  try {
+    Promise.resolve(
+      browser.runtime.sendMessage({
+        type: MESSAGE_TYPE.MCP_STATUS_CHANGED,
+        status: mcpStatus,
+      })
+    ).catch(() => {});
+  } catch {
+    // Best-effort notification when no Explorer tab is listening.
+  }
+};
+
+const mcpClient = FEATURE_FLAGS.MCP_BRIDGE
+  ? createMcpBridgeClient({
+      getManifest: () => browser.runtime.getManifest?.() || {},
+      detectBrowser: detectBackgroundBrowser,
+      queryTabs: (query) => browser.tabs.query(query),
+      getExtensionBaseUrl: () => browser.runtime.getURL('index.html'),
+      inspectTab,
+      getAuthorizedOrigin: getContextOrigin,
+      onStatusChange: broadcastMcpStatus,
+    })
+  : null;
+
+const handleDisabledMcpBridge = async () => ({
+  ok: false,
+  error: 'MCP bridge is disabled',
+});
+
+const handleGetMcpBridgeStatus = () =>
+  FEATURE_FLAGS.MCP_BRIDGE && mcpClient
+    ? handleMcpGetStatus({ mcpClient })
+    : handleDisabledMcpBridge();
+
+const handleConnectMcpBridge = (rawConfig) =>
+  FEATURE_FLAGS.MCP_BRIDGE && mcpClient
+    ? handleMcpConnect(rawConfig, { mcpClient, setMcpConfig })
+    : handleDisabledMcpBridge();
+
+const handleDisconnectMcpBridge = () =>
+  FEATURE_FLAGS.MCP_BRIDGE && mcpClient
+    ? handleMcpDisconnect({ mcpClient, getMcpConfig, setMcpConfig })
+    : handleDisabledMcpBridge();
+
 const init = () => {
   try {
     browser.tabs.onUpdated.addListener(onTabUpdated);
@@ -452,9 +685,33 @@ const init = () => {
       createRuntimeMessageListener({
         onRefreshTab: handleRefreshTabData,
         onCheckTabUpdates: handleCheckTabUpdates,
+        onMcpGetStatus: handleGetMcpBridgeStatus,
+        onMcpConnect: handleConnectMcpBridge,
+        onMcpDisconnect: handleDisconnectMcpBridge,
+        onWorkspaceGetTabs: handleWorkspaceGetTabs,
         onE2eMessage: handleE2eMessage,
+        runtimeId: browser.runtime?.id || null,
+        extensionOrigin: browser.runtime?.getURL?.('') || null,
       })
     );
+
+    if (FEATURE_FLAGS.MCP_BRIDGE && mcpClient) {
+      // Strictly opt-in: only connect on startup when the user previously enabled the bridge with a token.
+      Promise.resolve(getMcpConfig())
+        .then((mcpConfig) => {
+          if (mcpConfig?.enabled && mcpConfig?.token) {
+            try {
+              mcpClient.connect({
+                port: mcpConfig.port,
+                token: mcpConfig.token,
+              });
+            } catch {
+              // Invalid persisted config stays disconnected until updated by the user.
+            }
+          }
+        })
+        .catch(() => {});
+    }
     // eslint-disable-next-line no-unused-vars,no-empty
   } catch (e) {}
 };

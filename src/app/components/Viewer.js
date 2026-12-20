@@ -1,33 +1,54 @@
 import React, { useMemo, memo, useState, useCallback, useContext, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
+import AuditPanel from './AuditPanel';
 import Button from './core/button/Button';
+import DiffPanel from './DiffPanel';
 import Drawer from './core/drawer/Drawer';
-import FlightHelp from './FlightHelp';
 import PageInfo from './PageInfo';
+import Popover from './core/popover/Popover';
+import ResourcesPanel from './ResourcesPanel';
+import TreeInspectorPanel from './TreeInspectorPanel';
 import ControlBar from './ControlBar';
 import { FlatTree, searchJson } from './core/flat-tree';
 import RadioGroup from './core/radio-group/RadioGroup';
 import Search from './core/search';
-import BookOpenIcon from '../icons/BookOpenIcon';
+import AuditIcon from '../icons/AuditIcon';
+import CheckIcon from '../icons/CheckIcon';
+import DiffIcon from '../icons/DiffIcon';
+import InspectorIcon from '../icons/InspectorIcon';
+import NetworkIcon from '../icons/NetworkIcon';
+import SizesIcon from '../icons/SizesIcon';
+import ToolsIcon from '../icons/ToolsIcon';
 import { Context } from '../context/context';
 import { SetIsSearching } from '../context/actions';
 import { classNames } from '../utils/classNames';
 import {
   DEFAULT_AI_COPY_BUDGET,
+  DEFAULT_INSPECTOR_TAB,
   DEFAULT_INSPECTOR_WIDTH,
+  DEFAULT_SIDEBAR_TABS,
   MAX_INSPECTOR_WIDTH,
   MIN_INSPECTOR_WIDTH,
   getAiCopyBudget,
+  getInspectorTab,
   getInspectorWidth,
   getSearchRegex,
+  getSidebarTabs,
   sanitizeAiCopyBudget,
+  sanitizeInspectorTab,
   sanitizeInspectorWidth,
+  sanitizeSidebarTabs,
   setAiCopyBudget,
+  setInspectorTab,
   setInspectorWidth,
   setSearchRegex,
+  setSidebarTabs,
 } from '../utils/config';
 import { buildAiSummaryResult } from '../utils/aiSummary';
+import { summarizeFlightData } from '../utils/flightView';
 import { formatSize, getValueByteSize } from '../utils/object';
+import { auditPayload } from '../utils/payloadAudit';
+import { diffSnapshots } from '../utils/snapshotDiff';
 import { ROUTER, SORT_MODE, THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
 import * as styles from './Viewer.module.css';
 
@@ -44,6 +65,49 @@ const FLIGHT_VIEW_OPTIONS = [
   { value: 'raw', label: 'Raw Flight', tooltip: 'Inspect raw RSC Flight chunks' },
   { value: 'resolved', label: 'Resolved', tooltip: 'Resolve Flight $ references inline' },
 ];
+
+const SIDEBAR_TAB_META = {
+  inspector: {
+    id: 'inspector',
+    domId: 'inspector-tab',
+    label: 'Inspector',
+    title: 'Inspector',
+    Icon: InspectorIcon,
+  },
+  tree: {
+    id: 'tree',
+    domId: 'tree-tab',
+    label: 'Tree',
+    title: 'Tree Inspector',
+    Icon: SizesIcon,
+  },
+  audit: {
+    id: 'audit',
+    domId: 'audit-tab',
+    label: 'Audit',
+    title: 'Payload Audit',
+    Icon: AuditIcon,
+  },
+  diff: {
+    id: 'diff',
+    domId: 'diff-tab',
+    label: 'Diff',
+    title: 'Snapshot Diff',
+    Icon: DiffIcon,
+  },
+  network: {
+    id: 'network',
+    domId: 'network-tab',
+    label: 'Network',
+    title: 'Network Resources',
+    Icon: NetworkIcon,
+  },
+};
+
+const isDefaultSidebarTabs = (config) =>
+  config.hidden.length === 0 &&
+  config.order.length === DEFAULT_SIDEBAR_TABS.order.length &&
+  config.order.every((id, index) => id === DEFAULT_SIDEBAR_TABS.order[index]);
 
 const getSizeColor = (size) => {
   if (size > THRESHOLD_MODEL_SIZE.CRITICAL) return styles.critical;
@@ -109,30 +173,108 @@ function Viewer({
   flightViewMode = 'raw',
   onFlightViewModeChange,
   onRowCountChange,
+  baselineSnapshot = null,
+  currentSnapshotMeta = null,
+  onPinBaseline,
+  onClearBaseline,
+  onOpenGuide,
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [searchType, setSearchType] = useState('both');
   const [useRegex, setUseRegex] = useState(false);
   const [filterMatches, setFilterMatches] = useState(false);
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
-  const [inspectorTab, setInspectorTab] = useState('inspector');
-  const [guideSection, setGuideSection] = useState(null);
-  const [guideSectionNonce, setGuideSectionNonce] = useState(0);
+  const [inspectorTab, setInspectorTabState] = useState(DEFAULT_INSPECTOR_TAB);
+  const [sidebarTabs, setSidebarTabsState] = useState(() => sanitizeSidebarTabs(null));
+  const sidebarTabsRef = useRef(sidebarTabs);
+  sidebarTabsRef.current = sidebarTabs;
+  const [tabsMenuOpen, setTabsMenuOpen] = useState(false);
   const [inspectorWidth, setInspectorWidthState] = useState(DEFAULT_INSPECTOR_WIDTH);
   const [aiCopyBudget, setAiCopyBudgetState] = useState(DEFAULT_AI_COPY_BUDGET);
   const [aiCopyFocusContext, setAiCopyFocusContext] = useState(false);
   const [jumpTarget, setJumpTarget] = useState(null);
   const jumpNonceRef = useRef(0);
   const searchInputRef = useRef(null);
-  const inspectorTabRef = useRef(null);
-  const guideTabRef = useRef(null);
+  const tabRefs = useRef({});
   const hasUserResizedInspectorRef = useRef(false);
   const hasUserModifiedRegexRef = useRef(false);
   const hasUserModifiedAiBudgetRef = useRef(false);
+  const hasUserSelectedTabRef = useRef(false);
+  const hasUserCustomizedTabsRef = useRef(false);
   const [{ showSizes, appData, sortMode = SORT_MODE.ORIGINAL }, dispatch] = useContext(Context);
   const isAppRouter = appData?.nextjsRouter === ROUTER.App;
   const showFlightViewToggle = isAppRouter && Boolean(onFlightViewModeChange);
   const inspectorTitle = isAppRouter ? 'RSC Inspector' : 'Page Inspector';
+
+  const flightSummary = useMemo(
+    () => (isAppRouter ? summarizeFlightData(appData?.nextjsPageData) : null),
+    [isAppRouter, appData?.nextjsPageData]
+  );
+
+  const auditResult = useMemo(
+    () =>
+      auditPayload({
+        router: isAppRouter ? ROUTER.App : ROUTER.Pages,
+        pageData: appData?.nextjsPageData,
+        totalSize: isAppRouter ? (flightSummary?.totalSize ?? 0) : appData?.pageDataSize || 0,
+        flightSummary: isAppRouter ? flightSummary : null,
+        insights: appData?.insights || null,
+        pageUrl: appData?.pageUrl || null,
+      }),
+    [
+      isAppRouter,
+      appData?.nextjsPageData,
+      appData?.pageDataSize,
+      flightSummary,
+      appData?.insights,
+      appData?.pageUrl,
+    ]
+  );
+
+  const auditFindingCount = auditResult.findings.length;
+  const auditBadgeTone =
+    auditResult.counts.critical > 0
+      ? 'critical'
+      : auditResult.counts.warn > 0
+        ? 'warn'
+        : auditResult.counts.info > 0
+          ? 'info'
+          : 'ok';
+
+  const currentPayloadSize = isAppRouter
+    ? (flightSummary?.totalSize ?? 0)
+    : appData?.pageDataSize || 0;
+
+  const diffResult = useMemo(() => {
+    if (!baselineSnapshot) return null;
+    return diffSnapshots({
+      router: isAppRouter ? ROUTER.App : ROUTER.Pages,
+      beforeData: baselineSnapshot.data,
+      afterData: appData?.nextjsPageData,
+      beforeSize: baselineSnapshot.size,
+      afterSize: currentPayloadSize,
+    });
+  }, [baselineSnapshot, isAppRouter, appData?.nextjsPageData, currentPayloadSize]);
+
+  const diffChangeCount = diffResult
+    ? diffResult.counts.added + diffResult.counts.changed + diffResult.counts.removed
+    : 0;
+
+  const diffBaselineMeta = useMemo(
+    () =>
+      baselineSnapshot
+        ? {
+            label: baselineSnapshot.label,
+            timestamp: baselineSnapshot.timestamp,
+            url: baselineSnapshot.url || undefined,
+          }
+        : null,
+    [baselineSnapshot]
+  );
+
+  const resources = appData?.resources || null;
+  const slowResourceCount = resources?.slowCount || 0;
+  const totalResourceCount = resources?.totalCount || 0;
 
   // Debounce search: 400ms for first 4 chars, 200ms after
   const [debouncedSearchTerm] = useDebouncedValue(
@@ -323,12 +465,50 @@ function Viewer({
         setFilterMatches(false);
       }
 
+      const buildRawPathAndAncestors = (segments) => {
+        const expandPaths = [];
+        let acc = '';
+        for (let i = 0; i < segments.length; i++) {
+          const seg = String(segments[i]);
+          acc = acc ? `${acc}.${seg}` : seg;
+          expandPaths.push(acc);
+        }
+        return { rawPath: acc, expandPaths };
+      };
+
+      const hasNestedPath = (root, segments) => {
+        let current = root;
+        for (let i = 0; i < segments.length; i++) {
+          if (current === null || typeof current !== 'object') return false;
+          const seg = segments[i];
+          if (Array.isArray(current)) {
+            const idx = Number(seg);
+            if (!Number.isInteger(idx) || idx < 0 || idx >= current.length) return false;
+            current = current[idx];
+          } else if (Object.prototype.hasOwnProperty.call(current, seg)) {
+            current = current[seg];
+          } else {
+            return false;
+          }
+        }
+        return true;
+      };
+
       jumpNonceRef.current += 1;
       const nonce = jumpNonceRef.current;
 
       if (isAppRouter) {
         const hasIndex = typeof hotspot.index === 'number' && Number.isInteger(hotspot.index);
         const keyStr = hotspot.key !== undefined && hotspot.key !== null ? String(hotspot.key) : '';
+        const rawSegments =
+          Array.isArray(hotspot.pathSegments) && hotspot.pathSegments.length > 0
+            ? hotspot.pathSegments
+            : hasIndex
+              ? [String(hotspot.index)]
+              : [];
+        const relativeSegments = Array.isArray(hotspot.relativeSegments)
+          ? hotspot.relativeSegments
+          : [];
 
         if (flightViewMode === 'resolved') {
           if (
@@ -337,22 +517,32 @@ function Viewer({
             keyStr &&
             Object.prototype.hasOwnProperty.call(json, keyStr)
           ) {
-            setJumpTarget({ rawPath: keyStr, path: keyStr, expandPaths: [keyStr], nonce });
-            return;
+            const resolvedSegments = [keyStr, ...relativeSegments];
+            if (hasNestedPath(json, resolvedSegments)) {
+              const { rawPath, expandPaths } = buildRawPathAndAncestors(resolvedSegments);
+              setJumpTarget({ rawPath, path: rawPath, expandPaths, nonce });
+              return;
+            }
           }
-          // Chunk was inlined inside another root in Resolved view: switch to Raw Flight and jump directly to it
-          if (hasIndex && onFlightViewModeChange) {
-            const indexStr = String(hotspot.index);
+          // Chunk or nested path was inlined in Resolved view: switch to Raw Flight and jump directly to it
+          if (rawSegments.length > 0 && onFlightViewModeChange) {
+            const { rawPath, expandPaths } = buildRawPathAndAncestors(rawSegments);
             onFlightViewModeChange('raw');
-            setJumpTarget({ rawPath: indexStr, expandPaths: [indexStr], nonce });
+            setJumpTarget({ rawPath, expandPaths, nonce });
           }
           return;
         }
 
-        if (hasIndex) {
-          const indexStr = String(hotspot.index);
-          setJumpTarget({ rawPath: indexStr, expandPaths: [indexStr], nonce });
+        if (rawSegments.length > 0) {
+          const { rawPath, expandPaths } = buildRawPathAndAncestors(rawSegments);
+          setJumpTarget({ rawPath, expandPaths, nonce });
         }
+        return;
+      }
+
+      if (Array.isArray(hotspot.pathSegments) && hotspot.pathSegments.length > 0) {
+        const { rawPath, expandPaths } = buildRawPathAndAncestors(hotspot.pathSegments);
+        setJumpTarget({ path: hotspot.path || rawPath, rawPath, expandPaths, nonce });
         return;
       }
 
@@ -384,44 +574,139 @@ function Viewer({
     setInspectorWidth(sanitized);
   }, []);
 
-  const handleOpenGuide = useCallback((sectionId = null) => {
-    setInspectorTab('guide');
-    setGuideSection(sectionId);
-    setGuideSectionNonce((prev) => prev + 1);
+  useEffect(() => {
+    let mounted = true;
+    const loadSidebarPreferences = async () => {
+      try {
+        const [storedTab, storedTabs] = await Promise.all([
+          Promise.resolve(getInspectorTab()).catch(() => DEFAULT_INSPECTOR_TAB),
+          Promise.resolve(getSidebarTabs()).catch(() => sanitizeSidebarTabs(null)),
+        ]);
+        if (!mounted) return;
+        const nextTabs = sanitizeSidebarTabs(storedTabs);
+        if (!hasUserCustomizedTabsRef.current) {
+          setSidebarTabsState(nextTabs);
+        }
+        if (!hasUserSelectedTabRef.current) {
+          const hiddenSet = new Set(nextTabs.hidden);
+          const candidate = sanitizeInspectorTab(storedTab);
+          const fallback = nextTabs.order.find((id) => !hiddenSet.has(id)) || DEFAULT_INSPECTOR_TAB;
+          setInspectorTabState(hiddenSet.has(candidate) ? fallback : candidate);
+        }
+      } catch {
+        // Keep default sidebar tab layout if storage is unavailable
+      }
+    };
+
+    loadSidebarPreferences();
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  const handleSelectInspectorTab = useCallback(() => {
-    setInspectorTab('inspector');
-    setGuideSection(null);
+  const hiddenSidebarTabSet = useMemo(() => new Set(sidebarTabs.hidden), [sidebarTabs.hidden]);
+
+  const visibleSidebarTabs = useMemo(
+    () => sidebarTabs.order.filter((id) => !hiddenSidebarTabSet.has(id)),
+    [sidebarTabs.order, hiddenSidebarTabSet]
+  );
+
+  const activeInspectorTab = useMemo(() => {
+    if (visibleSidebarTabs.includes(inspectorTab)) return inspectorTab;
+    return visibleSidebarTabs[0] || DEFAULT_INSPECTOR_TAB;
+  }, [visibleSidebarTabs, inspectorTab]);
+
+  const handleCloseTabsMenu = useCallback(() => setTabsMenuOpen(false), []);
+
+  const handleSelectSidebarTab = useCallback((nextTabId) => {
+    const sanitized = sanitizeInspectorTab(nextTabId);
+    hasUserSelectedTabRef.current = true;
+    setInspectorTabState(sanitized);
+    Promise.resolve(setInspectorTab(sanitized)).catch(() => {});
   }, []);
 
-  const handleSelectGuideTab = useCallback(() => {
-    setInspectorTab('guide');
-    setGuideSection(null);
-  }, []);
+  const updateSidebarTabsConfig = useCallback(
+    (updater) => {
+      hasUserCustomizedTabsRef.current = true;
+      const next = sanitizeSidebarTabs(updater(sidebarTabsRef.current));
+      sidebarTabsRef.current = next;
+      setSidebarTabsState(next);
+      Promise.resolve(setSidebarTabs(next)).catch(() => {});
 
-  const handleTabListKeyDown = useCallback((event) => {
-    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-      event.preventDefault();
-      setInspectorTab((prev) => {
-        const next = prev === 'inspector' ? 'guide' : 'inspector';
-        setGuideSection(null);
-        const targetRef = next === 'inspector' ? inspectorTabRef : guideTabRef;
-        targetRef.current?.focus();
-        return next;
+      const nextHidden = new Set(next.hidden);
+      if (nextHidden.has(inspectorTab)) {
+        const fallback = next.order.find((id) => !nextHidden.has(id)) || DEFAULT_INSPECTOR_TAB;
+        hasUserSelectedTabRef.current = true;
+        setInspectorTabState(fallback);
+        Promise.resolve(setInspectorTab(fallback)).catch(() => {});
+      }
+    },
+    [inspectorTab]
+  );
+
+  const handleToggleSidebarTabVisibility = useCallback(
+    (tabId) => {
+      updateSidebarTabsConfig((prev) => {
+        const isHidden = prev.hidden.includes(tabId);
+        if (isHidden) {
+          return { ...prev, hidden: prev.hidden.filter((id) => id !== tabId) };
+        }
+        const visibleCount = prev.order.length - prev.hidden.length;
+        if (visibleCount <= 1) return prev;
+        return { ...prev, hidden: [...prev.hidden, tabId] };
       });
-    } else if (event.key === 'Home') {
-      event.preventDefault();
-      setInspectorTab('inspector');
-      setGuideSection(null);
-      inspectorTabRef.current?.focus();
-    } else if (event.key === 'End') {
-      event.preventDefault();
-      setInspectorTab('guide');
-      setGuideSection(null);
-      guideTabRef.current?.focus();
-    }
-  }, []);
+    },
+    [updateSidebarTabsConfig]
+  );
+
+  const handleMoveSidebarTab = useCallback(
+    (tabId, direction) => {
+      updateSidebarTabsConfig((prev) => {
+        const idx = prev.order.indexOf(tabId);
+        const targetIdx = idx + direction;
+        if (idx === -1 || targetIdx < 0 || targetIdx >= prev.order.length) {
+          return prev;
+        }
+        const nextOrder = [...prev.order];
+        const [moved] = nextOrder.splice(idx, 1);
+        nextOrder.splice(targetIdx, 0, moved);
+        return { ...prev, order: nextOrder };
+      });
+    },
+    [updateSidebarTabsConfig]
+  );
+
+  const handleResetSidebarTabs = useCallback(() => {
+    updateSidebarTabsConfig(() => sanitizeSidebarTabs(null));
+  }, [updateSidebarTabsConfig]);
+
+  const handleTabListKeyDown = useCallback(
+    (event) => {
+      if (visibleSidebarTabs.length === 0) return;
+
+      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        event.preventDefault();
+        const delta = event.key === 'ArrowRight' ? 1 : -1;
+        const currentIndex = visibleSidebarTabs.indexOf(activeInspectorTab);
+        const nextIndex =
+          (currentIndex + delta + visibleSidebarTabs.length) % visibleSidebarTabs.length;
+        const next = visibleSidebarTabs[nextIndex];
+        handleSelectSidebarTab(next);
+        tabRefs.current[next]?.focus();
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        const first = visibleSidebarTabs[0];
+        handleSelectSidebarTab(first);
+        tabRefs.current[first]?.focus();
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        const last = visibleSidebarTabs[visibleSidebarTabs.length - 1];
+        handleSelectSidebarTab(last);
+        tabRefs.current[last]?.focus();
+      }
+    },
+    [visibleSidebarTabs, activeInspectorTab, handleSelectSidebarTab]
+  );
 
   const handleNextMatch = useCallback(() => {
     if (totalResults <= 0) return;
@@ -469,131 +754,262 @@ function Viewer({
 
   return (
     <div className={styles.viewer}>
-      {!isEmpty && (
-        <>
-          <div className={styles.controls}>
-            <div className={styles.search}>
-              <Search
-                ref={searchInputRef}
-                value={searchTerm}
-                onChange={handleSearchChange}
-                placeholder="Search keys and values..."
-                totalResults={totalResults}
-                activeMatchIndex={safeActiveMatchIndex >= 0 ? safeActiveMatchIndex : undefined}
-                onNextMatch={handleNextMatch}
-                onPrevMatch={handlePrevMatch}
-                filterOptions={SEARCH_TYPE_OPTIONS}
-                filterValue={searchType}
-                onFilterChange={handleSearchTypeChange}
-                useRegex={useRegex}
-                onUseRegexChange={handleUseRegexChange}
-                searchError={searchResult.error}
-                filterMatches={filterMatches}
-                onFilterMatchesChange={setFilterMatches}
-                isSearching={searchTerm !== debouncedSearchTerm && !!searchTerm}
-              />
-            </div>
-            {showFlightViewToggle && (
-              <div className={styles.toggle}>
-                <RadioGroup
-                  options={FLIGHT_VIEW_OPTIONS}
-                  value={flightViewMode}
-                  onChange={onFlightViewModeChange}
-                  ariaLabel="Flight view mode"
+      <div className={styles.workspace}>
+        <div className={styles.main}>
+          {!isEmpty && (
+            <div className={styles.controls}>
+              <div className={styles.search}>
+                <Search
+                  ref={searchInputRef}
+                  value={searchTerm}
+                  onChange={handleSearchChange}
+                  placeholder={
+                    useRegex
+                      ? 'Search with regex (e.g. ^user_\\d+)...'
+                      : 'Search keys, values, or path (e.g. "model price")...'
+                  }
+                  totalResults={totalResults}
+                  activeMatchIndex={safeActiveMatchIndex >= 0 ? safeActiveMatchIndex : undefined}
+                  onNextMatch={handleNextMatch}
+                  onPrevMatch={handlePrevMatch}
+                  filterOptions={SEARCH_TYPE_OPTIONS}
+                  filterValue={searchType}
+                  onFilterChange={handleSearchTypeChange}
+                  useRegex={useRegex}
+                  onUseRegexChange={handleUseRegexChange}
+                  searchError={searchResult.error}
+                  filterMatches={filterMatches}
+                  onFilterMatchesChange={setFilterMatches}
+                  isSearching={searchTerm !== debouncedSearchTerm && !!searchTerm}
                 />
               </div>
-            )}
-            <ControlBar
-              onExport={onExport}
-              onCopy={onCopyJson}
-              onCopyAiSummary={onCopyAiSummary ? handleCopyAiSummary : undefined}
-              onExpandAll={onExpandAll}
-              onCollapseAll={onCollapseAll}
-              onRefresh={onRefresh}
-              isRefreshing={isRefreshing}
-              hasNewData={hasNewData}
-            />
-          </div>
-        </>
-      )}
-
-      <div className={styles.workspace}>
-        {isEmpty ? (
-          <div className={styles.loading}>No data was found</div>
-        ) : showFilterEmptyState ? (
-          <div className={styles.empty}>
-            <p className={styles.message}>No matches in current filter</p>
-            <div className={styles.actions}>
-              <Button onClick={() => setFilterMatches(false)}>Show full tree</Button>
-              <Button onClick={() => setSearchTerm('')}>Clear search</Button>
+              {showFlightViewToggle && (
+                <div className={styles.toggle}>
+                  <RadioGroup
+                    options={FLIGHT_VIEW_OPTIONS}
+                    value={flightViewMode}
+                    onChange={onFlightViewModeChange}
+                    ariaLabel="Flight view mode"
+                  />
+                </div>
+              )}
+              <ControlBar
+                onExport={onExport}
+                onCopy={onCopyJson}
+                onCopyAiSummary={onCopyAiSummary ? handleCopyAiSummary : undefined}
+                onExpandAll={onExpandAll}
+                onCollapseAll={onCollapseAll}
+                onRefresh={onRefresh}
+                isRefreshing={isRefreshing}
+                hasNewData={hasNewData}
+              />
             </div>
-          </div>
-        ) : (
-          <div className={styles.treewrapper}>
-            <FlatTree
-              data={json}
-              onCopy={onCopy}
-              onCopyPath={onCopyPath}
-              search={debouncedSearchTerm}
-              searchType={searchType}
-              useRegex={useRegex}
-              searchResult={searchResult}
-              filterMatches={filterMatches}
-              expandedPaths={expandedPaths}
-              onTogglePath={onTogglePath}
-              showSizes={showSizes}
-              getSizeColor={getSizeColor}
-              formatSize={formatSize}
-              getSize={getValueByteSize}
-              sortMode={sortMode}
-              activeMatchIndex={safeActiveMatchIndex}
-              jumpTarget={jumpTarget}
-              onRowCountChange={onRowCountChange}
-            />
-          </div>
-        )}
+          )}
+
+          {isEmpty ? (
+            <div className={styles.loading}>No data was found</div>
+          ) : showFilterEmptyState ? (
+            <div className={styles.empty}>
+              <p className={styles.message}>No matches in current filter</p>
+              <div className={styles.actions}>
+                <Button onClick={() => setFilterMatches(false)}>Show full tree</Button>
+                <Button onClick={() => setSearchTerm('')}>Clear search</Button>
+              </div>
+            </div>
+          ) : (
+            <div className={styles.treewrapper}>
+              <FlatTree
+                data={json}
+                onCopy={onCopy}
+                onCopyPath={onCopyPath}
+                search={debouncedSearchTerm}
+                searchType={searchType}
+                useRegex={useRegex}
+                searchResult={searchResult}
+                filterMatches={filterMatches}
+                expandedPaths={expandedPaths}
+                onTogglePath={onTogglePath}
+                showSizes={showSizes}
+                getSizeColor={getSizeColor}
+                formatSize={formatSize}
+                getSize={getValueByteSize}
+                sortMode={sortMode}
+                activeMatchIndex={safeActiveMatchIndex}
+                jumpTarget={jumpTarget}
+                onRowCountChange={onRowCountChange}
+              />
+            </div>
+          )}
+        </div>
 
         {!isEmpty && (
           <Drawer
             open
             title={inspectorTitle}
             headerContent={
-              <div
-                role="tablist"
-                aria-label="Inspector views"
-                className={styles.tablist}
-                onKeyDown={handleTabListKeyDown}
-              >
-                <button
-                  ref={inspectorTabRef}
-                  type="button"
-                  role="tab"
-                  id="inspector-tab"
-                  aria-selected={inspectorTab === 'inspector'}
-                  aria-controls="inspector-tabpanel"
-                  tabIndex={inspectorTab === 'inspector' ? 0 : -1}
-                  className={classNames(
-                    styles.tab,
-                    inspectorTab === 'inspector' && styles.tabactive
-                  )}
-                  onClick={handleSelectInspectorTab}
+              <div className={styles.tabsheader}>
+                <div
+                  role="tablist"
+                  aria-label="Inspector views"
+                  className={styles.tablist}
+                  onKeyDown={handleTabListKeyDown}
                 >
-                  Inspector
-                </button>
-                <button
-                  ref={guideTabRef}
-                  type="button"
-                  role="tab"
-                  id="guide-tab"
-                  aria-selected={inspectorTab === 'guide'}
-                  aria-controls="inspector-tabpanel"
-                  tabIndex={inspectorTab === 'guide' ? 0 : -1}
-                  className={classNames(styles.tab, inspectorTab === 'guide' && styles.tabactive)}
-                  onClick={handleSelectGuideTab}
-                >
-                  <BookOpenIcon width="13" height="13" />
-                  <span>Guide</span>
-                </button>
+                  {visibleSidebarTabs.map((tabId) => {
+                    const meta = SIDEBAR_TAB_META[tabId];
+                    if (!meta) return null;
+                    const { Icon } = meta;
+                    const isSelected = activeInspectorTab === tabId;
+
+                    return (
+                      <button
+                        key={tabId}
+                        ref={(node) => {
+                          tabRefs.current[tabId] = node;
+                        }}
+                        type="button"
+                        role="tab"
+                        id={meta.domId}
+                        title={meta.title}
+                        aria-selected={isSelected}
+                        aria-controls="inspector-tabpanel"
+                        tabIndex={isSelected ? 0 : -1}
+                        className={classNames(styles.tab, isSelected && styles.tabactive)}
+                        onClick={() => handleSelectSidebarTab(tabId)}
+                      >
+                        <Icon width="13" height="13" />
+                        <span className={styles.tablabel}>{meta.label}</span>
+                        {tabId === 'audit' &&
+                          (auditFindingCount > 0 ? (
+                            <span
+                              className={classNames(
+                                styles.tabbadge,
+                                styles[`tabbadge${auditBadgeTone}`]
+                              )}
+                              data-tone={auditBadgeTone}
+                            >
+                              {auditFindingCount}
+                            </span>
+                          ) : (
+                            <span className={styles.tabcheck} data-tone="ok" aria-hidden="true">
+                              <CheckIcon width="11" height="11" />
+                            </span>
+                          ))}
+                        {tabId === 'diff' && diffChangeCount > 0 && (
+                          <span
+                            className={classNames(
+                              styles.tabbadge,
+                              diffResult?.sizeDelta > 0 ? styles.tabbadgewarn : styles.tabbadgeinfo
+                            )}
+                            data-tone={diffResult?.sizeDelta > 0 ? 'warn' : 'info'}
+                          >
+                            {diffChangeCount}
+                          </span>
+                        )}
+                        {tabId === 'network' &&
+                          (slowResourceCount > 0 ? (
+                            <span
+                              className={classNames(styles.tabbadge, styles.tabbadgewarn)}
+                              data-tone="warn"
+                            >
+                              {slowResourceCount}
+                            </span>
+                          ) : totalResourceCount > 0 ? (
+                            <span
+                              className={classNames(styles.tabbadge, styles.tabbadgemuted)}
+                              data-tone="muted"
+                            >
+                              {totalResourceCount}
+                            </span>
+                          ) : null)}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className={styles.tabsconfig}>
+                  <Popover
+                    open={tabsMenuOpen}
+                    onClose={handleCloseTabsMenu}
+                    role="dialog"
+                    align="right"
+                    ariaLabel="Customize sidebar tabs"
+                    trigger={
+                      <button
+                        type="button"
+                        className={classNames(
+                          styles.tabscustomize,
+                          tabsMenuOpen && styles.tabscustomizeopen
+                        )}
+                        onClick={() => setTabsMenuOpen((prev) => !prev)}
+                        aria-label="Customize sidebar tabs"
+                        title="Reorder or show/hide sidebar tabs"
+                      >
+                        <ToolsIcon width="13" height="13" />
+                      </button>
+                    }
+                  >
+                    <div className={styles.tabsmenu}>
+                      <div className={styles.tabsmenuheader}>
+                        <span className={styles.tabsmenutitle}>Sidebar Tabs</span>
+                        <button
+                          type="button"
+                          className={styles.tabsmenureset}
+                          onClick={handleResetSidebarTabs}
+                          disabled={isDefaultSidebarTabs(sidebarTabs)}
+                        >
+                          Reset
+                        </button>
+                      </div>
+                      <ul className={styles.tabsmenulist}>
+                        {sidebarTabs.order.map((tabId, idx) => {
+                          const meta = SIDEBAR_TAB_META[tabId];
+                          if (!meta) return null;
+                          const { Icon } = meta;
+                          const isVisible = !hiddenSidebarTabSet.has(tabId);
+                          const isOnlyVisible = isVisible && visibleSidebarTabs.length <= 1;
+
+                          return (
+                            <li key={tabId} className={styles.tabsmenurow}>
+                              <label className={styles.tabsmenutoggle}>
+                                <input
+                                  type="checkbox"
+                                  checked={isVisible}
+                                  disabled={isOnlyVisible}
+                                  onChange={() => handleToggleSidebarTabVisibility(tabId)}
+                                  aria-label={`Show ${meta.label} tab`}
+                                />
+                                <Icon width="13" height="13" />
+                                <span className={styles.tabsmenulabel}>{meta.label}</span>
+                              </label>
+                              <div className={styles.tabsmenumove}>
+                                <button
+                                  type="button"
+                                  className={styles.tabsmenubtn}
+                                  onClick={() => handleMoveSidebarTab(tabId, -1)}
+                                  disabled={idx === 0}
+                                  aria-label={`Move ${meta.label} up`}
+                                  title={`Move ${meta.label} up`}
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  className={styles.tabsmenubtn}
+                                  onClick={() => handleMoveSidebarTab(tabId, 1)}
+                                  disabled={idx === sidebarTabs.order.length - 1}
+                                  aria-label={`Move ${meta.label} down`}
+                                  title={`Move ${meta.label} down`}
+                                >
+                                  ↓
+                                </button>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  </Popover>
+                </div>
               </div>
             }
             resizable
@@ -607,21 +1023,49 @@ function Viewer({
             <div
               role="tabpanel"
               id="inspector-tabpanel"
-              aria-label={inspectorTab === 'guide' ? 'Guide' : inspectorTitle}
+              aria-label={
+                activeInspectorTab === 'tree'
+                  ? 'Tree Inspector'
+                  : activeInspectorTab === 'audit'
+                    ? 'Audit'
+                    : activeInspectorTab === 'diff'
+                      ? 'Diff'
+                      : activeInspectorTab === 'network'
+                        ? 'Network'
+                        : inspectorTitle
+              }
               className={styles.tabpanel}
             >
-              {inspectorTab === 'guide' ? (
-                <FlightHelp
-                  compact
-                  isAppRouter={isAppRouter}
-                  activeSection={guideSection}
-                  scrollNonce={guideSectionNonce}
+              {activeInspectorTab === 'tree' ? (
+                <TreeInspectorPanel
+                  flightSummary={flightSummary}
+                  onSelectHotspot={handleSelectHotspot}
+                  onOpenGuide={onOpenGuide}
                 />
+              ) : activeInspectorTab === 'audit' ? (
+                <AuditPanel
+                  auditResult={auditResult}
+                  onSelectHotspot={handleSelectHotspot}
+                  onOpenGuide={onOpenGuide}
+                />
+              ) : activeInspectorTab === 'diff' ? (
+                <DiffPanel
+                  diffResult={diffResult}
+                  baselineMeta={diffBaselineMeta}
+                  currentMeta={currentSnapshotMeta}
+                  isPinned={Boolean(baselineSnapshot?.isPinned)}
+                  onPinBaseline={onPinBaseline}
+                  onClearBaseline={onClearBaseline}
+                  onSelectHotspot={handleSelectHotspot}
+                  onOpenGuide={onOpenGuide}
+                />
+              ) : activeInspectorTab === 'network' ? (
+                <ResourcesPanel resources={resources} onOpenGuide={onOpenGuide} />
               ) : (
                 <PageInfo
-                  onSelectHotspot={handleSelectHotspot}
+                  flightSummary={flightSummary}
                   onCopy={onCopy}
-                  onOpenGuide={handleOpenGuide}
+                  onOpenGuide={onOpenGuide}
                   onCopyAiSummary={onCopyAiSummary ? handleCopyAiSummary : undefined}
                   aiCopyBudget={aiCopyBudget}
                   onAiCopyBudgetChange={handleAiCopyBudgetChange}
@@ -656,6 +1100,22 @@ Viewer.propTypes = {
   flightViewMode: PropTypes.oneOf(['raw', 'resolved']),
   onFlightViewModeChange: PropTypes.func,
   onRowCountChange: PropTypes.func,
+  baselineSnapshot: PropTypes.shape({
+    router: PropTypes.string,
+    data: PropTypes.oneOfType([PropTypes.object, PropTypes.array]),
+    size: PropTypes.number,
+    label: PropTypes.string.isRequired,
+    timestamp: PropTypes.number.isRequired,
+    url: PropTypes.string,
+    isPinned: PropTypes.bool,
+  }),
+  currentSnapshotMeta: PropTypes.shape({
+    timestamp: PropTypes.number.isRequired,
+    url: PropTypes.string,
+  }),
+  onPinBaseline: PropTypes.func,
+  onClearBaseline: PropTypes.func,
+  onOpenGuide: PropTypes.func,
 };
 
 export default memo(Viewer);

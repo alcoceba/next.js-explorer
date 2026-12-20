@@ -1,8 +1,120 @@
 import { MESSAGE_TYPE } from '../../helpers/constants';
 import { computeDataFingerprint } from '../../helpers/fingerprint';
 
+const MAX_TRACKED_SNAPSHOT_TABS = 50;
+
+const latestSnapshotByTabId = new Map();
+export const previousSnapshotByTabId = new Map();
+
+const setBoundedSnapshotEntry = (map, tabId, snapshot) => {
+  if (map.has(tabId)) {
+    map.delete(tabId);
+  }
+  map.set(tabId, snapshot);
+  while (map.size > MAX_TRACKED_SNAPSHOT_TABS) {
+    const oldestKey = map.keys().next().value;
+    map.delete(oldestKey);
+  }
+};
+
 export const isValidTabId = (tabId) =>
   typeof tabId === 'number' && Number.isInteger(tabId) && tabId > 0;
+
+const isExplorerTab = (tab, baseUrl) => {
+  if (!tab || !baseUrl) return false;
+  const tabUrl = tab.url || tab.pendingUrl || '';
+  return tabUrl === baseUrl || tabUrl.startsWith(`${baseUrl}?`) || tabUrl.startsWith(`${baseUrl}#`);
+};
+
+const extractExplorerSourceId = (tab, baseUrl) => {
+  if (!isExplorerTab(tab, baseUrl)) return null;
+  const tabUrl = tab.url || tab.pendingUrl || '';
+  try {
+    return new URL(tabUrl).searchParams.get('id');
+  } catch {
+    return null;
+  }
+};
+
+const findExistingExplorerTab = async (
+  sourceTabId,
+  preferredWindowId,
+  { queryTabs, getExtensionBaseUrl, matchAnyExplorerTab = false }
+) => {
+  if (typeof queryTabs !== 'function' || typeof getExtensionBaseUrl !== 'function') {
+    return null;
+  }
+
+  try {
+    const baseUrl = getExtensionBaseUrl();
+    if (!baseUrl) return null;
+    const tabs = await queryTabs({});
+    const targetId = String(sourceTabId);
+    const exactMatches = tabs.filter(
+      (tab) => isValidTabId(tab?.id) && extractExplorerSourceId(tab, baseUrl) === targetId
+    );
+    const candidates =
+      exactMatches.length > 0
+        ? exactMatches
+        : matchAnyExplorerTab
+          ? tabs.filter((tab) => isValidTabId(tab?.id) && isExplorerTab(tab, baseUrl))
+          : [];
+
+    if (!candidates.length) return null;
+
+    if (preferredWindowId !== undefined && preferredWindowId !== null) {
+      const sameWindowMatch = candidates.find((tab) => tab.windowId === preferredWindowId);
+      if (sameWindowMatch) return sameWindowMatch;
+    }
+
+    return candidates[0];
+  } catch {
+    return null;
+  }
+};
+
+export const getPreviousSnapshot = (tabId) => {
+  if (!isValidTabId(tabId)) return null;
+  return previousSnapshotByTabId.get(tabId) || null;
+};
+
+export const clearSnapshotHistory = (tabId) => {
+  if (tabId === undefined) {
+    latestSnapshotByTabId.clear();
+    previousSnapshotByTabId.clear();
+    return;
+  }
+
+  const numericId = typeof tabId === 'string' && /^\d+$/.test(tabId) ? Number(tabId) : tabId;
+  if (!isValidTabId(numericId)) return;
+  latestSnapshotByTabId.delete(numericId);
+  previousSnapshotByTabId.delete(numericId);
+};
+
+const recordTabSnapshot = (
+  tabId,
+  data,
+  { isRefresh = false, fallbackPreviousData = null } = {}
+) => {
+  if (!isValidTabId(tabId) || !data?.next?.data) return;
+
+  if (isRefresh) {
+    const prior = latestSnapshotByTabId.get(tabId);
+    if (prior) {
+      setBoundedSnapshotEntry(previousSnapshotByTabId, tabId, prior);
+    } else if (fallbackPreviousData?.next?.data) {
+      setBoundedSnapshotEntry(previousSnapshotByTabId, tabId, {
+        data: fallbackPreviousData,
+        recordedAt: null,
+      });
+    }
+  }
+
+  setBoundedSnapshotEntry(latestSnapshotByTabId, tabId, {
+    data,
+    recordedAt: Date.now(),
+  });
+};
 
 export const buildActionResult = ({
   icon = null,
@@ -23,13 +135,75 @@ export const buildActionResult = ({
 // never leaves stale or missing in-memory state.
 export const handleIconClick = async (
   clickedTab,
-  { inspectTab, saveContext, createTab, showToast }
+  {
+    inspectTab,
+    saveContext,
+    createTab,
+    showToast,
+    queryTabs,
+    getExtensionBaseUrl,
+    updateTab,
+    updateWindow,
+    notifySourceTabUpdated,
+    getSingleTabMode,
+    activateWorkspaceTab,
+  }
 ) => {
   const { tabId, model, icon } = await inspectTab(clickedTab?.id);
 
   if (model?.data?.next?.data && tabId) {
     try {
-      await saveContext(tabId, model.data);
+      let singleTabMode = false;
+      if (typeof getSingleTabMode === 'function') {
+        try {
+          singleTabMode = Boolean(await getSingleTabMode());
+        } catch {
+          singleTabMode = false;
+        }
+      }
+
+      const existingTab = await findExistingExplorerTab(tabId, clickedTab?.windowId, {
+        queryTabs,
+        getExtensionBaseUrl,
+        matchAnyExplorerTab: singleTabMode,
+      });
+
+      if (existingTab && typeof updateTab === 'function') {
+        try {
+          if (singleTabMode) {
+            await saveContext(tabId, model.data, { incognito: Boolean(clickedTab?.incognito) });
+            if (!clickedTab?.incognito) {
+              recordTabSnapshot(tabId, model.data, { isRefresh: false });
+            }
+          }
+          await updateTab(existingTab.id, { active: true });
+          if (existingTab.windowId !== undefined && typeof updateWindow === 'function') {
+            try {
+              await updateWindow(existingTab.windowId, { focused: true });
+            } catch {
+              // Best-effort window focus; tab activation already succeeded.
+            }
+          }
+          if (singleTabMode && typeof activateWorkspaceTab === 'function') {
+            await activateWorkspaceTab(existingTab.id, { tabId, data: model.data });
+          } else if (typeof notifySourceTabUpdated === 'function') {
+            notifySourceTabUpdated(tabId, model);
+          }
+          return buildActionResult({
+            icon,
+            hasData: true,
+            router: model.data.next.router,
+            createdTabId: existingTab.id,
+          });
+        } catch {
+          // Existing Explorer tab may have closed mid-click; fall back to opening a new one.
+        }
+      }
+
+      await saveContext(tabId, model.data, { incognito: Boolean(clickedTab?.incognito) });
+      if (!clickedTab?.incognito) {
+        recordTabSnapshot(tabId, model.data, { isRefresh: false });
+      }
       const created = await createTab({ url: `index.html?id=${tabId}` });
       return buildActionResult({
         icon,
@@ -58,13 +232,14 @@ export const handleIconClick = async (
   });
 };
 
-export const refreshTabData = async (tabId, { getTab, inspectTab, saveContext }) => {
+export const refreshTabData = async (tabId, { getTab, inspectTab, saveContext, getContext }) => {
   if (!isValidTabId(tabId)) {
     return { ok: false, reason: 'invalid-tab' };
   }
 
+  let sourceTab;
   try {
-    await getTab(tabId);
+    sourceTab = await getTab(tabId);
   } catch {
     return { ok: false, reason: 'tab-closed' };
   }
@@ -74,8 +249,25 @@ export const refreshTabData = async (tabId, { getTab, inspectTab, saveContext })
     return { ok: false, reason: 'no-next' };
   }
 
+  const isIncognito = Boolean(sourceTab?.incognito);
+  let fallbackPreviousData = null;
+  if (!isIncognito && !latestSnapshotByTabId.has(tabId) && typeof getContext === 'function') {
+    try {
+      fallbackPreviousData = await getContext(tabId);
+    } catch {
+      fallbackPreviousData = null;
+    }
+  }
+
+  if (!isIncognito) {
+    recordTabSnapshot(tabId, model.data, {
+      isRefresh: true,
+      fallbackPreviousData,
+    });
+  }
+
   try {
-    await saveContext(tabId, model.data);
+    await saveContext(tabId, model.data, { incognito: isIncognito });
   } catch {
     // Live Explorer tab can still render the refreshed payload even if storage persistence fails.
   }
@@ -116,7 +308,11 @@ export const handleTabRemoved = async (
   try {
     // Read stored IDs before querying tabs so contexts written concurrently are never swept.
     const storedIds = await getStoredContextIds();
-    if (!storedIds.length) return;
+    const trackedSnapshotIds = new Set([
+      ...Array.from(latestSnapshotByTabId.keys(), String),
+      ...Array.from(previousSnapshotByTabId.keys(), String),
+    ]);
+    if (!storedIds.length && trackedSnapshotIds.size === 0) return;
 
     const tabs = await queryTabs({});
     const remainingTabs = tabs.filter((tab) => tab.id !== removedTabId);
@@ -125,19 +321,8 @@ export const handleTabRemoved = async (
     const baseUrl = getExtensionBaseUrl();
 
     for (const tab of remainingTabs) {
-      const tabUrl = tab.url || tab.pendingUrl || '';
-      if (
-        tabUrl === baseUrl ||
-        tabUrl.startsWith(`${baseUrl}?`) ||
-        tabUrl.startsWith(`${baseUrl}#`)
-      ) {
-        try {
-          const idParam = new URL(tabUrl).searchParams.get('id');
-          if (idParam) referencedSourceIds.add(idParam);
-        } catch {
-          // Ignore malformed tab URLs
-        }
-      }
+      const idParam = extractExplorerSourceId(tab, baseUrl);
+      if (idParam) referencedSourceIds.add(idParam);
     }
 
     const orphanedIds = storedIds.filter(
@@ -147,6 +332,12 @@ export const handleTabRemoved = async (
     if (orphanedIds.length > 0) {
       await removeContexts(orphanedIds);
     }
+
+    for (const id of trackedSnapshotIds) {
+      if (!activeTabIds.has(id) && !referencedSourceIds.has(id)) {
+        clearSnapshotHistory(id);
+      }
+    }
   } catch {
     // Best-effort storage cleanup
   }
@@ -154,18 +345,178 @@ export const handleTabRemoved = async (
 
 // Keep the outer runtime.onMessage listener synchronous so unrecognized messages return undefined
 // instead of claiming the response channel with a Promise in webextension-polyfill / Firefox.
+export const handleMcpGetStatus = async ({ mcpClient }) => {
+  let sharedTabs = [];
+  if (typeof mcpClient?.getSharedTabsSummary === 'function') {
+    try {
+      const summary = await mcpClient.getSharedTabsSummary();
+      if (Array.isArray(summary)) {
+        sharedTabs = summary;
+      }
+    } catch {
+      sharedTabs = [];
+    }
+  }
+
+  return {
+    ok: true,
+    ...mcpClient.getStatus(),
+    sharedTabs,
+  };
+};
+
+const parsePortInput = (value) => {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    return Number(value.trim());
+  }
+  return value;
+};
+
+export const handleMcpConnect = async (rawConfig, { mcpClient, setMcpConfig }) => {
+  const port = rawConfig?.port !== undefined ? parsePortInput(rawConfig.port) : undefined;
+  const token = typeof rawConfig?.token === 'string' ? rawConfig.token.trim() : '';
+
+  try {
+    const status = mcpClient.connect({
+      ...(rawConfig?.host !== undefined ? { host: rawConfig.host } : {}),
+      port,
+      token,
+    });
+    await setMcpConfig({
+      enabled: true,
+      port: status.port,
+      token,
+    });
+    return {
+      ok: true,
+      ...status,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err?.message || String(err),
+      ...mcpClient.getStatus(),
+    };
+  }
+};
+
+export const handleMcpDisconnect = async ({ mcpClient, getMcpConfig, setMcpConfig }) => {
+  const status = mcpClient.disconnect();
+  try {
+    const current = await getMcpConfig();
+    await setMcpConfig({
+      ...current,
+      enabled: false,
+    });
+  } catch {
+    // Disconnecting the live socket still succeeds even if storage write fails.
+  }
+  return {
+    ok: true,
+    ...status,
+  };
+};
+
+export const listWorkspaceTabs = async ({ queryTabs, getStoredContextIds, getContext }) => {
+  if (typeof getStoredContextIds !== 'function' || typeof getContext !== 'function') {
+    return { ok: true, tabs: [] };
+  }
+
+  try {
+    const [storedIds, openTabs] = await Promise.all([
+      getStoredContextIds(),
+      typeof queryTabs === 'function' ? queryTabs({}).catch(() => []) : [],
+    ]);
+    const openById = new Map();
+    for (const tab of openTabs) {
+      if (isValidTabId(tab?.id)) {
+        openById.set(String(tab.id), tab);
+      }
+    }
+
+    const entries = await Promise.all(
+      storedIds.map(async (rawId) => {
+        const numericId = /^\d+$/.test(String(rawId)) ? Number(rawId) : null;
+        if (!isValidTabId(numericId)) return null;
+        const data = await getContext(numericId).catch(() => null);
+        if (!data?.next?.data) return null;
+        const openTab = openById.get(String(numericId)) || null;
+        return {
+          tabId: numericId,
+          url: data?.page?.url || openTab?.url || '',
+          title: data?.page?.title || openTab?.title || '',
+          router: data?.next?.router || null,
+          isOpen: Boolean(openTab),
+          data,
+        };
+      })
+    );
+
+    return {
+      ok: true,
+      tabs: entries.filter(Boolean),
+    };
+  } catch {
+    return { ok: true, tabs: [] };
+  }
+};
+
+const PRIVILEGED_MESSAGE_TYPES = new Set([
+  MESSAGE_TYPE.REFRESH_TAB_DATA,
+  MESSAGE_TYPE.CHECK_TAB_UPDATES,
+  MESSAGE_TYPE.MCP_GET_STATUS,
+  MESSAGE_TYPE.MCP_CONNECT,
+  MESSAGE_TYPE.MCP_DISCONNECT,
+  MESSAGE_TYPE.WORKSPACE_GET_TABS,
+]);
+
 export const createRuntimeMessageListener = ({
   onRefreshTab,
   onCheckTabUpdates,
+  onMcpGetStatus,
+  onMcpConnect,
+  onMcpDisconnect,
+  onWorkspaceGetTabs,
   onE2eMessage,
+  runtimeId = null,
+  extensionOrigin = null,
 } = {}) => {
   return (message, sender) => {
+    if (runtimeId && sender?.id !== runtimeId) {
+      return undefined;
+    }
+
+    if (
+      extensionOrigin &&
+      PRIVILEGED_MESSAGE_TYPES.has(message?.type) &&
+      (typeof sender?.url !== 'string' || !sender.url.startsWith(extensionOrigin))
+    ) {
+      return undefined;
+    }
+
     if (message?.type === MESSAGE_TYPE.REFRESH_TAB_DATA && onRefreshTab) {
       return onRefreshTab(message.tabId);
     }
 
     if (message?.type === MESSAGE_TYPE.CHECK_TAB_UPDATES && onCheckTabUpdates) {
       return onCheckTabUpdates(message.tabId, message.currentFingerprint);
+    }
+
+    if (message?.type === MESSAGE_TYPE.MCP_GET_STATUS && onMcpGetStatus) {
+      return onMcpGetStatus();
+    }
+
+    if (message?.type === MESSAGE_TYPE.MCP_CONNECT && onMcpConnect) {
+      return onMcpConnect(message.config);
+    }
+
+    if (message?.type === MESSAGE_TYPE.MCP_DISCONNECT && onMcpDisconnect) {
+      return onMcpDisconnect();
+    }
+
+    if (message?.type === MESSAGE_TYPE.WORKSPACE_GET_TABS && onWorkspaceGetTabs) {
+      return onWorkspaceGetTabs();
     }
 
     if (onE2eMessage) {

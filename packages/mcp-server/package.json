@@ -1,0 +1,50 @@
+{
+  "name": "nextjs-explorer-mcp",
+  "version": "0.2.0",
+  "description": "Local read-only MCP server bridging AI agents to the Next.js Explorer browser extension",
+  "type": "module",
+  "license": "BSD-3-Clause",
+  "author": "Manel Alcoceba",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alcoceba/next.js-explorer.git",
+    "directory": "packages/mcp-server"
+  },
+  "homepage": "https://github.com/alcoceba/next.js-explorer/tree/main/packages/mcp-server#readme",
+  "bugs": {
+    "url": "https://github.com/alcoceba/next.js-explorer/issues"
+  },
+  "keywords": [
+    "nextjs",
+    "next.js",
+    "mcp",
+    "model-context-protocol",
+    "rsc",
+    "devtools",
+    "browser-extension",
+    "ai"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bin": {
+    "nextjs-explorer-mcp": "src/cli.js"
+  },
+  "files": [
+    "src/*.js",
+    "!src/*.test.js",
+    "README.md"
+  ],
+  "scripts": {
+    "start": "node ./src/cli.js",
+    "test": "node --test src/*.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "ws": "^8.19.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0"
+  }
+}

@@ -1,8 +1,20 @@
 import React from 'react';
 import browser from 'webextension-polyfill';
-import { FEATURE_FLAGS, MESSAGE_TYPE, ROUTER } from '../../helpers/constants';
+import {
+  FEATURE_FLAGS,
+  FEEDBACK_TRIGGER_OPEN_COUNT,
+  MESSAGE_TYPE,
+  ROUTER,
+} from '../../helpers/constants';
 import { computeDataFingerprint } from '../../helpers/fingerprint';
 import { buildAiSummaryResult, formatTokenCount } from '../utils/aiSummary';
+import {
+  getSingleTabBannerDismissed,
+  getSingleTabMode,
+  incrementOpenCount,
+  setSingleTabBannerDismissed,
+  setSingleTabMode,
+} from '../utils/config';
 import { checkTabContextUpdates, getContext, refreshTabContext } from '../utils/context';
 import { copyToClipboard, serializeValueForCopy } from '../utils/copy';
 import { resolveFlightData } from '../utils/flightView';
@@ -11,12 +23,14 @@ import { getAllPaths, getInitialExpandedPaths } from './core/flat-tree';
 import ContextProvider, { Context } from '../context/context';
 import { SetAppData, ToggleExpandedPath, SetExpandedPaths, SetIsInit } from '../context/actions';
 import Footer from './Footer';
+import GuideDrawer from './GuideDrawer';
 import Header from './Header';
 import Loading from './core/loading/Loading';
 import Message from './core/message/Message';
 import Portal from './core/portal/Portal';
 import Theme from './Theme';
 import Viewer from './Viewer';
+import WorkspaceTabStrip from './WorkspaceTabStrip';
 
 import * as styles from './App.module.css';
 
@@ -81,19 +95,83 @@ const UPDATE_CHECK_THROTTLE_MS = 1500;
 
 const getSourceTabId = () => new URLSearchParams(window.location.search).get('id');
 
+const buildTabSummary = (tabId, rawAppData, { hasNewData = false } = {}) => {
+  const nextData = rawAppData?.next?.data;
+  const pagesMeta =
+    nextData && typeof nextData === 'object' && !Array.isArray(nextData) ? nextData : null;
+  const jsonData = pagesMeta?.props || nextData;
+  const size = pagesMeta ? getObjSize(pagesMeta?.props) : getObjSize(jsonData);
+
+  return {
+    tabId: String(tabId),
+    url: rawAppData?.page?.url || '',
+    title: rawAppData?.page?.title || '',
+    router: rawAppData?.next?.router || ROUTER.Pages,
+    size: typeof size === 'number' ? size : 0,
+    hasNewData: Boolean(hasNewData),
+  };
+};
+
+const replaceLocationTabId = (tabId) => {
+  try {
+    if (typeof window === 'undefined' || !window.history?.replaceState) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('id', String(tabId));
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  } catch {
+    // Ignore history restrictions in non-browser/test environments
+  }
+};
+
 function AppContent() {
   const [{ appData, expandedPaths }, dispatch] = React.useContext(Context);
+  const [activeTabId, setActiveTabId] = React.useState(() => getSourceTabId());
+  const [singleTabMode, setSingleTabModeState] = React.useState(false);
+  const [singleTabBannerDismissed, setSingleTabBannerDismissedState] = React.useState(true);
+  const [workspaceTabs, setWorkspaceTabs] = React.useState([]);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
   const [hasNewData, setHasNewData] = React.useState(false);
   const [lineCount, setLineCount] = React.useState(0);
   const [flightViewMode, setFlightViewMode] = React.useState('raw');
+  const [feedbackState, setFeedbackState] = React.useState({
+    openCount: 0,
+    submitted: false,
+    dismissed: false,
+    rating: null,
+  });
+  const [autoOpenFeedback, setAutoOpenFeedback] = React.useState(false);
+  const [baselineSnapshot, setBaselineSnapshot] = React.useState(null);
+  const [currentSnapshotMeta, setCurrentSnapshotMeta] = React.useState(null);
+  const [guideOpen, setGuideOpen] = React.useState(false);
+  const [guideSection, setGuideSection] = React.useState(null);
+  const [guideSectionNonce, setGuideSectionNonce] = React.useState(0);
+  const activeTabIdRef = React.useRef(getSourceTabId());
+  const tabStoreRef = React.useRef(new Map());
+  const baselineSnapshotRef = React.useRef(null);
+  const currentSnapshotMetaRef = React.useRef(null);
+  const hasNewDataRef = React.useRef(false);
   const flightViewModeRef = React.useRef('raw');
   const resolvedCacheRef = React.useRef({ source: null, resolved: null });
+  const currentSnapshotRef = React.useRef(null);
+  const isPinnedBaselineRef = React.useRef(false);
   const isRefreshingRef = React.useRef(false);
   const currentFingerprintRef = React.useRef(null);
   const lastUpdateCheckAtRef = React.useRef(0);
   const isCheckingUpdatesRef = React.useRef(false);
+  const hasTrackedOpenRef = React.useRef(false);
   const toastRef = React.useRef(null);
+
+  React.useEffect(() => {
+    baselineSnapshotRef.current = baselineSnapshot;
+  }, [baselineSnapshot]);
+
+  React.useEffect(() => {
+    currentSnapshotMetaRef.current = currentSnapshotMeta;
+  }, [currentSnapshotMeta]);
+
+  React.useEffect(() => {
+    hasNewDataRef.current = hasNewData;
+  }, [hasNewData]);
 
   const getCachedResolved = React.useCallback((chunks) => {
     if (resolvedCacheRef.current.source === chunks) {
@@ -125,11 +203,29 @@ function AppContent() {
         nextData && typeof nextData === 'object' && !Array.isArray(nextData) ? nextData : null;
       const rawInsights = rawAppData?.next?.insights || null;
       const jsonData = pagesMeta?.props || nextData;
+      const pageDataSize = getObjSize(pagesMeta?.props);
+      const snapshotSize = pagesMeta ? pageDataSize : getObjSize(jsonData);
+      const snapshotTimestamp = Date.now();
+      const snapshotUrl = rawAppData?.page?.url || null;
       const isAppChunks = hasAppRouterChunks(rawAppData?.next?.router, jsonData);
       const activeData =
         isAppChunks && flightViewModeRef.current === 'resolved'
           ? getCachedResolved(jsonData)
           : jsonData;
+
+      if (jsonData !== undefined && jsonData !== null) {
+        currentSnapshotRef.current = {
+          router: rawAppData?.next?.router || ROUTER.Pages,
+          data: jsonData,
+          size: snapshotSize || 0,
+          timestamp: snapshotTimestamp,
+          url: snapshotUrl,
+        };
+        setCurrentSnapshotMeta({
+          timestamp: snapshotTimestamp,
+          url: snapshotUrl,
+        });
+      }
 
       dispatch(
         SetAppData({
@@ -150,9 +246,10 @@ function AppContent() {
           insights: rawInsights,
           reactVersion: rawAppData?.react?.v,
           pageDataKeys: getObjKeysCount(pagesMeta?.props),
-          pageDataSize: getObjSize(pagesMeta?.props),
-          pageUrl: rawAppData?.page?.url || null,
+          pageDataSize,
+          pageUrl: snapshotUrl,
           pageTitle: rawAppData?.page?.title || null,
+          resources: rawAppData?.resources || null,
         })
       );
 
@@ -206,15 +303,203 @@ function AppContent() {
 
   const handleExport = React.useCallback((space) => exportJson(json, space), [json]);
 
+  const upsertWorkspaceTab = React.useCallback((tabId, rawAppData, { hasNewData: stale } = {}) => {
+    if (!tabId) return;
+    const key = String(tabId);
+    const existing = tabStoreRef.current.get(key) || {};
+    const fingerprint = computeDataFingerprint(rawAppData) || existing.fingerprint || null;
+    const nextHasNewData = stale !== undefined ? Boolean(stale) : Boolean(existing.hasNewData);
+
+    tabStoreRef.current.set(key, {
+      ...existing,
+      rawData: rawAppData || existing.rawData || null,
+      fingerprint,
+      hasNewData: nextHasNewData,
+    });
+
+    const summary = buildTabSummary(key, rawAppData || existing.rawData, {
+      hasNewData: nextHasNewData,
+    });
+
+    setWorkspaceTabs((prev) => {
+      const idx = prev.findIndex((item) => String(item.tabId) === key);
+      if (idx === -1) {
+        return [...prev, summary];
+      }
+      const next = [...prev];
+      next[idx] = { ...next[idx], ...summary };
+      return next;
+    });
+  }, []);
+
+  const syncWorkspaceTabsFromBackground = React.useCallback(async () => {
+    const sendMessage = browser?.runtime?.sendMessage;
+    if (typeof sendMessage !== 'function') return;
+    try {
+      const response = await sendMessage({ type: MESSAGE_TYPE.WORKSPACE_GET_TABS });
+      if (!response?.ok || !Array.isArray(response.tabs)) return;
+      for (const tab of response.tabs) {
+        if (tab?.tabId && tab?.data) {
+          upsertWorkspaceTab(tab.tabId, tab.data);
+        }
+      }
+    } catch {
+      // Ignore transient runtime messaging failures
+    }
+  }, [upsertWorkspaceTab]);
+
+  const persistCurrentTabState = React.useCallback(() => {
+    const currentId = activeTabIdRef.current;
+    if (!currentId) return;
+    const key = String(currentId);
+    const existing = tabStoreRef.current.get(key) || {};
+    tabStoreRef.current.set(key, {
+      ...existing,
+      baselineSnapshot: baselineSnapshotRef.current,
+      currentSnapshotMeta: currentSnapshotMetaRef.current,
+      currentSnapshot: currentSnapshotRef.current,
+      isPinnedBaseline: isPinnedBaselineRef.current,
+      hasNewData: hasNewDataRef.current,
+      fingerprint: currentFingerprintRef.current || existing.fingerprint || null,
+    });
+  }, []);
+
+  const activateWorkspaceTabInApp = React.useCallback(
+    (targetTabId, freshRawData = null) => {
+      if (!targetTabId) return;
+      const nextKey = String(targetTabId);
+      const prevKey = activeTabIdRef.current ? String(activeTabIdRef.current) : null;
+
+      if (prevKey && prevKey !== nextKey) {
+        persistCurrentTabState();
+      }
+
+      const stored = tabStoreRef.current.get(nextKey) || {};
+      const nextRawData = freshRawData || stored.rawData || null;
+
+      let nextBaseline = stored.baselineSnapshot || null;
+      let nextIsPinned = Boolean(stored.isPinnedBaseline);
+      if (freshRawData && stored.currentSnapshot && !nextIsPinned) {
+        nextBaseline = {
+          ...stored.currentSnapshot,
+          label: 'Previous refresh',
+          isPinned: false,
+        };
+      }
+
+      activeTabIdRef.current = nextKey;
+      setActiveTabId(nextKey);
+      replaceLocationTabId(nextKey);
+
+      isPinnedBaselineRef.current = nextIsPinned;
+      setBaselineSnapshot(nextBaseline);
+
+      const nextStale = freshRawData ? false : Boolean(stored.hasNewData);
+      setHasNewData(nextStale);
+      hasNewDataRef.current = nextStale;
+
+      if (nextRawData) {
+        applyRawAppData(nextRawData);
+        upsertWorkspaceTab(nextKey, nextRawData, { hasNewData: nextStale });
+        const updatedStore = tabStoreRef.current.get(nextKey) || {};
+        tabStoreRef.current.set(nextKey, {
+          ...updatedStore,
+          baselineSnapshot: nextBaseline,
+          currentSnapshot: currentSnapshotRef.current,
+          currentSnapshotMeta: currentSnapshotMetaRef.current,
+          isPinnedBaseline: nextIsPinned,
+          hasNewData: nextStale,
+        });
+      }
+    },
+    [applyRawAppData, persistCurrentTabState, upsertWorkspaceTab]
+  );
+
+  const handleSelectWorkspaceTab = React.useCallback(
+    async (targetTabId) => {
+      const nextKey = String(targetTabId);
+      if (nextKey === String(activeTabIdRef.current)) return;
+
+      const stored = tabStoreRef.current.get(nextKey);
+      if (stored?.rawData) {
+        activateWorkspaceTabInApp(nextKey);
+        return;
+      }
+
+      const rawData = await getContext(nextKey);
+      if (rawData) {
+        activateWorkspaceTabInApp(nextKey, rawData);
+      }
+    },
+    [activateWorkspaceTabInApp]
+  );
+
+  const handleCloseWorkspaceTab = React.useCallback(
+    (targetTabId) => {
+      const key = String(targetTabId);
+      tabStoreRef.current.delete(key);
+
+      setWorkspaceTabs((prev) => {
+        const idx = prev.findIndex((item) => String(item.tabId) === key);
+        if (idx === -1 || prev.length <= 1) return prev;
+        const remaining = prev.filter((item) => String(item.tabId) !== key);
+
+        if (String(activeTabIdRef.current) === key && remaining.length > 0) {
+          const fallbackTab = remaining[Math.min(idx, remaining.length - 1)];
+          setTimeout(() => {
+            handleSelectWorkspaceTab(fallbackTab.tabId);
+          }, 0);
+        }
+
+        return remaining;
+      });
+    },
+    [handleSelectWorkspaceTab]
+  );
+
+  const handleToggleSingleTabMode = React.useCallback(
+    async (nextEnabled) => {
+      const value = Boolean(nextEnabled);
+      setSingleTabModeState(value);
+      setSingleTabBannerDismissedState(true);
+      await Promise.all([setSingleTabMode(value), setSingleTabBannerDismissed(true)]).catch(
+        () => {}
+      );
+      if (value) {
+        syncWorkspaceTabsFromBackground();
+        toastRef.current?.show('Single-Tab Mode enabled!');
+      } else {
+        toastRef.current?.show('Single-Tab Mode disabled');
+      }
+    },
+    [syncWorkspaceTabsFromBackground]
+  );
+
+  const handleDismissSingleTabBanner = React.useCallback(async () => {
+    setSingleTabBannerDismissedState(true);
+    await setSingleTabBannerDismissed(true).catch(() => {});
+  }, []);
+
   const handleRefresh = React.useCallback(async () => {
     if (isRefreshingRef.current) return;
     isRefreshingRef.current = true;
     setIsRefreshing(true);
 
     try {
-      const result = await refreshTabContext(getSourceTabId());
+      const targetTabId = activeTabIdRef.current || getSourceTabId();
+      const result = await refreshTabContext(targetTabId);
       if (result?.ok && result?.data) {
+        if (currentSnapshotRef.current && !isPinnedBaselineRef.current) {
+          setBaselineSnapshot({
+            ...currentSnapshotRef.current,
+            label: 'Previous refresh',
+            isPinned: false,
+          });
+        }
         applyRawAppData(result.data);
+        if (targetTabId) {
+          upsertWorkspaceTab(targetTabId, result.data, { hasNewData: false });
+        }
         setHasNewData(false);
         toastRef.current?.show('Page data refreshed!');
       } else {
@@ -226,7 +511,23 @@ function AppContent() {
       isRefreshingRef.current = false;
       setIsRefreshing(false);
     }
-  }, [applyRawAppData]);
+  }, [applyRawAppData, upsertWorkspaceTab]);
+
+  const handlePinBaseline = React.useCallback(() => {
+    if (!currentSnapshotRef.current) return;
+    isPinnedBaselineRef.current = true;
+    setBaselineSnapshot({
+      ...currentSnapshotRef.current,
+      label: 'Pinned baseline',
+      isPinned: true,
+    });
+    toastRef.current?.show('Baseline snapshot pinned!');
+  }, []);
+
+  const handleClearBaseline = React.useCallback(() => {
+    isPinnedBaselineRef.current = false;
+    setBaselineSnapshot(null);
+  }, []);
 
   const handleTogglePath = React.useCallback(
     (path) => {
@@ -245,32 +546,126 @@ function AppContent() {
     dispatch(SetExpandedPaths(new Set()));
   }, [dispatch]);
 
-  React.useEffect(() => {
-    const load = async () => {
-      const rawAppData = await getContext(getSourceTabId());
+  const handleFeedbackVote = React.useCallback((rating) => {
+    setFeedbackState((prev) => ({
+      ...prev,
+      submitted: true,
+      dismissed: false,
+      rating,
+    }));
+    setAutoOpenFeedback(false);
+  }, []);
 
+  const handleFeedbackDismiss = React.useCallback(() => {
+    setFeedbackState((prev) => ({
+      ...prev,
+      dismissed: true,
+    }));
+    setAutoOpenFeedback(false);
+  }, []);
+
+  React.useEffect(() => {
+    if (hasTrackedOpenRef.current) return undefined;
+    hasTrackedOpenRef.current = true;
+    let mounted = true;
+
+    const trackOpen = async () => {
+      try {
+        const nextState = await incrementOpenCount();
+        if (!mounted || !nextState) return;
+        setFeedbackState(nextState);
+        if (
+          nextState.openCount >= FEEDBACK_TRIGGER_OPEN_COUNT &&
+          !nextState.submitted &&
+          !nextState.dismissed
+        ) {
+          setAutoOpenFeedback(true);
+        }
+      } catch {
+        // Ignore storage errors so Explorer loads normally
+      }
+    };
+
+    trackOpen();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    let mounted = true;
+
+    const load = async () => {
+      const initialTabId = getSourceTabId();
+      activeTabIdRef.current = initialTabId;
+      setActiveTabId(initialTabId);
+
+      const [rawAppData, savedSingleTabMode, savedBannerDismissed] = await Promise.all([
+        getContext(initialTabId),
+        getSingleTabMode().catch(() => false),
+        getSingleTabBannerDismissed().catch(() => false),
+      ]);
+
+      if (!mounted) return;
       applyRawAppData(rawAppData);
+      if (initialTabId && rawAppData) {
+        upsertWorkspaceTab(initialTabId, rawAppData, { hasNewData: false });
+      }
+      setSingleTabModeState(Boolean(savedSingleTabMode));
+      setSingleTabBannerDismissedState(Boolean(savedBannerDismissed));
       dispatch(SetIsInit(true));
+
+      if (savedSingleTabMode) {
+        syncWorkspaceTabsFromBackground();
+      }
     };
 
     load();
-  }, [applyRawAppData, dispatch]);
+    return () => {
+      mounted = false;
+    };
+  }, [applyRawAppData, dispatch, syncWorkspaceTabsFromBackground, upsertWorkspaceTab]);
 
   React.useEffect(() => {
     const onMessage = browser?.runtime?.onMessage;
     if (!onMessage?.addListener) return undefined;
 
     const handleRuntimeMessage = (message) => {
+      if (message?.type === MESSAGE_TYPE.WORKSPACE_ACTIVATE_TAB && message.tabId) {
+        activateWorkspaceTabInApp(message.tabId, message.data || null);
+        return;
+      }
+
       if (message?.type !== MESSAGE_TYPE.SOURCE_TAB_UPDATED) return;
-      const sourceTabId = getSourceTabId();
-      if (!sourceTabId || String(message.tabId) !== String(sourceTabId)) return;
-      if (isRefreshingRef.current) return;
-      if (
-        message.fingerprint &&
-        currentFingerprintRef.current &&
-        message.fingerprint !== currentFingerprintRef.current
-      ) {
-        setHasNewData(true);
+      const incomingId = message.tabId ? String(message.tabId) : null;
+      if (!incomingId) return;
+
+      const currentActiveId = activeTabIdRef.current || getSourceTabId();
+      if (currentActiveId && incomingId === String(currentActiveId)) {
+        if (isRefreshingRef.current) return;
+        if (
+          message.fingerprint &&
+          currentFingerprintRef.current &&
+          message.fingerprint !== currentFingerprintRef.current
+        ) {
+          setHasNewData(true);
+          setWorkspaceTabs((prev) =>
+            prev.map((item) =>
+              String(item.tabId) === incomingId ? { ...item, hasNewData: true } : item
+            )
+          );
+        }
+        return;
+      }
+
+      const tracked = tabStoreRef.current.get(incomingId);
+      if (tracked && message.fingerprint && tracked.fingerprint !== message.fingerprint) {
+        tracked.hasNewData = true;
+        setWorkspaceTabs((prev) =>
+          prev.map((item) =>
+            String(item.tabId) === incomingId ? { ...item, hasNewData: true } : item
+          )
+        );
       }
     };
 
@@ -278,14 +673,14 @@ function AppContent() {
     return () => {
       onMessage.removeListener?.(handleRuntimeMessage);
     };
-  }, []);
+  }, [activateWorkspaceTabInApp]);
 
   React.useEffect(() => {
     let mounted = true;
 
     const checkForUpdates = async () => {
       if (isRefreshingRef.current || isCheckingUpdatesRef.current) return;
-      const sourceTabId = getSourceTabId();
+      const sourceTabId = activeTabIdRef.current || getSourceTabId();
       const currentFingerprint = currentFingerprintRef.current;
       if (!sourceTabId || !currentFingerprint) return;
 
@@ -334,13 +729,51 @@ function AppContent() {
     document.title = formatDocumentTitle(appData.pageTitle, appData.pageUrl);
   }, [appData.pageTitle, appData.pageUrl]);
 
+  const handleOpenGuide = React.useCallback((sectionId = null) => {
+    setGuideSection(typeof sectionId === 'string' ? sectionId : null);
+    setGuideSectionNonce((prev) => prev + 1);
+    setGuideOpen(true);
+  }, []);
+
+  const handleToggleGuide = React.useCallback(() => {
+    setGuideOpen((prev) => {
+      if (!prev) {
+        setGuideSection(null);
+      }
+      return !prev;
+    });
+  }, []);
+
+  const handleCloseGuide = React.useCallback(() => {
+    setGuideOpen(false);
+  }, []);
+
   const isAppUnpackError = appData?.nextjsRouter === ROUTER.App && !json;
 
   return (
     <div className={styles.shell}>
       <div className={styles.header}>
-        <Header />
+        <Header
+          onRefresh={handleRefresh}
+          isRefreshing={isRefreshing}
+          hasNewData={hasNewData}
+          onOpenGuide={handleToggleGuide}
+          isGuideOpen={guideOpen}
+          sourceTabId={activeTabId}
+          singleTabMode={singleTabMode}
+          workspaceTabs={workspaceTabs}
+          onSelectWorkspaceTab={handleSelectWorkspaceTab}
+          onCloseWorkspaceTab={handleCloseWorkspaceTab}
+          onToggleSingleTabMode={handleToggleSingleTabMode}
+        />
       </div>
+
+      <WorkspaceTabStrip
+        singleTabMode={singleTabMode}
+        showOnboardingBanner={!singleTabMode && !singleTabBannerDismissed}
+        onToggleSingleTabMode={handleToggleSingleTabMode}
+        onDismissOnboarding={handleDismissSingleTabBanner}
+      />
 
       <main className={styles.main}>
         {isAppUnpackError ? (
@@ -360,14 +793,16 @@ function AppContent() {
               onTogglePath={handleTogglePath}
               onExpandAll={handleExpandAll}
               onCollapseAll={handleCollapseAll}
-              onRefresh={handleRefresh}
-              isRefreshing={isRefreshing}
-              hasNewData={hasNewData}
               flightViewMode={flightViewMode}
               onFlightViewModeChange={
                 isAppRouterWithChunks ? handleFlightViewModeChange : undefined
               }
               onRowCountChange={setLineCount}
+              baselineSnapshot={baselineSnapshot}
+              currentSnapshotMeta={currentSnapshotMeta}
+              onPinBaseline={handlePinBaseline}
+              onClearBaseline={handleClearBaseline}
+              onOpenGuide={handleOpenGuide}
             />
 
             <ToastHost ref={toastRef} />
@@ -375,7 +810,24 @@ function AppContent() {
         )}
       </main>
 
-      <Footer lineCount={isAppUnpackError ? 0 : lineCount} />
+      <GuideDrawer
+        open={guideOpen}
+        onClose={handleCloseGuide}
+        isAppRouter={appData.nextjsRouter === ROUTER.App}
+        activeSection={guideSection}
+        scrollNonce={guideSectionNonce}
+      />
+
+      <Footer
+        lineCount={isAppUnpackError ? 0 : lineCount}
+        autoOpenFeedback={autoOpenFeedback}
+        feedbackSubmitted={feedbackState.submitted}
+        feedbackRating={feedbackState.rating}
+        onFeedbackVote={handleFeedbackVote}
+        onFeedbackDismiss={handleFeedbackDismiss}
+        singleTabMode={singleTabMode}
+        onToggleSingleTabMode={handleToggleSingleTabMode}
+      />
     </div>
   );
 }

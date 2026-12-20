@@ -18,7 +18,7 @@ const Search = React.memo(
       {
         value,
         onChange,
-        placeholder = 'Search...',
+        placeholder = 'Search keys, values, or path (e.g. "model price")...',
         totalResults,
         activeMatchIndex,
         onNextMatch,

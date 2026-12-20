@@ -111,9 +111,22 @@
 }
 
 .breakdown {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 0.375rem;
+}
+
+.inspector .breakdown > span {
+  position: static;
+}
+
+.inspector .breakdown > span > span:last-child {
+  left: 0;
+  right: auto;
+  transform: none;
+  max-width: 100%;
+  width: max-content;
 }
 
 .chip {
@@ -136,8 +149,14 @@
   border-color: var(--color-border-strong);
 }
 
+.chip:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+  border-color: var(--color-border-strong);
+}
+
 .chiphelp {
-  cursor: help;
+  cursor: default;
 }
 
 .chipinactive {
@@ -285,7 +304,7 @@
   border: 1px dashed var(--color-border);
   border-radius: var(--radius-md);
   background-color: transparent;
-  cursor: help;
+  cursor: default;
 }
 
 .timingemptyend {
@@ -325,102 +344,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.hotspots {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
-.hotspot {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  width: 100%;
-  padding: 0.55rem 0.65rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-editor);
-  color: var(--color-text);
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease;
-}
-
-.hotspot:hover,
-.hotspot:focus-visible {
-  border-color: var(--color-accent);
-  background-color: var(--color-bg-tertiary);
-}
-
-.hotspot:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-
-.top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  width: 100%;
-}
-
-.path {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--color-text);
-}
-
-.meta {
-  flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--color-text-muted);
-}
-
-.track {
-  width: 100%;
-  height: 5px;
-  border-radius: 9999px;
-  background-color: var(--color-bg-tertiary);
-  overflow: hidden;
-}
-
-.hotspot:hover .track,
-.hotspot:focus-visible .track {
-  background-color: var(--color-border);
-}
-
-.fill {
-  height: 100%;
-  border-radius: 9999px;
-  transition: width 0.2s ease;
-}
-
-.normal {
-  background-color: var(--color-info);
-}
-
-.warn {
-  background-color: var(--color-warn);
-}
-
-.alert {
-  background-color: var(--color-alert);
-}
-
-.critical {
-  background-color: var(--color-critical);
 }
 
 .actions {

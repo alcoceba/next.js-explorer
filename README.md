@@ -10,16 +10,25 @@ Next.js Explorer is a browser extension for Google Chrome and Firefox designed t
 [![Chome Web Store](public/chrome-store.png)](https://chromewebstore.google.com/detail/nextjs-explorer-nextjs-ap/iiekmbomdcmddchlplbdlkkpdgncgpdg)
 [![Firefox Add-On](public/get-the-add-on.png)](https://addons.mozilla.org/en-US/firefox/addon/nextjs/)
 
-## Features (v2.0)
+## Features (v2.2)
 
 - **App Router (RSC Flight) & Pages Router (`__NEXT_DATA__`):** Automatically detects Next.js apps and inspects both App Router Flight payloads (with **Raw** and **Resolved** views) and Pages Router `__NEXT_DATA__` payloads.
-- **Always-Open Resizable Inspector & Guide:** Non-blocking, resizable side inspector with **Summary**, **Build & Features**, **Server Timing**, **Client Modules**, and a built-in **Guide** tab.
+- **Always-Open Resizable Inspector, Audit, Diff, Network & Guide:** Non-blocking, resizable side panel with **Summary**, **Build & Features**, **Payload Audit**, **Snapshot Diff**, **Network Resource Timing Waterfall**, **Server Timing**, **Client Modules**, and a built-in **Guide** tab.
+- **Local Deterministic Payload Audit:** Automatically flags oversized payloads (>128 KB / >256 KB), giant inline Base64/SVG/HTML blobs, duplicate serialized payloads across chunks, dominant hotspots, large unpaginated arrays, high client-module counts, excessive RSC chunks, and deep nesting — with one-click jump directly to the offending node.
+- **Snapshot Diff & Pinned Baselines:** Automatically compares your payload against the previous snapshot on **Refresh** (or a manually pinned baseline) with byte deltas, `Added / Changed / Removed` filters, and one-click jump to changed nodes.
+- **Passive Network & Resource Timing Waterfall:** Inspects native `PerformanceResourceTiming` entries for `/_next/static/`, `/_next/data/`, `/_next/image`, and `fetch`/XHR calls with transfer vs decoded sizes, `CACHE / NET / CORS` badges, and proportional timeline bars — zero new permissions and zero fetch monkey-patching.
 - **Largest Chunks & Property Hotspots:** Spot the heaviest RSC chunks and `__NEXT_DATA__` properties at a glance and click to jump directly to them in the tree.
 - **Fast Virtualized Tree with Regex Search & Match Filter:** Smoothly browse large payloads with sticky breadcrumbs, inline byte sizes, non-mutating sorting, clickable URLs, `.*` regex search, match navigation, and an optional match-only filter.
+- **Opt-In Local MCP Bridge (`packages/mcp-server`):** Connect AI coding agents (Cursor, Claude Code, Antigravity, Windsurf) to any open Next.js tab (localhost, preview, staging, or production) over loopback `127.0.0.1` with auto-generated local token pairing and 7 read-only MCP tools (including `get_resource_timings` and `get_snapshot_diff`).
 - **Live Data Refresh:** Detects updates on the inspected page and displays a **"New data available"** indicator for one-click reload.
 - **Copy & Export:** Copy formatted JSON, export payloads to file, or copy individual row values and JSONPaths.
 - **7 Built-in Themes:** Choose from **System**, **Dark**, **Light**, **Midnight**, **Dracula**, **Gruvbox**, and **Warm Light**.
-- **100% Private & Local:** All inspection runs locally in your browser with zero telemetry and no external network requests.
+- **100% Private & Local:** All inspection runs locally in your browser with zero background telemetry (see [PRIVACY.md](PRIVACY.md)).
+
+### Companion Packages
+
+- **[packages/mcp-server](packages/mcp-server/README.md)** (`nextjs-explorer-mcp`): Standalone stdio MCP server bridging AI agents to your browser's Next.js Explorer tabs over `127.0.0.1`.
+- **[packages/feedback-worker](packages/feedback-worker/README.md)**: Optional zero-dependency Cloudflare Worker for 100% anonymous 4-rating aggregate counters (`{ rating, version, browser }`).
 
 ## Getting Started
 

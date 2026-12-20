@@ -301,9 +301,122 @@ export function compileSearchRegex(pattern, { global = false } = {}) {
   }
 }
 
+const PATH_TOKEN_REGEX = /\[\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')\s*\]|[^\s.[\]]+/g;
+
+/**
+ * Splits a literal search query into lowercased path tokens when it expresses a multi-segment
+ * path query (whitespace-separated tokens or dot/bracket path notation). Returns null for
+ * single-token queries.
+ * @param {string} search
+ * @returns {string[]|null}
+ */
+export function parsePathSearchTokens(search) {
+  if (!search || typeof search !== 'string') return null;
+
+  const trimmed = search.trim();
+  if (!trimmed) return null;
+
+  const tokens = [];
+  PATH_TOKEN_REGEX.lastIndex = 0;
+  let match;
+  while ((match = PATH_TOKEN_REGEX.exec(trimmed)) !== null) {
+    const raw =
+      match[1] !== undefined
+        ? match[1].replace(/\\(.)/g, '$1')
+        : match[2] !== undefined
+          ? match[2].replace(/\\(.)/g, '$1')
+          : match[0];
+    if (raw.length > 0) {
+      tokens.push(raw.toLowerCase());
+    }
+  }
+
+  return tokens.length >= 2 ? tokens : null;
+}
+
+const matchesPathSegment = (segmentLower, isIndex, token) =>
+  isIndex ? segmentLower === token : segmentLower.includes(token);
+
+const matchesPathTokens = (ancestorKeysLower, ancestorIsIndex, keyLower, isIndex, pathTokens) => {
+  const precedingCount = pathTokens.length - 1;
+  if (ancestorKeysLower.length < precedingCount) {
+    return false;
+  }
+
+  const lastToken = pathTokens[precedingCount];
+  if (!matchesPathSegment(keyLower, isIndex, lastToken)) {
+    return false;
+  }
+
+  let tokenIdx = 0;
+  for (let i = 0; i < ancestorKeysLower.length && tokenIdx < precedingCount; i++) {
+    if (matchesPathSegment(ancestorKeysLower[i], ancestorIsIndex[i], pathTokens[tokenIdx])) {
+      tokenIdx++;
+    }
+  }
+
+  return tokenIdx === precedingCount;
+};
+
+/**
+ * Determines the search substring to highlight inside a row's key cell.
+ * Preserves literal and regex highlighting while highlighting the matched leaf token
+ * for multi-token path queries only on rows whose path satisfies all preceding tokens.
+ * @param {string} search
+ * @param {{ key?: string, path?: string, pathSegments?: Array<{ key: string|number, isIndex: boolean }> }} row
+ * @param {boolean} [useRegex]
+ * @returns {string}
+ */
+export function getKeyHighlightTerm(search, row, useRegex = false) {
+  if (!search || !row) return '';
+  if (useRegex) return search;
+
+  const keyLower = String(row.key ?? '').toLowerCase();
+  if (keyLower.includes(search.toLowerCase())) {
+    return search;
+  }
+
+  const pathTokens = parsePathSearchTokens(search);
+  if (!pathTokens) return '';
+
+  let ancestorKeysLower;
+  let ancestorIsIndex;
+  let currentIsIndex = false;
+
+  if (Array.isArray(row.pathSegments) && row.pathSegments.length > 0) {
+    const ancestorCount = row.pathSegments.length - 1;
+    ancestorKeysLower = new Array(ancestorCount);
+    ancestorIsIndex = new Array(ancestorCount);
+    for (let i = 0; i < ancestorCount; i++) {
+      ancestorKeysLower[i] = String(row.pathSegments[i].key).toLowerCase();
+      ancestorIsIndex[i] = Boolean(row.pathSegments[i].isIndex);
+    }
+    currentIsIndex = Boolean(row.pathSegments[ancestorCount].isIndex);
+  } else if (typeof row.path === 'string' && row.path) {
+    const parts = row.path.split('.');
+    const ancestorCount = Math.max(0, parts.length - 1);
+    ancestorKeysLower = new Array(ancestorCount);
+    ancestorIsIndex = new Array(ancestorCount);
+    for (let i = 0; i < ancestorCount; i++) {
+      ancestorKeysLower[i] = parts[i].toLowerCase();
+      ancestorIsIndex[i] = false;
+    }
+  } else {
+    return '';
+  }
+
+  if (matchesPathTokens(ancestorKeysLower, ancestorIsIndex, keyLower, currentIsIndex, pathTokens)) {
+    return pathTokens[pathTokens.length - 1];
+  }
+
+  return '';
+}
+
 /**
  * Single-pass search over JSON data returning matching paths, their ancestor paths, match count, and any regex error.
  * Value matching only inspects primitive leaf values to avoid false positives on stringified objects/arrays.
+ * In literal mode, multi-token queries (whitespace or dot/bracket paths) also match nodes whose
+ * key matches the final token and whose ancestors contain all preceding tokens in order.
  * @param {object|array} data - The JSON data
  * @param {string} search - Search term or regular expression pattern
  * @param {string} searchType - 'keys', 'values', or 'both'
@@ -317,37 +430,62 @@ export function searchJson(data, search, searchType = 'both', options = {}) {
     return { matchingPaths, ancestorPaths, totalResults: 0, error: null };
   }
 
-  const { useRegex = false } = options || {};
-  let matchFn;
-
-  if (useRegex) {
-    const { regex, error } = compileSearchRegex(search, { global: false });
-    if (error || !regex) {
-      return { matchingPaths, ancestorPaths, totalResults: 0, error };
-    }
-    matchFn = (candidate) => regex.test(candidate);
-  } else {
-    const searchLower = search.toLowerCase();
-    matchFn = (candidate) => candidate.toLowerCase().includes(searchLower);
-  }
-
+  const { useRegex = false, maxNodes = Infinity, maxValueLength = Infinity } = options || {};
   const checkKeys = searchType === 'keys' || searchType === 'both';
   const checkValues = searchType === 'values' || searchType === 'both';
+  let regex = null;
+  let searchLower = '';
+  let pathTokens = null;
+
+  if (useRegex) {
+    const compiled = compileSearchRegex(search, { global: false });
+    if (compiled.error || !compiled.regex) {
+      return { matchingPaths, ancestorPaths, totalResults: 0, error: compiled.error };
+    }
+    regex = compiled.regex;
+  } else {
+    searchLower = search.toLowerCase();
+    if (checkKeys) {
+      pathTokens = parsePathSearchTokens(search);
+    }
+  }
+
   const ancestors = [];
+  const ancestorKeysLower = [];
+  const ancestorIsIndex = [];
+  let visitedNodes = 0;
 
   const traverse = (obj, parentPath = '') => {
-    const entries = Array.isArray(obj) ? obj.map((v, i) => [i, v]) : Object.entries(obj);
+    if (visitedNodes >= maxNodes) return;
+    const isArray = Array.isArray(obj);
+    const entries = isArray ? obj.map((v, i) => [i, v]) : Object.entries(obj);
 
     for (let i = 0; i < entries.length; i++) {
+      if (visitedNodes >= maxNodes) break;
+      visitedNodes += 1;
       const [key, value] = entries[i];
-      const path = parentPath ? `${parentPath}.${key}` : String(key);
+      const keyStr = String(key);
+      const path = parentPath ? `${parentPath}.${key}` : keyStr;
+      const keyLower = !useRegex && checkKeys ? keyStr.toLowerCase() : '';
 
       let matches = false;
-      if (checkKeys && matchFn(String(key))) {
-        matches = true;
+      if (checkKeys) {
+        if (useRegex) {
+          matches = regex.test(
+            keyStr.length > maxValueLength ? keyStr.slice(0, maxValueLength) : keyStr
+          );
+        } else {
+          matches =
+            keyLower.includes(searchLower) ||
+            (pathTokens !== null &&
+              matchesPathTokens(ancestorKeysLower, ancestorIsIndex, keyLower, isArray, pathTokens));
+        }
       }
-      if (!matches && checkValues && isSearchablePrimitive(value) && matchFn(String(value))) {
-        matches = true;
+      if (!matches && checkValues && isSearchablePrimitive(value)) {
+        const rawValueStr = String(value);
+        const valueStr =
+          rawValueStr.length > maxValueLength ? rawValueStr.slice(0, maxValueLength) : rawValueStr;
+        matches = useRegex ? regex.test(valueStr) : valueStr.toLowerCase().includes(searchLower);
       }
 
       if (matches) {
@@ -359,7 +497,15 @@ export function searchJson(data, search, searchType = 'both', options = {}) {
 
       if (value !== null && typeof value === 'object' && isExpandable(value)) {
         ancestors.push(path);
+        if (pathTokens !== null) {
+          ancestorKeysLower.push(keyLower);
+          ancestorIsIndex.push(isArray);
+        }
         traverse(value, path);
+        if (pathTokens !== null) {
+          ancestorKeysLower.pop();
+          ancestorIsIndex.pop();
+        }
         ancestors.pop();
       }
     }

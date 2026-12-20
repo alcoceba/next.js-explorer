@@ -438,7 +438,7 @@ function FlatTree({
                 copyableTypes={copyableTypes}
                 isActiveMatch={
                   !row.isClosing &&
-                  (row.path === activeMatchPath || (!search && row.path === jumpedRowPath))
+                  (row.path === jumpedRowPath || (!jumpedRowPath && row.path === activeMatchPath))
                 }
               />
             ))}

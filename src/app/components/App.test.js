@@ -46,6 +46,20 @@ jest.mock('../utils/config', () => {
     setSearchRegex: jest.fn().mockResolvedValue(),
     getAiCopyBudget: jest.fn().mockResolvedValue('balanced'),
     setAiCopyBudget: jest.fn().mockResolvedValue(),
+    getFeedbackState: jest.fn().mockResolvedValue({
+      openCount: 1,
+      submitted: false,
+      dismissed: false,
+      rating: null,
+    }),
+    incrementOpenCount: jest.fn().mockResolvedValue({
+      openCount: 1,
+      submitted: false,
+      dismissed: false,
+      rating: null,
+    }),
+    saveFeedbackVote: jest.fn().mockResolvedValue(),
+    dismissFeedbackPrompt: jest.fn().mockResolvedValue(),
   };
 });
 
@@ -75,6 +89,12 @@ describe('App Component', () => {
     jest.clearAllMocks();
     helpers.getContext.mockResolvedValue(mockContextData);
     helpers.checkTabContextUpdates.mockResolvedValue({ ok: true, hasChanges: false });
+    config.incrementOpenCount.mockResolvedValue({
+      openCount: 1,
+      submitted: false,
+      dismissed: false,
+      rating: null,
+    });
     objectHelpers.getObjKeysCount.mockReturnValue(3);
     objectHelpers.getObjSize.mockReturnValue(1000);
     objectHelpers.exportJson.mockImplementation(() => JSON.stringify(mockContextData.next));
@@ -415,7 +435,7 @@ describe('App Component', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('link', { name: 'https://app.example.com/dashboard' })
+        screen.getByRole('link', { name: 'View tab: https://app.example.com/dashboard' })
       ).toBeInTheDocument();
     });
     expect(document.title).toBe('Next.js Explorer — Acme Dashboard');
@@ -824,5 +844,101 @@ describe('App Component', () => {
     });
 
     nowSpy.mockRestore();
+  });
+
+  describe('anonymous feedback prompt', () => {
+    it('increments openCount once on mount and stays closed when openCount is below 5', async () => {
+      config.incrementOpenCount.mockResolvedValueOnce({
+        openCount: 4,
+        submitted: false,
+        dismissed: false,
+        rating: null,
+      });
+
+      render(<App />);
+      await waitFor(() => {
+        expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+      });
+
+      expect(config.incrementOpenCount).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('dialog', { name: 'Anonymous feedback' })).not.toBeInTheDocument();
+    });
+
+    it('auto-opens feedback popover at 5 uses and persists dismissal on dismiss click', async () => {
+      const user = userEvent.setup();
+      config.incrementOpenCount.mockResolvedValueOnce({
+        openCount: 5,
+        submitted: false,
+        dismissed: false,
+        rating: null,
+      });
+
+      render(<App />);
+
+      await waitFor(() => {
+        expect(screen.getByRole('dialog', { name: 'Anonymous feedback' })).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Dismiss feedback prompt' }));
+      expect(config.dismissFeedbackPrompt).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('dialog', { name: 'Anonymous feedback' })).not.toBeInTheDocument();
+    });
+
+    it('never auto-opens when already dismissed or submitted', async () => {
+      config.incrementOpenCount.mockResolvedValueOnce({
+        openCount: 8,
+        submitted: false,
+        dismissed: true,
+        rating: null,
+      });
+
+      const { unmount } = render(<App />);
+      await waitFor(() => {
+        expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+      });
+      expect(screen.queryByRole('dialog', { name: 'Anonymous feedback' })).not.toBeInTheDocument();
+      unmount();
+
+      config.incrementOpenCount.mockResolvedValueOnce({
+        openCount: 9,
+        submitted: true,
+        dismissed: false,
+        rating: 'great',
+      });
+
+      render(<App />);
+      await waitFor(() => {
+        expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+      });
+      expect(screen.queryByRole('dialog', { name: 'Anonymous feedback' })).not.toBeInTheDocument();
+    });
+
+    it('saves vote and allows manually reopening confirmation with store review CTA', async () => {
+      const user = userEvent.setup();
+      config.incrementOpenCount.mockResolvedValueOnce({
+        openCount: 5,
+        submitted: false,
+        dismissed: false,
+        rating: null,
+      });
+
+      render(<App />);
+
+      await waitFor(() => {
+        expect(screen.getByRole('dialog', { name: 'Anonymous feedback' })).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Great' }));
+      expect(config.saveFeedbackVote).toHaveBeenCalledWith('great');
+      expect(screen.getByText('Thanks for your feedback!')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /rate on/i })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Close feedback' }));
+      expect(screen.queryByRole('dialog', { name: 'Anonymous feedback' })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Send anonymous feedback' }));
+      expect(screen.getByText('Thanks for your feedback!')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /rate on/i })).toBeInTheDocument();
+    });
   });
 });

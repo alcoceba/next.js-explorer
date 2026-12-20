@@ -1,18 +1,23 @@
 import { render } from '@testing-library/react';
+import AuditIcon from './AuditIcon';
 import BookOpenIcon from './BookOpenIcon';
 import BrandLogo from './BrandLogo';
 import CheckIcon from './CheckIcon';
 import ChevronDownIcon from './ChevronDownIcon';
 import CollapseIcon from './CollapseIcon';
 import CopyIcon from './CopyIcon';
+import DiffIcon from './DiffIcon';
 import DownloadIcon from './DownloadIcon';
 import ExpandIcon from './ExpandIcon';
 import ExternalLinkIcon from './ExternalLinkIcon';
+import FeedbackIcon from './FeedbackIcon';
 import FilterIcon from './FilterIcon';
 import GitHubIcon from './GitHubIcon';
 import HelpCircleIcon from './HelpCircleIcon';
 import InfoIcon from './InfoIcon';
+import InspectorIcon from './InspectorIcon';
 import MoonIcon from './MoonIcon';
+import NetworkIcon from './NetworkIcon';
 import PaletteIcon from './PaletteIcon';
 import PanelRightIcon from './PanelRightIcon';
 import PinIcon from './PinIcon';
@@ -26,19 +31,24 @@ import SunIcon from './SunIcon';
 import ToolsIcon from './ToolsIcon';
 
 const uiIcons = [
+  ['AuditIcon', AuditIcon],
   ['BookOpenIcon', BookOpenIcon],
   ['CheckIcon', CheckIcon],
   ['ChevronDownIcon', ChevronDownIcon],
   ['CollapseIcon', CollapseIcon],
   ['CopyIcon', CopyIcon],
+  ['DiffIcon', DiffIcon],
   ['DownloadIcon', DownloadIcon],
   ['ExpandIcon', ExpandIcon],
   ['ExternalLinkIcon', ExternalLinkIcon],
+  ['FeedbackIcon', FeedbackIcon],
   ['FilterIcon', FilterIcon],
   ['GitHubIcon', GitHubIcon],
   ['HelpCircleIcon', HelpCircleIcon],
   ['InfoIcon', InfoIcon],
+  ['InspectorIcon', InspectorIcon],
   ['MoonIcon', MoonIcon],
+  ['NetworkIcon', NetworkIcon],
   ['PaletteIcon', PaletteIcon],
   ['PanelRightIcon', PanelRightIcon],
   ['PinIcon', PinIcon],

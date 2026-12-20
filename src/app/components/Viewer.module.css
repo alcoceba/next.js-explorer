@@ -12,9 +12,20 @@
   z-index: 1;
   flex: 1;
   min-height: 0;
+  height: 100%;
   display: flex;
   overflow: hidden;
   background: var(--color-bg-editor);
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
 }
 
 .treewrapper {
@@ -67,7 +78,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.5rem 1rem;
+  min-height: 48px;
+  padding: 7px 1rem;
   z-index: 5;
   background-color: var(--color-bg-primary);
   border-bottom: 1px solid var(--color-border);
@@ -84,32 +96,249 @@
   flex-shrink: 0;
 }
 
-.tablist {
+.tabsheader {
   display: flex;
   align-items: stretch;
   gap: 0.25rem;
+  width: 100%;
+  min-width: 0;
   height: 100%;
+}
+
+.tablist {
+  display: flex;
+  align-items: stretch;
+  gap: 0.125rem;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.tabsconfig {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.tabscustomize {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  opacity: 0.7;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease,
+    opacity 0.12s ease;
+}
+
+.tabscustomize:hover {
+  border-color: var(--color-border);
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text);
+  opacity: 1;
+}
+
+.tabscustomizeopen {
+  border-color: var(--color-accent-border);
+  background-color: var(--color-accent-soft);
+  color: var(--color-text);
+  opacity: 1;
+}
+
+.tabscustomize:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.tabsmenu {
+  display: flex;
+  flex-direction: column;
+  width: 224px;
+  font-family: var(--font-sans);
+}
+
+.tabsmenuheader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.4rem 0.45rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tabsmenutitle {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.tabsmenureset {
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.tabsmenureset:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tabsmenureset:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.tabsmenureset:hover:not(:disabled) {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.tabsmenulist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0.35rem 0 0.1rem;
+  list-style: none;
+}
+
+.tabsmenurow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0.25rem 0.35rem;
+  border-radius: var(--radius-sm);
+  transition: background-color 0.12s ease;
+}
+
+.tabsmenurow:hover {
+  background-color: var(--color-bg-tertiary);
+}
+
+.tabsmenutoggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--color-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.tabsmenutoggle input {
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.tabsmenutoggle input:disabled {
+  cursor: not-allowed;
+}
+
+.tabsmenulabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tabsmenumove {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.tabsmenubtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.tabsmenubtn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.tabsmenubtn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.tabsmenubtn:hover:not(:disabled) {
+  border-color: var(--color-border);
+  background-color: var(--color-bg-secondary);
+  color: var(--color-text);
 }
 
 .tab {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.25rem;
   height: 100%;
-  padding: 0 0.5rem;
+  padding: 0 0.4rem;
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--color-text-muted);
   font-family: var(--font-sans);
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition:
     color 0.15s ease,
     border-color 0.15s ease;
+}
+
+.tablabel {
+  white-space: nowrap;
+}
+
+.tab svg {
+  flex-shrink: 0;
 }
 
 .tab:hover {
@@ -126,6 +355,52 @@
   color: var(--color-text);
   font-weight: 600;
   border-bottom-color: var(--color-accent);
+}
+
+.tabbadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 0.3rem;
+  border: 1px solid var(--color-border);
+  border-radius: 9999px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.tabbadgecritical {
+  border-color: color-mix(in srgb, var(--color-critical) 40%, transparent);
+  background-color: color-mix(in srgb, var(--color-critical) 16%, transparent);
+  color: var(--color-critical);
+}
+
+.tabbadgewarn {
+  border-color: color-mix(in srgb, var(--color-warn) 40%, transparent);
+  background-color: color-mix(in srgb, var(--color-warn) 16%, transparent);
+  color: var(--color-warn);
+}
+
+.tabbadgeinfo {
+  border-color: var(--color-info-border);
+  background-color: var(--color-info-soft);
+  color: var(--color-info);
+}
+
+.tabbadgemuted {
+  border-color: var(--color-border);
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text-muted);
+}
+
+.tabcheck {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary);
 }
 
 .tabpanel {
@@ -148,6 +423,11 @@
 @media (width < 768px) {
   .workspace {
     flex-direction: column;
+  }
+
+  .main {
+    height: auto;
+    min-height: 200px;
   }
 
   .treewrapper {
