@@ -19,7 +19,7 @@ if (IsE2E) {
 module.exports = {
   entry,
   mode: Environment,
-  devtool: "cheap-module-source-map",
+  devtool: Environment === "production" ? false : "cheap-module-source-map",
   module: {
     rules: [
       {

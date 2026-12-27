@@ -1,20 +1,14 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 import { Context } from '../context/context';
 import Badge, { Variant } from './core/badge/Badge';
-import Popover from './core/popover/Popover';
 import Tooltip, { Position } from './core/tooltip/Tooltip';
 import { CHUNK_TYPE_DESCRIPTIONS } from './FlightHelp';
-import CheckIcon from '../icons/CheckIcon';
-import ChevronDownIcon from '../icons/ChevronDownIcon';
 import CopyIcon from '../icons/CopyIcon';
 import HelpCircleIcon from '../icons/HelpCircleIcon';
-import SparklesIcon from '../icons/SparklesIcon';
 import { classNames } from '../utils/classNames';
 import * as styles from './PageInfo.module.css';
 import { DEFAULT_SIZE, ROUTER } from '../../helpers/constants';
 import { deriveRenderingStrategy } from '../../background/utils/pageInsights';
-import { AI_COPY_BUDGET, AI_COPY_BUDGET_OPTIONS, formatTokenCount } from '../utils/aiSummary';
 import { copyToClipboard } from '../utils/copy';
 import { summarizeFlightData } from '../utils/flightView';
 import { formatSize } from '../utils/object';
@@ -79,12 +73,6 @@ function SectionHelpButton({ onClick, label, title }) {
   );
 }
 
-SectionHelpButton.propTypes = {
-  onClick: PropTypes.func.isRequired,
-  label: PropTypes.string.isRequired,
-  title: PropTypes.string.isRequired,
-};
-
 function BuildFeaturesSection({ appData, isAppRouter, onCopy, onOpenGuide }) {
   const [copiedBuildId, setCopiedBuildId] = React.useState(false);
   const copyTimeoutRef = React.useRef(null);
@@ -123,7 +111,9 @@ function BuildFeaturesSection({ appData, isAppRouter, onCopy, onOpenGuide }) {
     ? insights.serverTiming.filter((entry) => entry?.name)
     : [];
 
-  const hasBadges = Boolean(env || strategy);
+  const hasBadges = Boolean(
+    env || strategy || insights?.bundler || insights?.ppr || insights?.reactCompiler
+  );
   const hasMetadataRows = Boolean(buildId || locale || defaultLocale);
   const hasContent = hasBadges || hasMetadataRows || showFeatureChips || serverTiming.length > 0;
 
@@ -164,6 +154,13 @@ function BuildFeaturesSection({ appData, isAppRouter, onCopy, onOpenGuide }) {
           {strategy && (
             <Badge variant={STRATEGY_VARIANT[strategy] || Variant.DEFAULT}>{strategy}</Badge>
           )}
+          {insights?.bundler && (
+            <Badge variant={Variant.INFO}>
+              {insights.bundler === 'turbopack' ? 'Turbopack' : 'Webpack'}
+            </Badge>
+          )}
+          {insights?.ppr && <Badge variant={Variant.ACCENT}>PPR</Badge>}
+          {insights?.reactCompiler && <Badge variant={Variant.PRIMARY}>React Compiler</Badge>}
         </div>
       )}
 
@@ -274,127 +271,7 @@ function BuildFeaturesSection({ appData, isAppRouter, onCopy, onOpenGuide }) {
   );
 }
 
-BuildFeaturesSection.propTypes = {
-  appData: PropTypes.object.isRequired,
-  isAppRouter: PropTypes.bool.isRequired,
-  onCopy: PropTypes.func,
-  onOpenGuide: PropTypes.func,
-};
-
-function AiCopySplitButton({
-  onCopyAiSummary,
-  aiCopyBudget = AI_COPY_BUDGET.BALANCED,
-  onAiCopyBudgetChange,
-  aiCopyFocusContext = false,
-  onAiCopyFocusContextChange,
-  aiEstimatedTokens = null,
-  hasActiveSearch = false,
-}) {
-  const [optionsOpen, setOptionsOpen] = React.useState(false);
-  const handleCloseOptions = React.useCallback(() => setOptionsOpen(false), []);
-
-  const tokenLabel =
-    typeof aiEstimatedTokens === 'number' && Number.isFinite(aiEstimatedTokens)
-      ? formatTokenCount(aiEstimatedTokens)
-      : null;
-
-  return (
-    <div className={styles.actions}>
-      <div className={styles.aisplit}>
-        <button
-          type="button"
-          className={styles.aimain}
-          onClick={onCopyAiSummary}
-          title="Copy Markdown context for LLMs"
-        >
-          <SparklesIcon width="15" height="15" />
-          <span>Copy AI context</span>
-          {tokenLabel && <span className={styles.aitokens}>{tokenLabel}</span>}
-        </button>
-
-        <Popover
-          open={optionsOpen}
-          onClose={handleCloseOptions}
-          role="dialog"
-          align="right"
-          ariaLabel="AI copy options"
-          trigger={
-            <button
-              type="button"
-              className={`${styles.aicaret} ${optionsOpen ? styles.aicaretopen : ''}`}
-              onClick={() => setOptionsOpen((prev) => !prev)}
-              aria-label="AI copy options"
-              title="AI copy options"
-            >
-              <ChevronDownIcon width="14" height="14" />
-            </button>
-          }
-        >
-          <div className={styles.aipopover}>
-            <span className={styles.aipopovertitle}>Token budget</span>
-            {AI_COPY_BUDGET_OPTIONS.map((option) => {
-              const isActive = option.id === aiCopyBudget;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  className={`${styles.budgetoption} ${isActive ? styles.budgetactive : ''}`}
-                  aria-pressed={isActive}
-                  onClick={() => onAiCopyBudgetChange?.(option.id)}
-                >
-                  <span className={styles.budgettop}>
-                    <span className={styles.budgetlabel}>
-                      {option.label} · {option.approxTokens}
-                    </span>
-                    {isActive && (
-                      <CheckIcon width="14" height="14" className={styles.budgetcheck} />
-                    )}
-                  </span>
-                  <span className={styles.budgetdesc}>{option.description}</span>
-                </button>
-              );
-            })}
-
-            <div className={styles.aidivider} role="separator" />
-
-            <label className={styles.focustoggle}>
-              <input
-                type="checkbox"
-                className={styles.focuscheckbox}
-                checked={Boolean(aiCopyFocusContext)}
-                onChange={(event) => onAiCopyFocusContextChange?.(event.target.checked)}
-              />
-              <span>{hasActiveSearch ? 'Only search matches' : 'Only expanded nodes'}</span>
-            </label>
-          </div>
-        </Popover>
-      </div>
-    </div>
-  );
-}
-
-AiCopySplitButton.propTypes = {
-  onCopyAiSummary: PropTypes.func.isRequired,
-  aiCopyBudget: PropTypes.oneOf(Object.values(AI_COPY_BUDGET)),
-  onAiCopyBudgetChange: PropTypes.func,
-  aiCopyFocusContext: PropTypes.bool,
-  onAiCopyFocusContextChange: PropTypes.func,
-  aiEstimatedTokens: PropTypes.number,
-  hasActiveSearch: PropTypes.bool,
-};
-
-function PageInfo({
-  flightSummary: flightSummaryProp,
-  onCopy,
-  onOpenGuide,
-  onCopyAiSummary,
-  aiCopyBudget = AI_COPY_BUDGET.BALANCED,
-  onAiCopyBudgetChange,
-  aiCopyFocusContext = false,
-  onAiCopyFocusContextChange,
-  aiEstimatedTokens = null,
-  hasActiveSearch = false,
-}) {
+function PageInfo({ flightSummary: flightSummaryProp, onCopy, onOpenGuide }) {
   const [{ appData }] = React.useContext(Context);
   const isAppRouter = appData.nextjsRouter === ROUTER.App;
 
@@ -474,47 +351,6 @@ function PageInfo({
             <p className={styles.empty}>None</p>
           )}
         </section>
-
-        <section className={styles.section}>
-          <div className={styles.sectionheader}>
-            <div className={styles.headingrow}>
-              <h3 className={styles.heading}>Client Modules</h3>
-              {onOpenGuide && (
-                <SectionHelpButton
-                  onClick={() => onOpenGuide('guide-modules')}
-                  label="Learn about Client Modules"
-                  title="Open Client Modules in Guide"
-                />
-              )}
-            </div>
-            <span className={styles.hint}>
-              &apos;use client&apos; boundaries hydrated in the browser
-            </span>
-          </div>
-          {flightSummary.clientModules.length > 0 ? (
-            <ul className={styles.modules}>
-              {flightSummary.clientModules.map((mod) => (
-                <li key={mod} className={styles.entry} title={mod}>
-                  {mod}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={styles.empty}>None detected</p>
-          )}
-        </section>
-
-        {onCopyAiSummary && (
-          <AiCopySplitButton
-            onCopyAiSummary={onCopyAiSummary}
-            aiCopyBudget={aiCopyBudget}
-            onAiCopyBudgetChange={onAiCopyBudgetChange}
-            aiCopyFocusContext={aiCopyFocusContext}
-            onAiCopyFocusContextChange={onAiCopyFocusContextChange}
-            aiEstimatedTokens={aiEstimatedTokens}
-            hasActiveSearch={hasActiveSearch}
-          />
-        )}
       </div>
     );
   }
@@ -567,33 +403,8 @@ function PageInfo({
           </div>
         </dl>
       </section>
-
-      {onCopyAiSummary && (
-        <AiCopySplitButton
-          onCopyAiSummary={onCopyAiSummary}
-          aiCopyBudget={aiCopyBudget}
-          onAiCopyBudgetChange={onAiCopyBudgetChange}
-          aiCopyFocusContext={aiCopyFocusContext}
-          onAiCopyFocusContextChange={onAiCopyFocusContextChange}
-          aiEstimatedTokens={aiEstimatedTokens}
-          hasActiveSearch={hasActiveSearch}
-        />
-      )}
     </div>
   );
 }
-
-PageInfo.propTypes = {
-  flightSummary: PropTypes.object,
-  onCopy: PropTypes.func,
-  onOpenGuide: PropTypes.func,
-  onCopyAiSummary: PropTypes.func,
-  aiCopyBudget: PropTypes.oneOf(Object.values(AI_COPY_BUDGET)),
-  onAiCopyBudgetChange: PropTypes.func,
-  aiCopyFocusContext: PropTypes.bool,
-  onAiCopyFocusContextChange: PropTypes.func,
-  aiEstimatedTokens: PropTypes.number,
-  hasActiveSearch: PropTypes.bool,
-};
 
 export default PageInfo;

@@ -124,4 +124,31 @@ describe('AuditPanel Component', () => {
     await user.click(screen.getByText(/Passed checks \(7\)/));
     expect(screen.getByText('No oversized inline assets')).toBeInTheDocument();
   });
+
+  it('triggers onCopyReport and onExportReport when Markdown report actions are provided', async () => {
+    const user = userEvent.setup();
+    const onCopyReport = jest.fn().mockResolvedValue();
+    const onExportReport = jest.fn();
+
+    render(
+      <AuditPanel
+        auditResult={{
+          score: 'good',
+          counts: { critical: 0, warn: 0, info: 0 },
+          findings: [],
+          totalChecks: 1,
+          passedCount: 1,
+          checks: [],
+        }}
+        onCopyReport={onCopyReport}
+        onExportReport={onExportReport}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /copy \.md/i }));
+    expect(onCopyReport).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /export \.md/i }));
+    expect(onExportReport).toHaveBeenCalledTimes(1);
+  });
 });

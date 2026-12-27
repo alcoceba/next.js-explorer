@@ -99,4 +99,4 @@ Open an issue for questions or discussions about contributing.
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the BSD 3-Clause License.
+By contributing, you agree that your contributions will be licensed under the Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0) License — see [LICENSE.md](LICENSE.md) for details.

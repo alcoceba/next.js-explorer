@@ -84,17 +84,21 @@ A comprehensive Jest unit test suite and a cross-browser Puppeteer E2E suite (Ch
 
 ### Key Directories
 
-- **`src/background/`**: Contains the service worker and background-specific utilities for data extraction, page inspection, on-demand toast notifications, and extension logic. AI agents should update or extend background logic here for new data sources or message handling.
+- **`src/background/`**: Contains the service worker and background-specific utilities for data extraction, Flight parsing (`parseFlightPushData.js`), Resource Timing capture (`resourceTiming.js`), page insights (`pageInsights.js`), on-demand toast notifications (`showToast.js`), and the Local MCP Bridge (`mcpClient.js`, `mcp/security.js`). AI agents should update or extend background logic here for new data sources or message handling.
 
 - **`src/app/`**: Main explorer UI. Contains:
-  - **components/core/**: Atomic UI components (buttons, inputs, modals, tooltips, JSON viewer, etc.) for building reusable interface elements.
-  - **components/**: Composite components that orchestrate core atoms and icons for feature-specific UI (app shell, toolbars, headers, footers, data viewers).
+  - **components/core/**: Atomic UI components (buttons, inputs, modals, tooltips, drawer, popover, virtualized JSON viewer, etc.) for building reusable interface elements.
+  - **components/**: Composite components that orchestrate core atoms and icons for feature-specific UI (`App`, `Header`, `Footer`, `ControlBar`, `Viewer`, `PageInfo`, `TreeInspectorPanel`, `AuditPanel`, `DiffPanel`, `ResourcesPanel`, `GuideDrawer`, `FlightHelp`, `McpPopover`, `WorkspaceTabStrip`, `ValuePreviewModal`, `ShortcutsModal`, `FeedbackWidget`).
   - **icons/**: All toolbar and UI icons in SVG format (18x18), used for actions and status indicators throughout the app.
   - **context/**: State management using React Context API. Extend context here for new global state or actions.
   - **hooks/**: Custom React hooks for encapsulating reusable logic.
-  - **utils/**: App-specific utility functions for object manipulation, config, copying, etc.
+  - **utils/**: App-specific utility functions (`flightView`, `payloadAudit` + `audit/helpers`, `auditReport`, `snapshotDiff`, `valuePreview`, `object`, `config`, `context`, `copy`, `feedback`).
 
-- **`src/helpers/`**: Shared constants and utility functions. Add here for cross-cutting helpers used in multiple modules.
+- **`packages/`**: Companion workspace packages:
+  - **`packages/mcp-server/`**: Local read-only MCP CLI server (`nextjs-explorer-mcp`) using `@modelcontextprotocol/server` v2 + HMAC-authenticated loopback WebSocket.
+  - **`packages/feedback-worker/`**: Minimal anonymous Cloudflare Worker for 4-state user ratings.
+
+- **`src/helpers/`**: Shared constants (`constants.js`) and snapshot fingerprinting (`fingerprint.js`). Add here for cross-cutting helpers used in multiple modules.
 
 ### Configuration Files
 
@@ -129,10 +133,17 @@ All core components are documented in Storybook - run `npm run storybook` to bro
 
 Components combining atoms and providing feature-specific functionality:
 
-- **Header** - Navigation with title, version info, theme toggle, badge display for router/version info
-- **Footer** - Footer section with version display and interactive emoji
-- **ControlBar** - Toolbar controls (show/hide sizes, collapse, expand, copy JSON, export options)
-- **PageInfo** - Displays Next.js Pages Router information (page path, query parameters, assets prefix) using TruncatedText for long values
+- **Header** - Navigation with title, version info, Single-Tab switcher, Local MCP Bridge trigger, Refresh, Guide toggle, and Theme selector
+- **Footer** - Footer section with line count, Single-Tab toggle, and anonymous feedback popover
+- **ControlBar** - Customizable pinnable toolbar controls (refresh, sort, show/hide sizes, collapse, expand, copy JSON, export options)
+- **Viewer** - Main split layout hosting virtualized `FlatTree`, search/regex bar, customizable sidebar tabs (`Inspector`, `Tree`, `Audit`, `Diff`, `Network`), `ValuePreviewModal`, and `ShortcutsModal`
+- **PageInfo** - Displays Next.js metadata, Build & Features (bundler, PPR, Server Timing), Flight Chunk Breakdown, Client Modules / RSC Boundaries with prop weights, and passive Server Actions
+- **TreeInspectorPanel** - Interactive proportional treemap bar + recursive payload weight drill-down
+- **AuditPanel** - 10-rule Payload Audit with click-to-jump and Markdown report copy/export
+- **DiffPanel** - Snapshot Diff with pin baseline, session history picker, and imported JSON comparison
+- **ResourcesPanel** - Passive `PerformanceResourceTiming` waterfall
+- **GuideDrawer / FlightHelp** - Reference guide for Flight protocol, audit rules, diff, network, MCP, and shortcuts
+- **McpPopover** - Opt-in Local MCP Bridge connection settings and IDE configuration snippets
 
 #### Root/Layout Components
 
@@ -171,12 +182,12 @@ Key functions:
 
 ---
 
-## Extension Manifest Notes
+### Extension Manifest Notes
 
-Two manifests maintained:
+Two manifests maintained (both MV3):
 
-- **`manifest.chrome.json`** - Chrome/Chromium manifest (MV3)
-- **`manifest.firefox.json`** - Firefox manifest (MV2 compatibility)
+- **`manifest.chrome.json`** - Chrome/Chromium MV3 manifest (`background.service_worker`, `commands._execute_action` = `Alt+Shift+N`)
+- **`manifest.firefox.json`** - Firefox MV3 manifest (`background.scripts`, `browser_specific_settings.gecko`, `commands._execute_action` = `Alt+Shift+N`)
 
 Build process selects appropriate manifest based on target browser.
 
@@ -196,9 +207,8 @@ Build process selects appropriate manifest based on target browser.
 
 Core dependencies (see `package.json` for versions):
 
-- **react** - UI framework
+- **react** - UI framework (v19+)
 - **react-dom** - React DOM rendering
-- **prop-types** - Runtime type checking for React props
 - **webextension-polyfill** - Cross-browser API compatibility
 - **webpack** - Module bundling
 - **babel-loader**, **@babel/core**, **@babel/preset-env**, **@babel/preset-react** - JavaScript/React transpilation
@@ -272,10 +282,11 @@ For core atomic components, place in `src/app/components/core/`. For composite c
 
 ### Changing the Data Extraction Logic
 
-1. Modify `src/background/index.js` getRawData() function
-2. Update parsing in `src/helpers/parseFlightData.js` if needed
-3. Test with different Next.js app variations
-4. Rebuild and reload extension
+1. Modify `src/background/index.js` `getRawData()` function
+2. Update parsing in `src/background/utils/parseFlightPushData.js` and `src/background/utils/decode.js` if needed
+3. Update `src/app/utils/flightView.js` for Resolved view, RSC Boundaries, or Server Actions if needed
+4. Test with different Next.js app variations
+5. Rebuild and reload extension
 
 ### Modifying UI Components
 
@@ -306,4 +317,4 @@ Build for your target browser using appropriate npm script.
 
 ## License
 
-BSD 3-Clause License - See [LICENSE](LICENSE) file for details.
+Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0) License - See [LICENSE.md](LICENSE.md) file for details.

@@ -16,7 +16,7 @@ import * as helpers from '../utils/context';
 import * as objectHelpers from '../utils/object';
 import * as copyHelper from '../utils/copy';
 import * as config from '../utils/config';
-import { FEATURE_FLAGS, MESSAGE_TYPE, ROUTER } from '../../helpers/constants';
+import { MESSAGE_TYPE, ROUTER } from '../../helpers/constants';
 import { computeDataFingerprint } from '../../helpers/fingerprint';
 
 jest.mock('../utils/context');
@@ -348,7 +348,8 @@ describe('App Component', () => {
       expect(screen.getByText('Page data refreshed!')).toBeInTheDocument();
     });
 
-    // Inspector drawer is open by default and reflects the refreshed page metadata immediately
+    // Switch to Inspector tab to verify refreshed page metadata
+    await user.click(screen.getByRole('tab', { name: /^Inspector/i }));
     expect(screen.getByText('/updated')).toBeInTheDocument();
   });
 
@@ -617,6 +618,7 @@ describe('App Component', () => {
   });
 
   it('should open Inspector Drawer by default and preserve Pages Router metadata and insights in appData', async () => {
+    const user = userEvent.setup();
     helpers.getContext.mockResolvedValueOnce({
       next: {
         v: '15.2.0',
@@ -654,6 +656,7 @@ describe('App Component', () => {
     });
 
     expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Inspector' }));
     expect(screen.getByText('Build & Features')).toBeInTheDocument();
     expect(screen.getByText('Production')).toBeInTheDocument();
     expect(screen.getByText('SSR')).toBeInTheDocument();
@@ -663,70 +666,6 @@ describe('App Component', () => {
     expect(screen.getByText('next/image · 2')).toBeInTheDocument();
     expect(screen.getByText('next/font · 1')).toBeInTheDocument();
     expect(screen.getByText('25 ms')).toBeInTheDocument();
-  });
-
-  it('hides AI copy buttons in Tools menu and Inspector when FEATURE_FLAGS.AI_COPY is disabled', async () => {
-    const user = userEvent.setup();
-    render(<App />);
-
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /tools menu/i })).toBeInTheDocument();
-    });
-
-    expect(screen.queryByRole('button', { name: /copy ai context/i })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /tools menu/i }));
-    expect(screen.queryByRole('menuitem', { name: /copy ai summary/i })).not.toBeInTheDocument();
-  });
-
-  it('should copy budgeted AI context from Tools menu and Inspector split button when FEATURE_FLAGS.AI_COPY is enabled', async () => {
-    const previousFlag = FEATURE_FLAGS.AI_COPY;
-    FEATURE_FLAGS.AI_COPY = true;
-    try {
-      const user = userEvent.setup();
-      render(<App />);
-
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: /tools menu/i })).toBeInTheDocument();
-      });
-
-      await user.click(screen.getByRole('button', { name: /tools menu/i }));
-      await user.click(screen.getByRole('menuitem', { name: /copy ai summary/i }));
-
-      await waitFor(() => {
-        expect(copyHelper.copyToClipboard).toHaveBeenCalledTimes(1);
-        expect(screen.getByText(/AI context copied \(~\d+(?:\.\d+)?k? tok\)!/)).toBeInTheDocument();
-      });
-
-      const copiedMarkdown = copyHelper.copyToClipboard.mock.calls[0][0];
-      expect(copiedMarkdown).toContain('# Next.js Page Snapshot');
-      expect(copiedMarkdown).toContain('- **Router:** Pages Router');
-      expect(copiedMarkdown).toContain('- **Versions:** Next.js v14.0.0 · React v19.0.0');
-      expect(copiedMarkdown).toContain('- **Page:** `/dashboard`');
-      expect(copiedMarkdown).toContain('## Data Excerpt');
-
-      copyHelper.copyToClipboard.mockClear();
-      await user.click(screen.getByRole('button', { name: /copy ai context/i }));
-
-      await waitFor(() => {
-        expect(copyHelper.copyToClipboard).toHaveBeenCalledWith(copiedMarkdown);
-        expect(screen.getByText(/AI context copied \(~\d+(?:\.\d+)?k? tok\)!/)).toBeInTheDocument();
-      });
-
-      // Switch to Compact preset via split-button popover and copy schema output
-      await user.click(screen.getByRole('button', { name: 'AI copy options' }));
-      await user.click(screen.getByRole('button', { name: /Compact · ~500 tok/i }));
-      expect(config.setAiCopyBudget).toHaveBeenCalledWith('compact');
-
-      copyHelper.copyToClipboard.mockClear();
-      await user.click(screen.getByRole('button', { name: /copy ai context/i }));
-
-      await waitFor(() => {
-        expect(copyHelper.copyToClipboard).toHaveBeenCalledTimes(1);
-      });
-      expect(copyHelper.copyToClipboard.mock.calls[0][0]).toContain('## Data Schema');
-    } finally {
-      FEATURE_FLAGS.AI_COPY = previousFlag;
-    }
   });
 
   it('shows stale indicator on SOURCE_TAB_UPDATED with changed fingerprint, ignores same/other-tab updates, and clears on refresh', async () => {

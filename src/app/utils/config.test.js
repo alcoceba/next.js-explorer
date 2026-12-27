@@ -115,36 +115,6 @@ describe('config utils', () => {
     });
   });
 
-  it('sanitizeAiCopyBudget validates presets and falls back to balanced', () => {
-    expect(config.DEFAULT_AI_COPY_BUDGET).toBe('balanced');
-    expect(config.sanitizeAiCopyBudget('compact')).toBe('compact');
-    expect(config.sanitizeAiCopyBudget('balanced')).toBe('balanced');
-    expect(config.sanitizeAiCopyBudget('detailed')).toBe('detailed');
-    expect(config.sanitizeAiCopyBudget('invalid')).toBe('balanced');
-    expect(config.sanitizeAiCopyBudget(null)).toBe('balanced');
-    expect(config.sanitizeAiCopyBudget(undefined)).toBe('balanced');
-    expect(config.sanitizeAiCopyBudget(123)).toBe('balanced');
-  });
-
-  it('getAiCopyBudget reads and sanitizes aiCopyBudget from browser.storage.local', async () => {
-    await expect(config.getAiCopyBudget()).resolves.toBe('balanced');
-    expect(browser.storage.local.get).toHaveBeenCalledWith('aiCopyBudget');
-
-    browser.storage.local.get.mockResolvedValueOnce({ aiCopyBudget: 'detailed' });
-    await expect(config.getAiCopyBudget()).resolves.toBe('detailed');
-
-    browser.storage.local.get.mockResolvedValueOnce({ aiCopyBudget: 'bogus' });
-    await expect(config.getAiCopyBudget()).resolves.toBe('balanced');
-  });
-
-  it('setAiCopyBudget sanitizes and persists aiCopyBudget to browser.storage.local', async () => {
-    await config.setAiCopyBudget('compact');
-    expect(browser.storage.local.set).toHaveBeenCalledWith({ aiCopyBudget: 'compact' });
-
-    await config.setAiCopyBudget('unknown');
-    expect(browser.storage.local.set).toHaveBeenCalledWith({ aiCopyBudget: 'balanced' });
-  });
-
   describe('feedback persistence', () => {
     it('getFeedbackState returns safe defaults when storage is empty or malformed', async () => {
       await expect(config.getFeedbackState()).resolves.toEqual({
@@ -345,19 +315,20 @@ describe('config utils', () => {
   });
 
   describe('sidebar tab & layout persistence', () => {
-    it('sanitizes active inspector tab with safe fallback', () => {
-      expect(config.sanitizeInspectorTab('tree')).toBe('tree');
+    it('sanitizes active inspector tab with safe fallback and maps legacy diff tab to inspector', () => {
+      expect(config.sanitizeInspectorTab('inspector')).toBe('inspector');
       expect(config.sanitizeInspectorTab('network')).toBe('network');
-      expect(config.sanitizeInspectorTab('unknown')).toBe('inspector');
-      expect(config.sanitizeInspectorTab(null)).toBe('inspector');
+      expect(config.sanitizeInspectorTab('diff')).toBe('inspector');
+      expect(config.sanitizeInspectorTab('unknown')).toBe('tree');
+      expect(config.sanitizeInspectorTab(null)).toBe('tree');
     });
 
     it('getInspectorTab and setInspectorTab read and persist active tab', async () => {
-      await expect(config.getInspectorTab()).resolves.toBe('inspector');
+      await expect(config.getInspectorTab()).resolves.toBe('tree');
       expect(browser.storage.local.get).toHaveBeenCalledWith('inspectorTab');
 
-      browser.storage.local.get.mockResolvedValueOnce({ inspectorTab: 'tree' });
-      await expect(config.getInspectorTab()).resolves.toBe('tree');
+      browser.storage.local.get.mockResolvedValueOnce({ inspectorTab: 'inspector' });
+      await expect(config.getInspectorTab()).resolves.toBe('inspector');
 
       await expect(config.setInspectorTab('audit')).resolves.toBe('audit');
       expect(browser.storage.local.set).toHaveBeenCalledWith({ inspectorTab: 'audit' });
@@ -365,39 +336,39 @@ describe('config utils', () => {
 
     it('sanitizeSidebarTabs deduplicates order, appends missing tabs, and keeps at least one tab visible', () => {
       expect(config.sanitizeSidebarTabs(null)).toEqual({
-        order: ['inspector', 'tree', 'audit', 'diff', 'network'],
+        order: ['tree', 'inspector', 'audit', 'network'],
         hidden: [],
       });
 
       expect(
         config.sanitizeSidebarTabs({
-          order: ['tree', 'network', 'tree', 'invalid'],
-          hidden: ['diff', 'invalid'],
+          order: ['tree', 'network', 'tree', 'invalid', 'diff'],
+          hidden: ['audit', 'invalid'],
         })
       ).toEqual({
-        order: ['tree', 'network', 'inspector', 'audit', 'diff'],
-        hidden: ['diff'],
+        order: ['tree', 'network', 'inspector', 'audit'],
+        hidden: ['audit'],
       });
 
       // Attempting to hide all tabs keeps the first tab in order visible
       expect(
         config.sanitizeSidebarTabs({
-          order: ['network', 'tree', 'inspector', 'audit', 'diff'],
-          hidden: ['network', 'tree', 'inspector', 'audit', 'diff'],
+          order: ['network', 'tree', 'inspector', 'audit'],
+          hidden: ['network', 'tree', 'inspector', 'audit'],
         })
       ).toEqual({
-        order: ['network', 'tree', 'inspector', 'audit', 'diff'],
-        hidden: ['tree', 'inspector', 'audit', 'diff'],
+        order: ['network', 'tree', 'inspector', 'audit'],
+        hidden: ['tree', 'inspector', 'audit'],
       });
     });
 
     it('getSidebarTabs and setSidebarTabs read and persist sanitized tab config', async () => {
       browser.storage.local.get.mockResolvedValueOnce({
-        sidebarTabs: { order: ['tree', 'inspector'], hidden: ['diff'] },
+        sidebarTabs: { order: ['inspector', 'tree'], hidden: ['audit'] },
       });
       await expect(config.getSidebarTabs()).resolves.toEqual({
-        order: ['tree', 'inspector', 'audit', 'diff', 'network'],
-        hidden: ['diff'],
+        order: ['inspector', 'tree', 'audit', 'network'],
+        hidden: ['audit'],
       });
 
       const saved = await config.setSidebarTabs({
@@ -405,7 +376,7 @@ describe('config utils', () => {
         hidden: ['network'],
       });
       expect(saved).toEqual({
-        order: ['audit', 'tree', 'inspector', 'diff', 'network'],
+        order: ['audit', 'tree', 'inspector', 'network'],
         hidden: ['network'],
       });
       expect(browser.storage.local.set).toHaveBeenCalledWith({ sidebarTabs: saved });

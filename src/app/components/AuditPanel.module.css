@@ -109,10 +109,55 @@
   outline-offset: 1px;
 }
 
+.summaryfooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
 .pills {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
+}
+
+.reportactions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.reportbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.16rem 0.45rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.reportbtn:hover,
+.reportbtn:focus-visible {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+  background-color: var(--color-bg-secondary);
+}
+
+.reportbtn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 
 .pill {

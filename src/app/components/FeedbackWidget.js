@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 import browser from 'webextension-polyfill';
 import { FEEDBACK_RATINGS } from '../../helpers/constants';
@@ -280,17 +279,5 @@ function FeedbackWidget({
     </div>
   );
 }
-
-FeedbackWidget.propTypes = {
-  align: PropTypes.oneOf(['right', 'center']),
-  placement: PropTypes.oneOf(['top', 'bottom']),
-  autoOpen: PropTypes.bool,
-  submitted: PropTypes.bool,
-  initialRating: PropTypes.oneOf(Object.values(FEEDBACK_RATINGS)),
-  version: PropTypes.string,
-  browserTarget: PropTypes.oneOf(['chrome', 'firefox']),
-  onVote: PropTypes.func,
-  onDismiss: PropTypes.func,
-};
 
 export default FeedbackWidget;

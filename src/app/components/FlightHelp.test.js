@@ -12,10 +12,20 @@ const APP_CHIP_LABELS = [
   'Audit',
   'Diff',
   'Network',
+  'MCP',
   'Shortcuts',
 ];
 
-const PAGES_CHIP_LABELS = ['Pages', 'Features', 'Timing', 'Audit', 'Diff', 'Network', 'Shortcuts'];
+const PAGES_CHIP_LABELS = [
+  'Pages',
+  'Features',
+  'Timing',
+  'Audit',
+  'Diff',
+  'Network',
+  'MCP',
+  'Shortcuts',
+];
 
 const MCP_TOOL_NAMES = [
   'nextjs_explorer_list_tabs',
@@ -157,7 +167,7 @@ describe('FlightHelp Component', () => {
       expect(container.querySelector('#guide-audit')).toBeInTheDocument();
       expect(container.querySelector('#guide-diff')).toBeInTheDocument();
       expect(container.querySelector('#guide-network')).toBeInTheDocument();
-      expect(container.querySelector('#guide-mcp')).not.toBeInTheDocument();
+      expect(container.querySelector('#guide-mcp')).toBeInTheDocument();
       expect(container.querySelector('#guide-shortcuts')).toBeInTheDocument();
 
       expect(screen.getByText('Build & Features')).toBeInTheDocument();
@@ -264,27 +274,35 @@ describe('FlightHelp Component', () => {
     );
   });
 
-  it('renders Local MCP Bridge chip and section when FEATURE_FLAGS.MCP_BRIDGE is enabled', () => {
+  it('hides Local MCP Bridge chip and section when FEATURE_FLAGS.MCP_BRIDGE is disabled', () => {
     const prevFlag = FEATURE_FLAGS.MCP_BRIDGE;
-    FEATURE_FLAGS.MCP_BRIDGE = true;
+    FEATURE_FLAGS.MCP_BRIDGE = false;
 
     try {
       const { container } = render(<FlightHelp compact isAppRouter={true} />);
       const nav = screen.getByRole('navigation', { name: 'Guide sections' });
-      expect(within(nav).getByRole('button', { name: 'MCP' })).toBeInTheDocument();
-
-      const mcpSection = container.querySelector('#guide-mcp');
-      expect(mcpSection).toBeInTheDocument();
-      expect(
-        within(mcpSection).getByRole('heading', { name: 'Local MCP Bridge' })
-      ).toBeInTheDocument();
-      expect(within(mcpSection).getByText('127.0.0.1')).toBeInTheDocument();
-      expect(within(mcpSection).getByText('npx -y nextjs-explorer-mcp@0.2.0')).toBeInTheDocument();
-      for (const toolName of MCP_TOOL_NAMES) {
-        expect(within(mcpSection).getByText(toolName)).toBeInTheDocument();
-      }
+      expect(within(nav).queryByRole('button', { name: 'MCP' })).not.toBeInTheDocument();
+      expect(container.querySelector('#guide-mcp')).not.toBeInTheDocument();
     } finally {
       FEATURE_FLAGS.MCP_BRIDGE = prevFlag;
+    }
+  });
+
+  it('renders Local MCP Bridge chip and section by default', () => {
+    expect(FEATURE_FLAGS.MCP_BRIDGE).toBe(true);
+    const { container } = render(<FlightHelp compact isAppRouter={true} />);
+    const nav = screen.getByRole('navigation', { name: 'Guide sections' });
+    expect(within(nav).getByRole('button', { name: 'MCP' })).toBeInTheDocument();
+
+    const mcpSection = container.querySelector('#guide-mcp');
+    expect(mcpSection).toBeInTheDocument();
+    expect(
+      within(mcpSection).getByRole('heading', { name: 'Local MCP Bridge' })
+    ).toBeInTheDocument();
+    expect(within(mcpSection).getByText('127.0.0.1')).toBeInTheDocument();
+    expect(within(mcpSection).getByText('npx -y nextjs-explorer-mcp@0.2.0')).toBeInTheDocument();
+    for (const toolName of MCP_TOOL_NAMES) {
+      expect(within(mcpSection).getByText(toolName)).toBeInTheDocument();
     }
   });
 });

@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 import browser from 'webextension-polyfill';
 import { FEATURE_FLAGS, ROUTER, THEME_OPTIONS } from '../../helpers/constants';
@@ -590,28 +589,5 @@ function Header({
     </header>
   );
 }
-
-Header.propTypes = {
-  onRefresh: PropTypes.func,
-  isRefreshing: PropTypes.bool,
-  hasNewData: PropTypes.bool,
-  onOpenGuide: PropTypes.func,
-  isGuideOpen: PropTypes.bool,
-  sourceTabId: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
-  singleTabMode: PropTypes.bool,
-  workspaceTabs: PropTypes.arrayOf(
-    PropTypes.shape({
-      tabId: PropTypes.oneOfType([PropTypes.number, PropTypes.string]).isRequired,
-      url: PropTypes.string,
-      title: PropTypes.string,
-      router: PropTypes.string,
-      size: PropTypes.number,
-      hasNewData: PropTypes.bool,
-    })
-  ),
-  onSelectWorkspaceTab: PropTypes.func,
-  onCloseWorkspaceTab: PropTypes.func,
-  onToggleSingleTabMode: PropTypes.func,
-};
 
 export default Header;

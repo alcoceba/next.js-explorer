@@ -1,11 +1,14 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 import { Context } from '../context/context';
 import Tooltip, { Position } from './core/tooltip/Tooltip';
 import HelpCircleIcon from '../icons/HelpCircleIcon';
 import { classNames } from '../utils/classNames';
 import { ROUTER, THRESHOLD_MODEL_SIZE } from '../../helpers/constants';
-import { getLargestFlightChunks, summarizeFlightData } from '../utils/flightView';
+import {
+  extractRscBoundaries,
+  getLargestFlightChunks,
+  summarizeFlightData,
+} from '../utils/flightView';
 import { formatSize, getLargestProps, getValueByteSize } from '../utils/object';
 import * as styles from './TreeInspectorPanel.module.css';
 
@@ -231,12 +234,28 @@ function TreeInspectorPanel({
   const [drillPath, setDrillPath] = React.useState([]);
   const [visibleCount, setVisibleCount] = React.useState(pageSize);
   const [selectedId, setSelectedId] = React.useState(null);
+  const [activeView, setActiveView] = React.useState('payload');
+
+  const rscBoundarySummary = React.useMemo(
+    () => (isAppRouter ? extractRscBoundaries(appData?.nextjsPageData) : null),
+    [isAppRouter, appData?.nextjsPageData]
+  );
+
+  const clientModulesCount = isAppRouter
+    ? Math.max(
+        rscBoundarySummary?.boundaries?.length || 0,
+        flightSummary?.clientModules?.length || 0
+      )
+    : 0;
 
   React.useEffect(() => {
     setDrillPath([]);
     setVisibleCount(pageSize);
     setSelectedId(null);
-  }, [appData?.nextjsPageData, title, pageSize]);
+    if (!isAppRouter) {
+      setActiveView('payload');
+    }
+  }, [appData?.nextjsPageData, title, pageSize, isAppRouter]);
 
   const currentFrame = drillPath.length > 0 ? drillPath[drillPath.length - 1] : null;
   const allItems = React.useMemo(
@@ -319,162 +338,365 @@ function TreeInspectorPanel({
 
   const noun = isAppRouter ? 'chunks' : 'properties';
 
+  const treemapSegments = React.useMemo(() => {
+    if (allItems.length === 0) return [];
+    const scopeBytes = allItems.reduce((sum, item) => sum + (item.bytes || 0), 0);
+    if (scopeBytes <= 0) return [];
+
+    const maxSegments = 6;
+    const top = allItems.slice(0, maxSegments).map((item, idx) => ({
+      id: item.id,
+      label: item.label,
+      bytes: item.bytes,
+      pct: Math.max(2, Number(((item.bytes / scopeBytes) * 100).toFixed(1))),
+      toneIndex: idx % 6,
+      item,
+    }));
+
+    const rest = allItems.slice(maxSegments);
+    if (rest.length > 0) {
+      const otherBytes = rest.reduce((sum, item) => sum + (item.bytes || 0), 0);
+      if (otherBytes > 0) {
+        top.push({
+          id: '__other__',
+          label: `Other (${rest.length})`,
+          bytes: otherBytes,
+          pct: Math.max(2, Number(((otherBytes / scopeBytes) * 100).toFixed(1))),
+          toneIndex: 'other',
+          item: null,
+        });
+      }
+    }
+
+    return top;
+  }, [allItems]);
+
   return (
     <div className={styles.panel}>
-      <div className={styles.summary}>
-        <div className={styles.headingrow}>
-          <h3 className={styles.heading}>{title}</h3>
-          {onOpenGuide && (
-            <button
-              type="button"
-              className={styles.helpbtn}
-              onClick={() => onOpenGuide('guide-shortcuts')}
-              aria-label="Learn about Tree Inspector"
-              title="Open Tree Inspector tips in Guide"
-            >
-              <HelpCircleIcon width="13" height="13" />
-            </button>
-          )}
+      {isAppRouter && (
+        <div className={styles.subtabs} role="group" aria-label="Tree views">
+          <button
+            type="button"
+            className={classNames(styles.subtab, activeView === 'payload' && styles.subtabactive)}
+            aria-pressed={activeView === 'payload'}
+            onClick={() => setActiveView('payload')}
+          >
+            Payload
+          </button>
+          <button
+            type="button"
+            className={classNames(styles.subtab, activeView === 'modules' && styles.subtabactive)}
+            aria-pressed={activeView === 'modules'}
+            onClick={() => setActiveView('modules')}
+          >
+            <span>Client Modules</span>
+            <span className={styles.subtabcount}>{clientModulesCount}</span>
+          </button>
         </div>
-        <p className={styles.subtitle}>
-          {rootItems.length > 0
-            ? `${formatSize(totalBytes)} across ${rootItems.length} ${noun} · Click to drill down or {} to jump in JSON`
-            : `No ${noun} available to inspect on this page.`}
-        </p>
-      </div>
+      )}
 
-      {rootItems.length === 0 ? (
-        <div className={styles.empty}>No payload branches detected.</div>
-      ) : (
-        <section className={styles.section}>
-          {drillPath.length > 0 && (
-            <nav className={styles.drillbar} aria-label={`${title} drill-down navigation`}>
-              <button
-                type="button"
-                className={styles.drillback}
-                onClick={handleDrillBack}
-                aria-label="Go back one level"
-              >
-                ← Back
-              </button>
-              <ol className={styles.drillcrumbs}>
-                <li className={styles.drillcrumbitem}>
-                  <button type="button" className={styles.drillcrumb} onClick={handleDrillRoot}>
-                    Root
-                  </button>
-                </li>
-                {drillPath.map((entry, idx) => {
-                  const isCurrent = idx === drillPath.length - 1;
-                  return (
-                    <li key={`${entry.path}-${idx}`} className={styles.drillcrumbitem}>
-                      <span className={styles.drillsep} aria-hidden="true">
-                        ›
-                      </span>
-                      {isCurrent ? (
+      {isAppRouter && activeView === 'modules' ? (
+        <section className={styles.section} aria-label="Client Modules">
+          <div className={styles.summary}>
+            <div className={styles.headingrow}>
+              <h3 className={styles.heading}>Client Modules</h3>
+              {onOpenGuide && (
+                <button
+                  type="button"
+                  className={styles.helpbtn}
+                  onClick={() => onOpenGuide('guide-modules')}
+                  aria-label="Learn about Client Modules"
+                  title="Open Client Modules in Guide"
+                >
+                  <HelpCircleIcon width="13" height="13" />
+                </button>
+              )}
+            </div>
+            <p className={styles.subtitle}>
+              {rscBoundarySummary && rscBoundarySummary.boundaries.length > 0
+                ? `${rscBoundarySummary.boundaries.length} Server → Client ${rscBoundarySummary.boundaries.length === 1 ? 'boundary' : 'boundaries'} · ${formatSize(rscBoundarySummary.totalClientPropsBytes)} serialized props${rscBoundarySummary.suspenseCount > 0 ? ` · ${rscBoundarySummary.suspenseCount} Suspense` : ''}`
+                : "'use client' boundaries hydrated in the browser"}
+            </p>
+          </div>
+
+          {rscBoundarySummary && rscBoundarySummary.boundaries.length > 0 ? (
+            <ul className={styles.modules}>
+              {rscBoundarySummary.boundaries.map((boundary) => {
+                const pct =
+                  rscBoundarySummary.totalClientPropsBytes > 0
+                    ? Math.max(
+                        4,
+                        Math.round(
+                          (boundary.totalPropsBytes / rscBoundarySummary.totalClientPropsBytes) *
+                            100
+                        )
+                      )
+                    : 0;
+                const canJump = Boolean(boundary.hotspot && onSelectHotspot);
+                return (
+                  <li key={boundary.moduleLabel} className={styles.boundaryitem}>
+                    <div className={styles.boundarytop}>
+                      {canJump ? (
                         <button
                           type="button"
-                          className={styles.drillcurrent}
-                          aria-current="location"
-                          title={`Select ${entry.fullPath || entry.label} in JSON`}
-                          onClick={() => onSelectHotspot?.(entry.hotspot)}
+                          className={styles.boundarybtn}
+                          onClick={() => onSelectHotspot(boundary.hotspot)}
+                          title={`Jump to ${boundary.moduleLabel} props in tree`}
                         >
-                          {entry.label}
+                          <span className={styles.boundaryname}>{boundary.moduleLabel}</span>
                         </button>
                       ) : (
-                        <button
-                          type="button"
-                          className={styles.drillcrumb}
-                          onClick={() => handleDrillTo(idx)}
-                          title={entry.fullPath || entry.label}
+                        <span className={styles.boundaryname} title={boundary.moduleLabel}>
+                          {boundary.moduleLabel}
+                        </span>
+                      )}
+                      <span className={styles.boundarybytes}>
+                        {formatSize(boundary.totalPropsBytes)}
+                        {boundary.count > 1 ? ` ×${boundary.count}` : ''}
+                      </span>
+                    </div>
+                    {boundary.propKeys.length > 0 && (
+                      <div className={styles.boundaryprops} title={boundary.propKeys.join(', ')}>
+                        props: {boundary.propKeys.slice(0, 4).join(', ')}
+                        {boundary.propKeys.length > 4 ? ` +${boundary.propKeys.length - 4}` : ''}
+                      </div>
+                    )}
+                    <div className={styles.boundarybar} aria-hidden="true">
+                      <span className={styles.boundaryfill} style={{ width: `${pct}%` }} />
+                    </div>
+                  </li>
+                );
+              })}
+              {(flightSummary?.clientModules || [])
+                .filter(
+                  (mod) => !rscBoundarySummary.boundaries.some((item) => item.moduleLabel === mod)
+                )
+                .map((mod) => (
+                  <li key={mod} className={styles.moduleentry} title={mod}>
+                    {mod}
+                  </li>
+                ))}
+            </ul>
+          ) : flightSummary?.clientModules?.length > 0 ? (
+            <ul className={styles.modules}>
+              {flightSummary.clientModules.map((mod) => (
+                <li key={mod} className={styles.moduleentry} title={mod}>
+                  {mod}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className={styles.empty}>No client modules detected on this page.</div>
+          )}
+        </section>
+      ) : (
+        <>
+          <div className={styles.summary}>
+            <div className={styles.headingrow}>
+              <h3 className={styles.heading}>{title}</h3>
+              {onOpenGuide && (
+                <button
+                  type="button"
+                  className={styles.helpbtn}
+                  onClick={() => onOpenGuide('guide-shortcuts')}
+                  aria-label="Learn about Tree Inspector"
+                  title="Open Tree Inspector tips in Guide"
+                >
+                  <HelpCircleIcon width="13" height="13" />
+                </button>
+              )}
+            </div>
+            <p className={styles.subtitle}>
+              {rootItems.length > 0
+                ? `${formatSize(totalBytes)} across ${rootItems.length} ${noun} · Click to drill down or {} to jump in JSON`
+                : `No ${noun} available to inspect on this page.`}
+            </p>
+          </div>
+
+          {rootItems.length === 0 ? (
+            <div className={styles.empty}>No payload branches detected.</div>
+          ) : (
+            <section className={styles.section}>
+              {drillPath.length > 0 && (
+                <nav className={styles.drillbar} aria-label={`${title} drill-down navigation`}>
+                  <button
+                    type="button"
+                    className={styles.drillback}
+                    onClick={handleDrillBack}
+                    aria-label="Go back one level"
+                  >
+                    ← Back
+                  </button>
+                  <ol className={styles.drillcrumbs}>
+                    <li className={styles.drillcrumbitem}>
+                      <button type="button" className={styles.drillcrumb} onClick={handleDrillRoot}>
+                        Root
+                      </button>
+                    </li>
+                    {drillPath.map((entry, idx) => {
+                      const isCurrent = idx === drillPath.length - 1;
+                      return (
+                        <li key={`${entry.path}-${idx}`} className={styles.drillcrumbitem}>
+                          <span className={styles.drillsep} aria-hidden="true">
+                            ›
+                          </span>
+                          {isCurrent ? (
+                            <button
+                              type="button"
+                              className={styles.drillcurrent}
+                              aria-current="location"
+                              title={`Select ${entry.fullPath || entry.label} in JSON`}
+                              onClick={() => onSelectHotspot?.(entry.hotspot)}
+                            >
+                              {entry.label}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className={styles.drillcrumb}
+                              onClick={() => handleDrillTo(idx)}
+                              title={entry.fullPath || entry.label}
+                            >
+                              {entry.label}
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </nav>
+              )}
+
+              {treemapSegments.length > 0 && (
+                <div className={styles.treemapwrap}>
+                  <div
+                    className={styles.treemapbar}
+                    role="listbox"
+                    aria-label="Payload distribution treemap"
+                    aria-orientation="horizontal"
+                  >
+                    {treemapSegments.map((seg) =>
+                      seg.item ? (
+                        <div
+                          key={seg.id}
+                          role="option"
+                          tabIndex={0}
+                          aria-selected={selectedId === seg.id}
+                          className={classNames(
+                            styles.treemapseg,
+                            styles.treemapseginteractive,
+                            styles[`treemaptone${seg.toneIndex}`]
+                          )}
+                          style={{ flexGrow: Math.max(1, seg.bytes) }}
+                          title={`${seg.label} — ${formatSize(seg.bytes)} (${seg.pct}%)`}
+                          aria-label={`${seg.label} (${formatSize(seg.bytes)}, ${seg.pct}%)`}
+                          onClick={() => handleItemClick(seg.item)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              handleItemClick(seg.item);
+                            }
+                          }}
                         >
-                          {entry.label}
-                        </button>
+                          <span className={styles.treemaplabel}>{seg.label}</span>
+                        </div>
+                      ) : (
+                        <div
+                          key={seg.id}
+                          role="option"
+                          aria-selected={false}
+                          aria-disabled="true"
+                          className={classNames(styles.treemapseg, styles.treemaptoneother)}
+                          style={{ flexGrow: Math.max(1, seg.bytes) }}
+                          title={`${seg.label} — ${formatSize(seg.bytes)} (${seg.pct}%)`}
+                        >
+                          <span className={styles.treemaplabel}>{seg.label}</span>
+                        </div>
+                      )
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <ul className={styles.hotspots}>
+                {displayItems.map((item) => {
+                  const barWidth = Math.max(4, Math.min(100, Number(item.percentage) || 0));
+                  const isSelected = selectedId === item.id;
+                  return (
+                    <li
+                      key={item.id}
+                      className={classNames(
+                        styles.hotspotrow,
+                        isSelected && styles.hotspotrowselected
+                      )}
+                    >
+                      <button
+                        type="button"
+                        className={styles.hotspot}
+                        onClick={() => handleItemClick(item)}
+                        data-drillable={item.drillable ? 'true' : 'false'}
+                      >
+                        <div className={styles.top}>
+                          <span className={styles.path}>{item.label}</span>
+                          <span className={styles.meta}>
+                            <span>
+                              {formatSize(item.bytes)} ({item.percentage}%)
+                            </span>
+                            {item.drillable && (
+                              <span className={styles.chevron} aria-hidden="true">
+                                ›
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                        <div className={styles.track} aria-hidden="true">
+                          <div
+                            className={`${styles.fill} ${getBarToneClass(item.bytes)}`}
+                            style={{ width: `${barWidth}%` }}
+                          />
+                        </div>
+                      </button>
+                      {item.drillable && (
+                        <Tooltip content="Select in JSON" position={Position.LEFT}>
+                          <button
+                            type="button"
+                            className={classNames(
+                              styles.locate,
+                              isSelected && styles.locateselected
+                            )}
+                            onClick={() => handleLocateClick(item)}
+                            aria-label="Select in JSON"
+                            data-locate-path={item.path}
+                          >
+                            {'{}'}
+                          </button>
+                        </Tooltip>
                       )}
                     </li>
                   );
                 })}
-              </ol>
-            </nav>
-          )}
+              </ul>
 
-          <ul className={styles.hotspots}>
-            {displayItems.map((item) => {
-              const barWidth = Math.max(4, Math.min(100, Number(item.percentage) || 0));
-              const isSelected = selectedId === item.id;
-              return (
-                <li
-                  key={item.id}
-                  className={classNames(styles.hotspotrow, isSelected && styles.hotspotrowselected)}
-                >
-                  <button
-                    type="button"
-                    className={styles.hotspot}
-                    onClick={() => handleItemClick(item)}
-                    data-drillable={item.drillable ? 'true' : 'false'}
-                  >
-                    <div className={styles.top}>
-                      <span className={styles.path}>{item.label}</span>
-                      <span className={styles.meta}>
-                        <span>
-                          {formatSize(item.bytes)} ({item.percentage}%)
-                        </span>
-                        {item.drillable && (
-                          <span className={styles.chevron} aria-hidden="true">
-                            ›
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    <div className={styles.track} aria-hidden="true">
-                      <div
-                        className={`${styles.fill} ${getBarToneClass(item.bytes)}`}
-                        style={{ width: `${barWidth}%` }}
-                      />
-                    </div>
-                  </button>
-                  {item.drillable && (
-                    <Tooltip content="Select in JSON" position={Position.LEFT}>
-                      <button
-                        type="button"
-                        className={classNames(styles.locate, isSelected && styles.locateselected)}
-                        onClick={() => handleLocateClick(item)}
-                        aria-label="Select in JSON"
-                        data-locate-path={item.path}
-                      >
-                        {'{}'}
-                      </button>
-                    </Tooltip>
+              {(hasMore || canShowLess) && (
+                <div className={styles.morebar}>
+                  {hasMore && (
+                    <button type="button" className={styles.morebtn} onClick={handleViewMore}>
+                      View more ({displayItems.length} of {allItems.length})
+                    </button>
                   )}
-                </li>
-              );
-            })}
-          </ul>
-
-          {(hasMore || canShowLess) && (
-            <div className={styles.morebar}>
-              {hasMore && (
-                <button type="button" className={styles.morebtn} onClick={handleViewMore}>
-                  View more ({displayItems.length} of {allItems.length})
-                </button>
+                  {canShowLess && (
+                    <button type="button" className={styles.lessbtn} onClick={handleShowLess}>
+                      Show less
+                    </button>
+                  )}
+                </div>
               )}
-              {canShowLess && (
-                <button type="button" className={styles.lessbtn} onClick={handleShowLess}>
-                  Show less
-                </button>
-              )}
-            </div>
+            </section>
           )}
-        </section>
+        </>
       )}
     </div>
   );
 }
-
-TreeInspectorPanel.propTypes = {
-  flightSummary: PropTypes.object,
-  onSelectHotspot: PropTypes.func,
-  onOpenGuide: PropTypes.func,
-  pageSize: PropTypes.number,
-};
 
 export default TreeInspectorPanel;

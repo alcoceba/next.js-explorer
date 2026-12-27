@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 import * as styles from './WorkspaceTabStrip.module.css';
 
@@ -57,12 +56,5 @@ function WorkspaceTabStrip({
     </div>
   );
 }
-
-WorkspaceTabStrip.propTypes = {
-  singleTabMode: PropTypes.bool,
-  showOnboardingBanner: PropTypes.bool,
-  onToggleSingleTabMode: PropTypes.func,
-  onDismissOnboarding: PropTypes.func,
-};
 
 export default WorkspaceTabStrip;

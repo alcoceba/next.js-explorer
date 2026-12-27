@@ -79,6 +79,41 @@ export const normalizeEnvironment = (env, buildId = null) => {
   return null;
 };
 
+export const normalizeBundler = (bundler) => {
+  if (bundler === 'turbopack' || bundler === 'webpack') return bundler;
+  return null;
+};
+
+export const normalizeDomServerActions = (actions, maxEntries = 50) => {
+  if (!Array.isArray(actions) || maxEntries <= 0) return [];
+  const normalized = [];
+  const seen = new Set();
+  for (let i = 0; i < actions.length && normalized.length < maxEntries; i++) {
+    const item = actions[i];
+    const id = normalizeNonEmptyString(item?.id);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const submitLabel = normalizeNonEmptyString(item?.submitLabel)?.slice(0, 48) || null;
+    const formSelector = normalizeNonEmptyString(item?.formSelector)?.slice(0, 64) || null;
+    const fieldNames = Array.isArray(item?.fieldNames)
+      ? item.fieldNames
+          .map((n) => normalizeNonEmptyString(n)?.slice(0, 40))
+          .filter(Boolean)
+          .slice(0, 6)
+      : [];
+    normalized.push({
+      id: id.slice(0, 128),
+      formFields: normalizeCount(item?.formFields),
+      formAction: normalizeNonEmptyString(item?.formAction)?.slice(0, 120) || null,
+      boundBytes: normalizeCount(item?.boundBytes),
+      ...(submitLabel ? { submitLabel } : {}),
+      ...(formSelector ? { formSelector } : {}),
+      ...(fieldNames.length > 0 ? { fieldNames } : {}),
+    });
+  }
+  return normalized;
+};
+
 export const normalizeInsights = (rawInsights, decodedData = null) => {
   const pagesMeta =
     decodedData && typeof decodedData === 'object' && !Array.isArray(decodedData)
@@ -95,10 +130,21 @@ export const normalizeInsights = (rawInsights, decodedData = null) => {
     extractBuildIdFromUrls(rawInsights?.assetUrls) ||
     null;
 
+  const hasPostponeChunk =
+    Array.isArray(decodedData) && decodedData.some((chunk) => chunk?.type === 'Postpone');
+  const bundler = normalizeBundler(rawInsights?.bundler);
+  const ppr = Boolean(rawInsights?.ppr || hasPostponeChunk);
+  const reactCompiler = Boolean(rawInsights?.reactCompiler);
+  const domServerActions = normalizeDomServerActions(rawInsights?.domServerActions);
+
   return {
     env: normalizeEnvironment(rawInsights?.env, buildId),
     buildId,
     features: normalizeFeatures(rawInsights?.features),
     serverTiming: normalizeServerTiming(rawInsights?.serverTiming),
+    ...(bundler ? { bundler } : {}),
+    ...(ppr ? { ppr: true } : {}),
+    ...(reactCompiler ? { reactCompiler: true } : {}),
+    ...(domServerActions.length > 0 ? { domServerActions } : {}),
   };
 };

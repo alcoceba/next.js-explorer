@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "description": "Local read-only MCP server bridging AI agents to the Next.js Explorer browser extension",
   "type": "module",
-  "license": "BSD-3-Clause",
+  "license": "CC-BY-NC-4.0",
   "author": "Manel Alcoceba",
   "repository": {
     "type": "git",

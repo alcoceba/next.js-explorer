@@ -1,5 +1,4 @@
 import React, { useMemo, memo, useState, useCallback, useContext, useEffect, useRef } from 'react';
-import PropTypes from 'prop-types';
 import AuditPanel from './AuditPanel';
 import Button from './core/button/Button';
 import DiffPanel from './DiffPanel';
@@ -7,14 +6,15 @@ import Drawer from './core/drawer/Drawer';
 import PageInfo from './PageInfo';
 import Popover from './core/popover/Popover';
 import ResourcesPanel from './ResourcesPanel';
+import ShortcutsModal from './ShortcutsModal';
 import TreeInspectorPanel from './TreeInspectorPanel';
+import ValuePreviewModal from './ValuePreviewModal';
 import ControlBar from './ControlBar';
 import { FlatTree, searchJson } from './core/flat-tree';
 import RadioGroup from './core/radio-group/RadioGroup';
 import Search from './core/search';
 import AuditIcon from '../icons/AuditIcon';
 import CheckIcon from '../icons/CheckIcon';
-import DiffIcon from '../icons/DiffIcon';
 import InspectorIcon from '../icons/InspectorIcon';
 import NetworkIcon from '../icons/NetworkIcon';
 import SizesIcon from '../icons/SizesIcon';
@@ -23,29 +23,26 @@ import { Context } from '../context/context';
 import { SetIsSearching } from '../context/actions';
 import { classNames } from '../utils/classNames';
 import {
-  DEFAULT_AI_COPY_BUDGET,
   DEFAULT_INSPECTOR_TAB,
   DEFAULT_INSPECTOR_WIDTH,
   DEFAULT_SIDEBAR_TABS,
   MAX_INSPECTOR_WIDTH,
   MIN_INSPECTOR_WIDTH,
-  getAiCopyBudget,
   getInspectorTab,
   getInspectorWidth,
   getSearchRegex,
   getSidebarTabs,
-  sanitizeAiCopyBudget,
   sanitizeInspectorTab,
   sanitizeInspectorWidth,
   sanitizeSidebarTabs,
-  setAiCopyBudget,
   setInspectorTab,
   setInspectorWidth,
   setSearchRegex,
   setSidebarTabs,
 } from '../utils/config';
-import { buildAiSummaryResult } from '../utils/aiSummary';
-import { summarizeFlightData } from '../utils/flightView';
+import { buildAuditMarkdownReport, downloadMarkdownReport } from '../utils/auditReport';
+import { copyToClipboard } from '../utils/copy';
+import { extractServerActions, summarizeFlightData } from '../utils/flightView';
 import { formatSize, getValueByteSize } from '../utils/object';
 import { auditPayload } from '../utils/payloadAudit';
 import { diffSnapshots } from '../utils/snapshotDiff';
@@ -67,19 +64,19 @@ const FLIGHT_VIEW_OPTIONS = [
 ];
 
 const SIDEBAR_TAB_META = {
-  inspector: {
-    id: 'inspector',
-    domId: 'inspector-tab',
-    label: 'Inspector',
-    title: 'Inspector',
-    Icon: InspectorIcon,
-  },
   tree: {
     id: 'tree',
     domId: 'tree-tab',
     label: 'Tree',
     title: 'Tree Inspector',
     Icon: SizesIcon,
+  },
+  inspector: {
+    id: 'inspector',
+    domId: 'inspector-tab',
+    label: 'Inspector',
+    title: 'Inspector & Diff',
+    Icon: InspectorIcon,
   },
   audit: {
     id: 'audit',
@@ -88,18 +85,11 @@ const SIDEBAR_TAB_META = {
     title: 'Payload Audit',
     Icon: AuditIcon,
   },
-  diff: {
-    id: 'diff',
-    domId: 'diff-tab',
-    label: 'Diff',
-    title: 'Snapshot Diff',
-    Icon: DiffIcon,
-  },
   network: {
     id: 'network',
     domId: 'network-tab',
     label: 'Network',
-    title: 'Network Resources',
+    title: 'Network & Server Actions',
     Icon: NetworkIcon,
   },
 };
@@ -162,7 +152,6 @@ function Viewer({
   onCopyPath,
   onExport,
   onCopyJson,
-  onCopyAiSummary,
   expandedPaths,
   onTogglePath,
   onExpandAll,
@@ -174,9 +163,14 @@ function Viewer({
   onFlightViewModeChange,
   onRowCountChange,
   baselineSnapshot = null,
+  snapshotHistory = [],
   currentSnapshotMeta = null,
+  liveEvents = [],
+  onClearLiveEvents,
   onPinBaseline,
   onClearBaseline,
+  onSelectBaselineSnapshot,
+  onImportBaselineJson,
   onOpenGuide,
 }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -185,20 +179,20 @@ function Viewer({
   const [filterMatches, setFilterMatches] = useState(false);
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const [inspectorTab, setInspectorTabState] = useState(DEFAULT_INSPECTOR_TAB);
+  const [inspectorSubView, setInspectorSubView] = useState('info');
   const [sidebarTabs, setSidebarTabsState] = useState(() => sanitizeSidebarTabs(null));
   const sidebarTabsRef = useRef(sidebarTabs);
   sidebarTabsRef.current = sidebarTabs;
   const [tabsMenuOpen, setTabsMenuOpen] = useState(false);
   const [inspectorWidth, setInspectorWidthState] = useState(DEFAULT_INSPECTOR_WIDTH);
-  const [aiCopyBudget, setAiCopyBudgetState] = useState(DEFAULT_AI_COPY_BUDGET);
-  const [aiCopyFocusContext, setAiCopyFocusContext] = useState(false);
+  const [valuePreview, setValuePreview] = useState(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [jumpTarget, setJumpTarget] = useState(null);
   const jumpNonceRef = useRef(0);
   const searchInputRef = useRef(null);
   const tabRefs = useRef({});
   const hasUserResizedInspectorRef = useRef(false);
   const hasUserModifiedRegexRef = useRef(false);
-  const hasUserModifiedAiBudgetRef = useRef(false);
   const hasUserSelectedTabRef = useRef(false);
   const hasUserCustomizedTabsRef = useRef(false);
   const [{ showSizes, appData, sortMode = SORT_MODE.ORIGINAL }, dispatch] = useContext(Context);
@@ -209,6 +203,15 @@ function Viewer({
   const flightSummary = useMemo(
     () => (isAppRouter ? summarizeFlightData(appData?.nextjsPageData) : null),
     [isAppRouter, appData?.nextjsPageData]
+  );
+
+  const declaredServerActions = useMemo(
+    () =>
+      extractServerActions(
+        isAppRouter ? appData?.nextjsPageData : null,
+        appData?.insights?.domServerActions
+      ),
+    [isAppRouter, appData?.nextjsPageData, appData?.insights?.domServerActions]
   );
 
   const auditResult = useMemo(
@@ -256,6 +259,30 @@ function Viewer({
     });
   }, [baselineSnapshot, isAppRouter, appData?.nextjsPageData, currentPayloadSize]);
 
+  const handleCopyAuditReport = useCallback(async () => {
+    const markdown = buildAuditMarkdownReport({
+      appData,
+      auditResult,
+      diffResult,
+      flightSummary,
+    });
+    if (onCopy) {
+      await onCopy({ value: markdown });
+    } else {
+      await copyToClipboard(markdown);
+    }
+  }, [appData, auditResult, diffResult, flightSummary, onCopy]);
+
+  const handleExportAuditReport = useCallback(() => {
+    const markdown = buildAuditMarkdownReport({
+      appData,
+      auditResult,
+      diffResult,
+      flightSummary,
+    });
+    downloadMarkdownReport(markdown);
+  }, [appData, auditResult, diffResult, flightSummary]);
+
   const diffChangeCount = diffResult
     ? diffResult.counts.added + diffResult.counts.changed + diffResult.counts.removed
     : 0;
@@ -300,32 +327,6 @@ function Viewer({
     setSearchRegex(enabled);
   }, []);
 
-  const handleAiCopyBudgetChange = useCallback((nextBudget) => {
-    hasUserModifiedAiBudgetRef.current = true;
-    const sanitized = sanitizeAiCopyBudget(nextBudget);
-    setAiCopyBudgetState(sanitized);
-    setAiCopyBudget(sanitized);
-  }, []);
-
-  useEffect(() => {
-    let mounted = true;
-    const loadAiCopyBudget = async () => {
-      try {
-        const storedBudget = await getAiCopyBudget();
-        if (mounted && !hasUserModifiedAiBudgetRef.current) {
-          setAiCopyBudgetState(sanitizeAiCopyBudget(storedBudget));
-        }
-      } catch {
-        // Keep default AI copy budget if storage is unavailable
-      }
-    };
-
-    loadAiCopyBudget();
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
   useEffect(() => {
     let mounted = true;
     const loadSearchRegex = async () => {
@@ -353,66 +354,6 @@ function Viewer({
     () => searchJson(json, debouncedSearchTerm, searchType, { useRegex }),
     [json, debouncedSearchTerm, searchType, useRegex]
   );
-
-  const hasActiveSearch = Boolean(debouncedSearchTerm && !searchResult.error);
-  const activeExpandedPaths = aiCopyFocusContext && !hasActiveSearch ? expandedPaths : null;
-  const activeSearchMatchingPaths =
-    aiCopyFocusContext && hasActiveSearch ? searchResult.matchingPaths : null;
-  const activeSearchAncestorPaths =
-    aiCopyFocusContext && hasActiveSearch ? searchResult.ancestorPaths : null;
-
-  const aiSummaryPreview = useMemo(() => {
-    if (isEmpty || !onCopyAiSummary) return null;
-    return buildAiSummaryResult({
-      appData,
-      json,
-      flightViewMode,
-      budget: aiCopyBudget,
-      focusContext: aiCopyFocusContext,
-      expandedPaths: activeExpandedPaths,
-      searchMatchingPaths: activeSearchMatchingPaths,
-      searchAncestorPaths: activeSearchAncestorPaths,
-    });
-  }, [
-    isEmpty,
-    onCopyAiSummary,
-    appData,
-    json,
-    flightViewMode,
-    aiCopyBudget,
-    aiCopyFocusContext,
-    activeExpandedPaths,
-    activeSearchMatchingPaths,
-    activeSearchAncestorPaths,
-  ]);
-
-  const handleCopyAiSummary = useCallback(() => {
-    if (!onCopyAiSummary) return;
-    onCopyAiSummary(
-      aiSummaryPreview ||
-        buildAiSummaryResult({
-          appData,
-          json,
-          flightViewMode,
-          budget: aiCopyBudget,
-          focusContext: aiCopyFocusContext,
-          expandedPaths: activeExpandedPaths,
-          searchMatchingPaths: activeSearchMatchingPaths,
-          searchAncestorPaths: activeSearchAncestorPaths,
-        })
-    );
-  }, [
-    onCopyAiSummary,
-    aiSummaryPreview,
-    appData,
-    json,
-    flightViewMode,
-    aiCopyBudget,
-    aiCopyFocusContext,
-    activeExpandedPaths,
-    activeSearchMatchingPaths,
-    activeSearchAncestorPaths,
-  ]);
 
   const totalResults = searchResult.totalResults;
   const showFilterEmptyState = Boolean(
@@ -742,6 +683,12 @@ function Viewer({
         return;
       }
 
+      if (e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey && !isEditableElement(e.target)) {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+        return;
+      }
+
       if (e.key === 'Escape' && !e.isComposing && hasSearchTerm) {
         e.preventDefault();
         setSearchTerm('');
@@ -796,7 +743,6 @@ function Viewer({
               <ControlBar
                 onExport={onExport}
                 onCopy={onCopyJson}
-                onCopyAiSummary={onCopyAiSummary ? handleCopyAiSummary : undefined}
                 onExpandAll={onExpandAll}
                 onCollapseAll={onCollapseAll}
                 onRefresh={onRefresh}
@@ -822,6 +768,7 @@ function Viewer({
                 data={json}
                 onCopy={onCopy}
                 onCopyPath={onCopyPath}
+                onPreviewValue={setValuePreview}
                 search={debouncedSearchTerm}
                 searchType={searchType}
                 useRegex={useRegex}
@@ -894,7 +841,7 @@ function Viewer({
                               <CheckIcon width="11" height="11" />
                             </span>
                           ))}
-                        {tabId === 'diff' && diffChangeCount > 0 && (
+                        {tabId === 'inspector' && diffChangeCount > 0 && (
                           <span
                             className={classNames(
                               styles.tabbadge,
@@ -1028,10 +975,10 @@ function Viewer({
                   ? 'Tree Inspector'
                   : activeInspectorTab === 'audit'
                     ? 'Audit'
-                    : activeInspectorTab === 'diff'
-                      ? 'Diff'
-                      : activeInspectorTab === 'network'
-                        ? 'Network'
+                    : activeInspectorTab === 'network'
+                      ? 'Network'
+                      : inspectorSubView === 'diff'
+                        ? 'Diff'
                         : inspectorTitle
               }
               className={styles.tabpanel}
@@ -1047,75 +994,92 @@ function Viewer({
                   auditResult={auditResult}
                   onSelectHotspot={handleSelectHotspot}
                   onOpenGuide={onOpenGuide}
+                  onCopyReport={handleCopyAuditReport}
+                  onExportReport={handleExportAuditReport}
                 />
-              ) : activeInspectorTab === 'diff' ? (
-                <DiffPanel
-                  diffResult={diffResult}
-                  baselineMeta={diffBaselineMeta}
-                  currentMeta={currentSnapshotMeta}
-                  isPinned={Boolean(baselineSnapshot?.isPinned)}
-                  onPinBaseline={onPinBaseline}
-                  onClearBaseline={onClearBaseline}
+              ) : activeInspectorTab === 'network' ? (
+                <ResourcesPanel
+                  resources={resources}
+                  liveEvents={liveEvents}
+                  declaredServerActions={declaredServerActions}
+                  onClearLiveEvents={onClearLiveEvents}
                   onSelectHotspot={handleSelectHotspot}
                   onOpenGuide={onOpenGuide}
                 />
-              ) : activeInspectorTab === 'network' ? (
-                <ResourcesPanel resources={resources} onOpenGuide={onOpenGuide} />
               ) : (
-                <PageInfo
-                  flightSummary={flightSummary}
-                  onCopy={onCopy}
-                  onOpenGuide={onOpenGuide}
-                  onCopyAiSummary={onCopyAiSummary ? handleCopyAiSummary : undefined}
-                  aiCopyBudget={aiCopyBudget}
-                  onAiCopyBudgetChange={handleAiCopyBudgetChange}
-                  aiCopyFocusContext={aiCopyFocusContext}
-                  onAiCopyFocusContextChange={setAiCopyFocusContext}
-                  aiEstimatedTokens={aiSummaryPreview?.estimatedTokens ?? null}
-                  hasActiveSearch={hasActiveSearch}
-                />
+                <div className={styles.inspectorsplit}>
+                  <div className={styles.subtabs} role="group" aria-label="Inspector views">
+                    <button
+                      type="button"
+                      className={classNames(
+                        styles.subtab,
+                        inspectorSubView === 'info' && styles.subtabactive
+                      )}
+                      aria-pressed={inspectorSubView === 'info'}
+                      onClick={() => setInspectorSubView('info')}
+                    >
+                      Page Info
+                    </button>
+                    <button
+                      type="button"
+                      className={classNames(
+                        styles.subtab,
+                        inspectorSubView === 'diff' && styles.subtabactive
+                      )}
+                      aria-pressed={inspectorSubView === 'diff'}
+                      onClick={() => setInspectorSubView('diff')}
+                    >
+                      <span>Diff</span>
+                      {diffChangeCount > 0 && (
+                        <span
+                          className={classNames(
+                            styles.tabbadge,
+                            diffResult?.sizeDelta > 0 ? styles.tabbadgewarn : styles.tabbadgeinfo
+                          )}
+                        >
+                          {diffChangeCount}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+
+                  {inspectorSubView === 'diff' ? (
+                    <DiffPanel
+                      diffResult={diffResult}
+                      baselineMeta={diffBaselineMeta}
+                      currentMeta={currentSnapshotMeta}
+                      isPinned={Boolean(baselineSnapshot?.isPinned)}
+                      snapshotHistory={snapshotHistory}
+                      activeBaselineId={baselineSnapshot?.id || null}
+                      onPinBaseline={onPinBaseline}
+                      onClearBaseline={onClearBaseline}
+                      onSelectBaselineSnapshot={onSelectBaselineSnapshot}
+                      onImportBaselineJson={onImportBaselineJson}
+                      onSelectHotspot={handleSelectHotspot}
+                      onOpenGuide={onOpenGuide}
+                    />
+                  ) : (
+                    <PageInfo
+                      flightSummary={flightSummary}
+                      onCopy={onCopy}
+                      onOpenGuide={onOpenGuide}
+                    />
+                  )}
+                </div>
               )}
             </div>
           </Drawer>
         )}
       </div>
+
+      <ValuePreviewModal
+        preview={valuePreview}
+        onClose={() => setValuePreview(null)}
+        onCopy={onCopy}
+      />
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }
-
-Viewer.propTypes = {
-  json: PropTypes.oneOfType([PropTypes.object, PropTypes.array]),
-  onCopy: PropTypes.func,
-  onCopyPath: PropTypes.func,
-  onExport: PropTypes.func,
-  onCopyJson: PropTypes.func,
-  onCopyAiSummary: PropTypes.func,
-  expandedPaths: PropTypes.instanceOf(Set),
-  onTogglePath: PropTypes.func,
-  onExpandAll: PropTypes.func,
-  onCollapseAll: PropTypes.func,
-  onRefresh: PropTypes.func,
-  isRefreshing: PropTypes.bool,
-  hasNewData: PropTypes.bool,
-  flightViewMode: PropTypes.oneOf(['raw', 'resolved']),
-  onFlightViewModeChange: PropTypes.func,
-  onRowCountChange: PropTypes.func,
-  baselineSnapshot: PropTypes.shape({
-    router: PropTypes.string,
-    data: PropTypes.oneOfType([PropTypes.object, PropTypes.array]),
-    size: PropTypes.number,
-    label: PropTypes.string.isRequired,
-    timestamp: PropTypes.number.isRequired,
-    url: PropTypes.string,
-    isPinned: PropTypes.bool,
-  }),
-  currentSnapshotMeta: PropTypes.shape({
-    timestamp: PropTypes.number.isRequired,
-    url: PropTypes.string,
-  }),
-  onPinBaseline: PropTypes.func,
-  onClearBaseline: PropTypes.func,
-  onOpenGuide: PropTypes.func,
-};
 
 export default memo(Viewer);

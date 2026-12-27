@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 
 import * as styles from './Popover.module.css';
@@ -145,15 +144,5 @@ function Popover({
     </div>
   );
 }
-
-Popover.propTypes = {
-  open: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  trigger: PropTypes.node.isRequired,
-  children: PropTypes.node.isRequired,
-  align: PropTypes.oneOf(['left', 'right']),
-  ariaLabel: PropTypes.string,
-  role: PropTypes.oneOf(['menu', 'dialog', 'region']),
-};
 
 export default Popover;

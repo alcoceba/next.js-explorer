@@ -1,5 +1,4 @@
 import Modal from './Modal';
-import PropTypes from 'prop-types';
 import React, { useState } from 'react';
 
 export default {
@@ -34,11 +33,6 @@ const ModalWrapper = ({ children, defaultOpen = false }) => {
       </Modal>
     </div>
   );
-};
-
-ModalWrapper.propTypes = {
-  children: PropTypes.node,
-  defaultOpen: PropTypes.bool,
 };
 
 export const Interactive = {

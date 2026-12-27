@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 import * as styles from './RadioGroup.module.css';
 import Tooltip, { Position } from '../tooltip/Tooltip';
@@ -46,21 +45,5 @@ function RadioGroup({ options, value, onChange, label, name, ariaLabel, compact 
     </div>
   );
 }
-
-RadioGroup.propTypes = {
-  options: PropTypes.arrayOf(
-    PropTypes.shape({
-      value: PropTypes.string.isRequired,
-      label: PropTypes.string.isRequired,
-      tooltip: PropTypes.string,
-    })
-  ).isRequired,
-  value: PropTypes.string.isRequired,
-  onChange: PropTypes.func.isRequired,
-  label: PropTypes.string,
-  name: PropTypes.string,
-  ariaLabel: PropTypes.string,
-  compact: PropTypes.bool,
-};
 
 export default RadioGroup;

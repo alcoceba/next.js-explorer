@@ -1,4 +1,10 @@
-import { getLargestFlightChunks, resolveFlightData, summarizeFlightData } from './flightView';
+import {
+  extractRscBoundaries,
+  extractServerActions,
+  getLargestFlightChunks,
+  resolveFlightData,
+  summarizeFlightData,
+} from './flightView';
 
 describe('flightView utilities', () => {
   const sampleChunks = [
@@ -213,6 +219,176 @@ describe('flightView utilities', () => {
       const resolved = resolveFlightData(dag, 12, 4);
       expect(resolved['0']).toBeDefined();
       expect(JSON.stringify(resolved)).toContain('$');
+    });
+
+    it('decodes typed Flight references ($F, $Q, $W) and primitive tokens ($D, $u, $Y, $n)', () => {
+      const typedChunks = [
+        {
+          type: 'Data',
+          key: '0',
+          content: {
+            action: '$F1',
+            map: '$Q2',
+            set: '$W3',
+            createdAt: '$D2026-06-01T12:00:00.000Z',
+            undef: '$u',
+            omitted: '$Y',
+            big: '$n9007199254740993',
+          },
+        },
+        { type: 'Data', key: '1', content: { id: 'a'.repeat(40), bound: ['user-1'] } },
+        { type: 'Data', key: '2', content: [['k', 'v']] },
+        { type: 'Data', key: '3', content: ['x', 'y'] },
+      ];
+
+      const resolved = resolveFlightData(typedChunks);
+      expect(resolved['0'].action).toEqual({
+        $serverAction: '1',
+        id: 'a'.repeat(40),
+        bound: ['user-1'],
+      });
+      expect(resolved['0'].map).toEqual({ $map: '2', value: [['k', 'v']] });
+      expect(resolved['0'].set).toEqual({ $set: '3', value: ['x', 'y'] });
+      expect(resolved['0'].createdAt).toBe('Date(2026-06-01T12:00:00.000Z)');
+      expect(resolved['0'].undef).toBe('[undefined]');
+      expect(resolved['0'].omitted).toBe('[Omitted]');
+      expect(resolved['0'].big).toBe('9007199254740993n');
+    });
+  });
+
+  describe('extractRscBoundaries', () => {
+    it('extracts Server -> Client boundaries, serialized props weight, Suspense counts, and hotspots', () => {
+      const chunks = [
+        { type: 'Instance', key: '1', content: ['./components/Cart.js', ['c1'], 'CartDrawer'] },
+        { type: 'Instance', key: '2', content: ['./components/Nav.js', ['c2'], 'default'] },
+        {
+          type: 'Data',
+          key: '0',
+          content: [
+            '$',
+            'main',
+            null,
+            {
+              children: [
+                ['$', '$L2', null, { user: 'alice' }],
+                [
+                  '$',
+                  '$Sreact.suspense',
+                  null,
+                  {
+                    children: [
+                      '$',
+                      '$L1',
+                      null,
+                      { items: Array.from({ length: 10 }, (_, i) => ({ id: i, title: 'Item' })) },
+                    ],
+                  },
+                ],
+              ],
+            },
+          ],
+        },
+      ];
+
+      const result = extractRscBoundaries(chunks);
+      expect(result.suspenseCount).toBe(1);
+      expect(result.clientInstanceCount).toBe(2);
+      expect(result.boundaries).toHaveLength(2);
+      expect(result.boundaries[0].moduleLabel).toBe('./components/Cart.js#CartDrawer');
+      expect(result.boundaries[0].propKeys).toEqual(['items']);
+      expect(result.boundaries[0].totalPropsBytes).toBeGreaterThan(
+        result.boundaries[1].totalPropsBytes
+      );
+      expect(result.boundaries[0].hotspot.index).toBe(2);
+    });
+  });
+
+  describe('extractServerActions', () => {
+    it('passively extracts Server Actions from Flight $F refs and merges with DOM form actions', () => {
+      const actionId = '40abcdef0123456789abcdef0123456789abcdef';
+      const chunks = [
+        { type: 'Data', key: '0', content: { onSubmit: '$F1' } },
+        {
+          type: 'Data',
+          key: '1',
+          content: { id: actionId, name: 'createOrder', bound: ['cart-99', 42] },
+        },
+      ];
+
+      const actions = extractServerActions(chunks, [
+        { id: actionId, formFields: 3, formAction: '/checkout', boundBytes: 0 },
+        { id: 'form-only-action-id-123456', formFields: 2, formAction: '/login', boundBytes: 12 },
+      ]);
+
+      expect(actions).toHaveLength(2);
+      const merged = actions.find((a) => a.id === actionId);
+      expect(merged).toEqual(
+        expect.objectContaining({
+          id: actionId,
+          source: 'flight+form',
+          name: 'createOrder',
+          boundArgsCount: 2,
+          formFields: 3,
+        })
+      );
+      expect(merged.boundBytes).toBeGreaterThan(0);
+      expect(merged.hotspot).toEqual(expect.objectContaining({ key: '0', index: 0 }));
+
+      const formOnly = actions.find((a) => a.id === 'form-only-action-id-123456');
+      expect(formOnly).toEqual(
+        expect.objectContaining({
+          source: 'form',
+          formFields: 2,
+          boundBytes: 12,
+        })
+      );
+    });
+
+    it('attributes enclosing React component, propName, submitLabel, and fieldNames to Server Actions', () => {
+      const actionId = '40abcdef0123456789abcdef0123456789abcdef';
+      const chunks = [
+        {
+          type: 'Instance',
+          key: '1',
+          content: ['./components/CheckoutForm.js', ['c1'], 'CheckoutForm'],
+        },
+        {
+          type: 'Data',
+          key: '0',
+          content: ['$', '$L1', null, { onCheckout: '$F2' }],
+        },
+        {
+          type: 'Data',
+          key: '2',
+          content: {
+            id: actionId,
+            bound: ['cart-1', { userId: 'u_7', apiToken: 'top-secret' }],
+          },
+        },
+      ];
+
+      const actions = extractServerActions(chunks, [
+        {
+          id: actionId,
+          formFields: 2,
+          submitLabel: 'Pay now',
+          formSelector: 'form#checkout',
+          fieldNames: ['email', 'address'],
+        },
+      ]);
+
+      expect(actions[0]).toEqual(
+        expect.objectContaining({
+          id: actionId,
+          component: './components/CheckoutForm.js#CheckoutForm',
+          propName: 'onCheckout',
+          submitLabel: 'Pay now',
+          formSelector: 'form#checkout',
+          fieldNames: ['email', 'address'],
+          boundPreview: '["cart-1",{"userId":"u_7","apiToken":"[REDACTED]"}]',
+        })
+      );
+      expect(actions[0].boundPreview).not.toContain('top-secret');
     });
   });
 });

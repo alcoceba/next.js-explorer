@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 import { classNames } from '../../../utils/classNames';
 
@@ -131,12 +130,12 @@ function Drawer({
         setIsResizing(false);
       };
 
-      const handleEnd = () => {
+      function handleEnd() {
         cleanup();
         if (hasMoved) {
           onWidthCommit?.(latestWidth);
         }
-      };
+      }
 
       dragCleanupRef.current = cleanup;
       window.addEventListener(moveEventName, handleMove);
@@ -237,21 +236,5 @@ function Drawer({
     </>
   );
 }
-
-Drawer.propTypes = {
-  open: PropTypes.bool.isRequired,
-  onClose: PropTypes.func,
-  title: PropTypes.string.isRequired,
-  headerContent: PropTypes.node,
-  children: PropTypes.node,
-  width: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  closeLabel: PropTypes.string,
-  resizable: PropTypes.bool,
-  minWidth: PropTypes.number,
-  maxWidth: PropTypes.number,
-  defaultWidth: PropTypes.number,
-  onWidthChange: PropTypes.func,
-  onWidthCommit: PropTypes.func,
-};
 
 export default Drawer;

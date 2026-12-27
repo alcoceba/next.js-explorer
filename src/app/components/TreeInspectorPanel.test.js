@@ -270,4 +270,71 @@ describe('TreeInspectorPanel Component', () => {
     expect(screen.getAllByRole('button', { name: /%/ })).toHaveLength(10);
     expect(screen.getByRole('button', { name: 'View more (10 of 12)' })).toBeInTheDocument();
   });
+
+  it('renders an interactive proportional treemap bar and drills down on segment click', async () => {
+    const user = userEvent.setup();
+    const onSelectHotspot = jest.fn();
+
+    renderTreePanel(
+      {
+        nextjsRouter: ROUTER.Pages,
+        nextjsPageData: {
+          pageProps: {
+            catalog: { items: Array.from({ length: 20 }, (_, i) => `item-${i}`) },
+            meta: { title: 'Shop' },
+          },
+        },
+      },
+      { onSelectHotspot }
+    );
+
+    const treemap = screen.getByRole('listbox', { name: 'Payload distribution treemap' });
+    expect(treemap).toBeInTheDocument();
+
+    const catalogSegment = screen.getByRole('option', { name: /pageProps\.catalog/i });
+    await user.click(catalogSegment);
+    expect(onSelectHotspot).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'catalog', path: 'pageProps.catalog' })
+    );
+    expect(
+      screen.getByRole('navigation', { name: /Largest properties drill-down navigation/i })
+    ).toBeInTheDocument();
+  });
+
+  it('switches to Client Modules sub-view on App Router and jumps to RSC boundary props', async () => {
+    const user = userEvent.setup();
+    const onSelectHotspot = jest.fn();
+    const onOpenGuide = jest.fn();
+
+    renderTreePanel(
+      {
+        nextjsRouter: ROUTER.App,
+        nextjsPageData: [
+          {
+            type: 'Instance',
+            key: '1',
+            content: ['./components/Checkout.js', ['c1'], 'Checkout'],
+          },
+          {
+            type: 'Data',
+            key: '0',
+            content: ['$', '$L1', null, { cartTotal: 199 }],
+          },
+        ],
+      },
+      { onSelectHotspot, onOpenGuide }
+    );
+
+    const modulesBtn = screen.getByRole('button', { name: /Client Modules/i });
+    await user.click(modulesBtn);
+
+    const boundaryBtn = screen.getByRole('button', { name: './components/Checkout.js#Checkout' });
+    await user.click(boundaryBtn);
+    expect(onSelectHotspot).toHaveBeenCalledWith(
+      expect.objectContaining({ label: './components/Checkout.js#Checkout' })
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Learn about Client Modules' }));
+    expect(onOpenGuide).toHaveBeenCalledWith('guide-modules');
+  });
 });

@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React, { memo, useMemo, useCallback, useState, useRef, useEffect } from 'react';
 import CopyIcon from '../../../icons/CopyIcon';
 import { classNames } from '../../../utils/classNames';
@@ -20,6 +19,7 @@ function FlatTree({
   data,
   onCopy,
   onCopyPath,
+  onPreviewValue,
   search = '',
   searchType = 'both',
   useRegex = false,
@@ -427,6 +427,7 @@ function FlatTree({
                 onToggle={handleToggle}
                 onCopy={onCopy ? handleCopy : undefined}
                 onCopyPath={onCopyPath ? handleCopyPath : undefined}
+                onPreviewValue={onPreviewValue}
                 onFocusRow={handleFocusRow}
                 search={search}
                 searchType={searchType}
@@ -448,39 +449,5 @@ function FlatTree({
     </div>
   );
 }
-
-FlatTree.propTypes = {
-  data: PropTypes.oneOfType([PropTypes.object, PropTypes.array]),
-  onCopy: PropTypes.func,
-  onCopyPath: PropTypes.func,
-  search: PropTypes.string,
-  searchType: PropTypes.oneOf(['keys', 'values', 'both']),
-  useRegex: PropTypes.bool,
-  searchResult: PropTypes.shape({
-    matchingPaths: PropTypes.instanceOf(Set),
-    ancestorPaths: PropTypes.instanceOf(Set),
-    totalResults: PropTypes.number,
-    error: PropTypes.string,
-  }),
-  filterMatches: PropTypes.bool,
-  expandedPaths: PropTypes.instanceOf(Set),
-  onTogglePath: PropTypes.func,
-  showSizes: PropTypes.bool,
-  getSizeColor: PropTypes.func,
-  formatSize: PropTypes.func,
-  getSize: PropTypes.func,
-  copyableTypes: PropTypes.arrayOf(PropTypes.string),
-  rowHeight: PropTypes.number,
-  overscan: PropTypes.number,
-  activeMatchIndex: PropTypes.number,
-  jumpTarget: PropTypes.shape({
-    path: PropTypes.string,
-    rawPath: PropTypes.string,
-    expandPaths: PropTypes.arrayOf(PropTypes.string),
-    nonce: PropTypes.number,
-  }),
-  sortMode: PropTypes.oneOf(['original', 'size', 'alpha']),
-  onRowCountChange: PropTypes.func,
-};
 
 export default memo(FlatTree);

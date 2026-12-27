@@ -1,7 +1,6 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 import browser from 'webextension-polyfill';
-import { FEEDBACK_RATINGS, SORT_MODE } from '../../helpers/constants';
+import { SORT_MODE } from '../../helpers/constants';
 import { Context } from '../context/context';
 import { formatSize, getObjSize } from '../utils/object';
 import GitHubIcon from '../icons/GitHubIcon';
@@ -167,16 +166,5 @@ function Footer({
     </footer>
   );
 }
-
-Footer.propTypes = {
-  lineCount: PropTypes.number,
-  autoOpenFeedback: PropTypes.bool,
-  feedbackSubmitted: PropTypes.bool,
-  feedbackRating: PropTypes.oneOf(Object.values(FEEDBACK_RATINGS)),
-  onFeedbackVote: PropTypes.func,
-  onFeedbackDismiss: PropTypes.func,
-  singleTabMode: PropTypes.bool,
-  onToggleSingleTabMode: PropTypes.func,
-};
 
 export default Footer;

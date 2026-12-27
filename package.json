@@ -1,9 +1,9 @@
 {
   "name": "next-js-browser-extension",
   "version": "2.1.0",
+  "license": "CC-BY-NC-4.0",
   "private": true,
   "dependencies": {
-    "prop-types": "^15.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "webextension-polyfill": "^0.12.0"

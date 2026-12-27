@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React, { memo, useMemo } from 'react';
 import { compileSearchRegex } from '../flat-tree/utils';
 
@@ -71,11 +70,5 @@ function HighlightedText({ text, search, useRegex = false }) {
 }
 
 HighlightedText.displayName = 'HighlightedText';
-
-HighlightedText.propTypes = {
-  search: PropTypes.string,
-  text: PropTypes.string,
-  useRegex: PropTypes.bool,
-};
 
 export default memo(HighlightedText);

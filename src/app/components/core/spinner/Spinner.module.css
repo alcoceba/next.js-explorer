@@ -28,6 +28,7 @@
   from {
     transform: rotate(0deg);
   }
+
   to {
     transform: rotate(360deg);
   }
@@ -37,9 +38,11 @@
   0% {
     stroke-dashoffset: 0;
   }
+
   50% {
     stroke-dashoffset: 22;
   }
+
   100% {
     stroke-dashoffset: 0;
   }

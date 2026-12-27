@@ -215,4 +215,49 @@ describe('DiffPanel Component', () => {
       screen.getByText('No structural or value changes detected between snapshots.')
     ).toBeInTheDocument();
   });
+
+  it('supports selecting from snapshotHistory and importing a JSON baseline file', async () => {
+    const user = userEvent.setup();
+    const onSelectBaselineSnapshot = jest.fn();
+    const onImportBaselineJson = jest.fn();
+    const history = [
+      {
+        id: 'snap-2',
+        label: '/checkout',
+        url: 'https://example.com/checkout',
+        timestamp: 2000,
+        size: 1200,
+      },
+      {
+        id: 'snap-1',
+        label: '/products',
+        url: 'https://example.com/products',
+        timestamp: 1000,
+        size: 900,
+      },
+    ];
+
+    render(
+      <DiffPanel
+        diffResult={null}
+        snapshotHistory={history}
+        onPinBaseline={jest.fn()}
+        onSelectBaselineSnapshot={onSelectBaselineSnapshot}
+        onImportBaselineJson={onImportBaselineJson}
+      />
+    );
+
+    const select = screen.getByLabelText('Compare against snapshot');
+    await user.selectOptions(select, 'snap-1');
+    expect(onSelectBaselineSnapshot).toHaveBeenCalledWith(history[1]);
+
+    const fileInput = screen.getByLabelText('Import baseline JSON file');
+    const jsonFile = new File([JSON.stringify({ pageProps: { a: 1 } })], 'baseline.json', {
+      type: 'application/json',
+    });
+    jsonFile.text = jest.fn().mockResolvedValue(JSON.stringify({ pageProps: { a: 1 } }));
+
+    await user.upload(fileInput, jsonFile);
+    expect(onImportBaselineJson).toHaveBeenCalledWith({ pageProps: { a: 1 } }, 'baseline.json');
+  });
 });

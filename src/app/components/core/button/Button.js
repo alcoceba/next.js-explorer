@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 import * as styles from './Button.module.css';
 import { classNames } from '../../../utils/classNames';
@@ -44,17 +43,5 @@ function Button({
     </button>
   );
 }
-
-Button.propTypes = {
-  children: PropTypes.node.isRequired,
-  onClick: PropTypes.func.isRequired,
-  title: PropTypes.string,
-  ariaLabel: PropTypes.string,
-  className: PropTypes.string,
-  variant: PropTypes.oneOf(Object.values(Variant)),
-  size: PropTypes.oneOf(Object.values(Size)),
-  disabled: PropTypes.bool,
-  type: PropTypes.oneOf(['button', 'submit', 'reset']),
-};
 
 export default Button;

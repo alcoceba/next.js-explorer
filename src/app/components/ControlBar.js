@@ -1,5 +1,4 @@
 import React from 'react';
-import PropTypes from 'prop-types';
 import {
   DEFAULT_PINNED_TOOLS,
   getPinnedTools,
@@ -24,7 +23,6 @@ import PinIcon from '../icons/PinIcon';
 import RefreshIcon from '../icons/RefreshIcon';
 import SizesIcon from '../icons/SizesIcon';
 import SortIcon from '../icons/SortIcon';
-import SparklesIcon from '../icons/SparklesIcon';
 import ToolsIcon from '../icons/ToolsIcon';
 
 import * as styles from './ControlBar.module.css';
@@ -50,7 +48,6 @@ const SORT_CYCLE = {
 function ControlBar({
   onExport,
   onCopy,
-  onCopyAiSummary,
   onExpandAll,
   onCollapseAll,
   onRefresh,
@@ -79,7 +76,6 @@ function ControlBar({
   const handleOnCollapseClick = React.useCallback(() => onCollapseAll?.(), [onCollapseAll]);
   const handleOnExpandClick = React.useCallback(() => onExpandAll?.(), [onExpandAll]);
   const handleOnCopy = React.useCallback(() => onCopy?.(), [onCopy]);
-  const handleOnCopyAiSummary = React.useCallback(() => onCopyAiSummary?.(), [onCopyAiSummary]);
   const handleOnExportRawClick = React.useCallback(() => onExport?.(0), [onExport]);
   const handleOnExportFormattedClick = React.useCallback(() => onExport?.(2), [onExport]);
 
@@ -197,21 +193,6 @@ function ControlBar({
         onClick: handleOnCopy,
         closeOnClick: true,
       },
-      ...(onCopyAiSummary
-        ? [
-            {
-              id: 'copyAi',
-              group: 'export',
-              pinnable: false,
-              label: 'Copy AI summary (.md)',
-              ariaLabel: 'Copy AI summary',
-              tooltip: 'Copy compact Markdown summary for LLMs',
-              icon: <SparklesIcon />,
-              onClick: handleOnCopyAiSummary,
-              closeOnClick: true,
-            },
-          ]
-        : []),
       {
         id: 'exportRaw',
         group: 'export',
@@ -250,8 +231,6 @@ function ControlBar({
     handleOnExpandClick,
     handleOnCollapseClick,
     handleOnCopy,
-    onCopyAiSummary,
-    handleOnCopyAiSummary,
     handleOnExportRawClick,
     handleOnExportFormattedClick,
   ]);
@@ -414,16 +393,5 @@ function ControlBar({
     </div>
   );
 }
-
-ControlBar.propTypes = {
-  onCopy: PropTypes.func.isRequired,
-  onCopyAiSummary: PropTypes.func,
-  onExport: PropTypes.func.isRequired,
-  onExpandAll: PropTypes.func,
-  onCollapseAll: PropTypes.func,
-  onRefresh: PropTypes.func,
-  isRefreshing: PropTypes.bool,
-  hasNewData: PropTypes.bool,
-};
 
 export default ControlBar;

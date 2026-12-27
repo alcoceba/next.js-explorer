@@ -271,4 +271,206 @@ describe('ResourcesPanel Component', () => {
     await user.click(within(filterGroup).getByRole('button', { name: /Cached/i }));
     expect(screen.getAllByTestId('waterfall-bar')).toHaveLength(2);
   });
+
+  it('renders Live Server Actions & RSC stream with filters, details, and clear action', async () => {
+    const user = userEvent.setup();
+    const onClearLiveEvents = jest.fn();
+    const liveEvents = [
+      {
+        id: 'ev-1',
+        kind: 'server-action',
+        actionId: '40abcdef0123456789abcdef0123456789abcdef',
+        method: 'POST',
+        url: 'https://shop.example.com/checkout',
+        pathname: '/checkout',
+        durationMs: 142,
+        status: 'completed',
+        statusCode: 303,
+        bodySizeBytes: 84,
+        bodyKind: 'json',
+        bodyPreview: '[{"item":"bike"}]',
+        responseHeaders: {
+          'x-action-redirect': '/orders/42',
+          'x-nextjs-cache': 'MISS',
+        },
+      },
+      {
+        id: 'ev-2',
+        kind: 'rsc-navigation',
+        actionId: null,
+        method: 'GET',
+        url: 'https://shop.example.com/orders/42?_rsc=xyz',
+        pathname: '/orders/42?_rsc=xyz',
+        durationMs: 65,
+        status: 'completed',
+        statusCode: 200,
+        bodySizeBytes: 0,
+        bodyKind: null,
+        bodyPreview: null,
+        responseHeaders: {},
+      },
+    ];
+
+    render(
+      <ResourcesPanel
+        resources={null}
+        liveEvents={liveEvents}
+        onClearLiveEvents={onClearLiveEvents}
+      />
+    );
+
+    expect(screen.getByRole('heading', { name: /Live Server Actions & RSC/i })).toBeInTheDocument();
+    expect(screen.getByText('Server Action')).toBeInTheDocument();
+    expect(screen.getByText('RSC Nav')).toBeInTheDocument();
+    expect(screen.getByText('→ /orders/42')).toBeInTheDocument();
+    expect(screen.getByText('[{"item":"bike"}]')).toBeInTheDocument();
+
+    // Filter to Actions only
+    await user.click(screen.getByRole('button', { name: 'Actions (1)' }));
+    expect(screen.getByText('Server Action')).toBeInTheDocument();
+    expect(screen.queryByText('RSC Nav')).not.toBeInTheDocument();
+
+    // Clear live events
+    await user.click(screen.getByRole('button', { name: 'Clear live events' }));
+    expect(onClearLiveEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders declared Server Actions alongside live stats and invokes onSelectHotspot', async () => {
+    const user = userEvent.setup();
+    const onSelectHotspot = jest.fn();
+    const actionId = '40abcdef0123456789abcdef0123456789abcdef';
+
+    render(
+      <ResourcesPanel
+        resources={null}
+        liveEvents={[
+          {
+            id: 'live-1',
+            kind: 'server-action',
+            actionId,
+            method: 'POST',
+            url: 'https://shop.example.com/checkout',
+            pathname: '/checkout',
+            durationMs: 95,
+            status: 'completed',
+            statusCode: 200,
+          },
+        ]}
+        declaredServerActions={[
+          {
+            id: actionId,
+            source: 'flight+form',
+            name: 'submitCheckout',
+            boundArgsCount: 1,
+            boundBytes: 12,
+            formFields: 2,
+            hotspot: { key: '0', index: 0, label: 'submitCheckout' },
+          },
+        ]}
+        onSelectHotspot={onSelectHotspot}
+      />
+    );
+
+    expect(screen.getByText('Declared on page (1)')).toBeInTheDocument();
+    expect(screen.getByText('1 live · 95 ms')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'submitCheckout' }));
+    expect(onSelectHotspot).toHaveBeenCalledWith(
+      expect.objectContaining({ label: 'submitCheckout' })
+    );
+    await user.click(screen.getByRole('button', { name: /Jump to \$F/i }));
+    expect(onSelectHotspot).toHaveBeenCalledTimes(2);
+  });
+
+  it('switches between Resources and Server Actions sub-tabs and displays enriched action diagnostics', async () => {
+    const user = userEvent.setup();
+    const resources = buildSampleResources();
+    const actionId = '40abcdef0123456789abcdef0123456789abcdef';
+
+    render(
+      <ResourcesPanel
+        resources={resources}
+        liveEvents={[
+          {
+            id: 'ev-ok',
+            kind: 'server-action',
+            actionId,
+            method: 'POST',
+            url: 'https://shop.example.com/checkout',
+            pathname: '/checkout',
+            startedAt: 1700000000000,
+            durationMs: 140,
+            status: 'completed',
+            statusCode: 303,
+            argsCount: 2,
+            bodySizeBytes: 120,
+            bodyKind: 'json',
+            bodyPreview: '["cart-1"]',
+            requestContentType: 'text/plain',
+            routerTree: '/checkout/payment',
+            redirect: { target: '/orders/42', mode: 'replace' },
+            revalidation: {
+              revalidated: true,
+              paths: ['/cart'],
+              tagRevalidated: true,
+              cookieRevalidated: false,
+            },
+            serverTiming: [{ name: 'db', duration: 42 }],
+            responseHeaders: { 'x-nextjs-cache': 'MISS' },
+          },
+          {
+            id: 'ev-err',
+            kind: 'server-action',
+            actionId: '40deadbeef000000000000000000000000000000',
+            method: 'POST',
+            url: 'https://shop.example.com/checkout',
+            pathname: '/checkout',
+            startedAt: 1700000005000,
+            durationMs: 520,
+            status: 'error',
+            statusCode: 500,
+            error: 'Server returned 500',
+            responseHeaders: {},
+          },
+        ]}
+        declaredServerActions={[
+          {
+            id: actionId,
+            source: 'flight+form',
+            name: 'placeOrder',
+            boundArgsCount: 1,
+            boundBytes: 24,
+            boundPreview: '["cart-1"]',
+            formFields: 2,
+            fieldNames: ['email', 'address'],
+          },
+        ]}
+      />
+    );
+
+    // Defaults to Resources when resources exist
+    expect(screen.getByText('5 resources captured')).toBeInTheDocument();
+
+    // Switch to Server Actions sub-tab
+    const networkViews = screen.getByRole('group', { name: 'Network views' });
+    await user.click(within(networkViews).getByRole('button', { name: /Server Actions/i }));
+
+    expect(screen.getByText('Declared')).toBeInTheDocument();
+    expect(screen.getByText('Live Calls')).toBeInTheDocument();
+    expect(screen.getByText('Avg Latency')).toBeInTheDocument();
+    expect(screen.getByText('330 ms')).toBeInTheDocument();
+    expect(screen.getByText('→ /orders/42 (replace)')).toBeInTheDocument();
+    expect(screen.getByText('Revalidated: /cart, tag')).toBeInTheDocument();
+    expect(screen.getByText('db: 42ms')).toBeInTheDocument();
+    expect(screen.getByText('/checkout/payment')).toBeInTheDocument();
+    expect(screen.getByText('Bound closure args (redacted)')).toBeInTheDocument();
+
+    // Filter to Errors only
+    await user.click(screen.getByRole('button', { name: 'Errors (1)' }));
+    expect(screen.getByText('Server returned 500')).toBeInTheDocument();
+    expect(screen.queryByText('Revalidated: /cart, tag')).not.toBeInTheDocument();
+
+    // Switch back to Resources
+    await user.click(within(networkViews).getByRole('button', { name: /Resources/i }));
+    expect(screen.getByText('5 resources captured')).toBeInTheDocument();
+  });
 });

@@ -1,6 +1,7 @@
 {
   "name": "nextjs-explorer-feedback-worker",
   "version": "1.0.0",
+  "license": "CC-BY-NC-4.0",
   "private": true,
   "type": "module",
   "description": "100% anonymous feedback micro-endpoint for Next.js Explorer (Cloudflare Worker)",

@@ -19,7 +19,9 @@
 }
 
 .lineNumber {
-  min-width: 3.25rem;
+  box-sizing: border-box;
+  min-width: 4.5rem;
+  padding-left: 0.7rem;
   padding-right: 0.75rem;
   margin-right: 0.85rem;
   text-align: right;

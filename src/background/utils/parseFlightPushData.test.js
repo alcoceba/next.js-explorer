@@ -167,4 +167,36 @@ describe('parseFlightPushData', () => {
       delete globalThis.__f01_pwn;
     });
   });
+
+  describe('React 19 / Next.js 15-16+ extended Flight rows', () => {
+    it('parses Error, Debug, Postpone, Console, Timing, explicit Symbol, and typed Hints rows', () => {
+      const stream = [
+        'e1:E{"digest":"NEXT_NOT_FOUND","message":"Not Found"}',
+        'd1:D{"name":"ProductPage","env":"Server"}',
+        'p1:P{"reason":"Dynamic data"}',
+        'w1:W{"reason":"Postponed"}',
+        'c1:C["log","server message"]',
+        'n1:N123.45',
+        's1:S"react.suspense"',
+        'h1:HL["/_next/static/css/app.css","style"]',
+      ].join('\n');
+
+      const result = parseFlightPushData(stream);
+      expect(result).toEqual([
+        { type: 'Error', key: 'e1', content: { digest: 'NEXT_NOT_FOUND', message: 'Not Found' } },
+        { type: 'Debug', key: 'd1', content: { name: 'ProductPage', env: 'Server' } },
+        { type: 'Postpone', key: 'p1', content: { reason: 'Dynamic data' } },
+        { type: 'Postpone', key: 'w1', content: { reason: 'Postponed' } },
+        { type: 'Console', key: 'c1', content: ['log', 'server message'] },
+        { type: 'Timing', key: 'n1', value: 123.45 },
+        { type: 'Symbol', key: 's1', value: 'react.suspense' },
+        {
+          type: 'Hints',
+          key: 'h1',
+          hintType: 'L',
+          content: ['/_next/static/css/app.css', 'style'],
+        },
+      ]);
+    });
+  });
 });

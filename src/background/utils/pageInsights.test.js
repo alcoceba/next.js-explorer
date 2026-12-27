@@ -142,5 +142,34 @@ describe('pageInsights utilities', () => {
         serverTiming: [],
       });
     });
+
+    it('normalizes bundler, PPR (from raw or Postpone chunks), reactCompiler, and domServerActions', () => {
+      expect(
+        normalizeInsights(
+          {
+            env: 'production',
+            buildId: 'turbo-1',
+            bundler: 'turbopack',
+            reactCompiler: true,
+            domServerActions: [
+              { id: 'act-1', formFields: 2, formAction: '/save', boundBytes: 40 },
+              { id: 'act-1', formFields: 5, formAction: '/dup', boundBytes: 10 },
+            ],
+            features: { images: 1, fonts: 0, scripts: 0 },
+            serverTiming: [],
+          },
+          [{ type: 'Postpone', key: 'p1', content: { reason: 'PPR' } }]
+        )
+      ).toEqual({
+        env: 'production',
+        buildId: 'turbo-1',
+        bundler: 'turbopack',
+        ppr: true,
+        reactCompiler: true,
+        domServerActions: [{ id: 'act-1', formFields: 2, formAction: '/save', boundBytes: 40 }],
+        features: { images: 1, fonts: 0, scripts: 0 },
+        serverTiming: [],
+      });
+    });
   });
 });

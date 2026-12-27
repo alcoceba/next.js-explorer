@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 import { FEATURE_FLAGS } from '../../helpers/constants';
 import ExternalLinkIcon from '../icons/ExternalLinkIcon';
@@ -10,6 +9,8 @@ const FLIGHT_TOKENS = [
   { token: '$L', label: 'Lazy chunk ref' },
   { token: '$', label: 'React element' },
   { token: '$@', label: 'Streamed promise' },
+  { token: '$F', label: 'Server Action ref' },
+  { token: '$D', label: 'Serialized Date' },
   { token: 'I', label: 'Client module' },
   { token: 'T', label: 'Text chunk' },
   { token: 'HL', label: 'Preload hint' },
@@ -51,6 +52,26 @@ export const CHUNK_TYPES = [
   {
     type: 'Binary',
     label: 'Binary or blob chunk (Next.js 16+)',
+  },
+  {
+    type: 'Error',
+    label: 'Serialized RSC error digest or boundary failure',
+  },
+  {
+    type: 'Postpone',
+    label: 'Partial Prerendering (PPR) postponed boundary',
+  },
+  {
+    type: 'Debug',
+    label: 'React dev-mode component owner and debug metadata',
+  },
+  {
+    type: 'Console',
+    label: 'Server-side console output replayed to the browser',
+  },
+  {
+    type: 'Timing',
+    label: 'Server-side React Flight timestamp / perf marker',
   },
   {
     type: 'Unknown',
@@ -102,6 +123,11 @@ const FEATURE_CHECKS = [
   {
     name: 'next/script',
     label: 'Counts scripts injected with next/script (data-nscript). 0 means none on this page',
+  },
+  {
+    name: 'Bundler / PPR',
+    label:
+      'Detects Turbopack vs Webpack chunks, Partial Prerendering (PPR) markers, and React Compiler signals',
   },
 ];
 
@@ -202,8 +228,16 @@ const MCP_TOOLS = [
 
 const SHORTCUT_TIPS = [
   {
+    key: 'Alt+Shift+N',
+    label: 'Global browser shortcut to open Next.js Explorer on the active tab',
+  },
+  {
     key: 'Ctrl+K / ⌘K',
     label: 'Focus search input (Esc clears active search)',
+  },
+  {
+    key: '?',
+    label: 'Open the keyboard shortcuts cheatsheet modal anywhere inside Explorer',
   },
   {
     key: 'Path Search',
@@ -518,6 +552,14 @@ function FlightHelp({
         <div className={styles.mode}>
           <h3 className={styles.title}>Network &amp; Resource Timing</h3>
           <p className={styles.description}>
+            <strong>Live Server Actions &amp; RSC:</strong> uses a read-only browser{' '}
+            <code className={styles.code}>webRequest</code> observer scoped strictly to inspected
+            tabs (never monkey-patching <code className={styles.code}>window.fetch</code>) to
+            capture live <code className={styles.code}>Next-Action</code> calls and{' '}
+            <code className={styles.code}>RSC: 1</code> navigations with redacted request payloads,
+            status, latency, redirects, and cache headers.
+          </p>
+          <p className={styles.description}>
             Passively reads the browser&apos;s native{' '}
             <code className={styles.code}>PerformanceResourceTiming</code> buffer (up to 250
             prioritized <code className={styles.code}>fetch</code>/XHR calls and Next.js assets,
@@ -589,12 +631,5 @@ function FlightHelp({
     </div>
   );
 }
-
-FlightHelp.propTypes = {
-  compact: PropTypes.bool,
-  isAppRouter: PropTypes.bool,
-  activeSection: PropTypes.string,
-  scrollNonce: PropTypes.number,
-};
 
 export default FlightHelp;

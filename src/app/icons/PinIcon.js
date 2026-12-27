@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 
 const PinIcon = ({ filled = false, ...props }) => (
@@ -21,9 +20,5 @@ const PinIcon = ({ filled = false, ...props }) => (
     />
   </svg>
 );
-
-PinIcon.propTypes = {
-  filled: PropTypes.bool,
-};
 
 export default PinIcon;

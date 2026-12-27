@@ -241,7 +241,7 @@ describe('Header Component', () => {
     });
   });
 
-  describe('PropTypes Validation', () => {
+  describe('Optional Props', () => {
     it('should render without optional version props', () => {
       const { container } = renderWithContext(<Header />);
       expect(container.querySelector('h1')).toBeInTheDocument();
@@ -333,31 +333,30 @@ describe('Header Component', () => {
   });
 
   describe('Local MCP Bridge Trigger', () => {
-    it('hides the MCP trigger when FEATURE_FLAGS.MCP_BRIDGE is disabled', () => {
-      expect(FEATURE_FLAGS.MCP_BRIDGE).toBe(false);
+    it('renders the compact MCP trigger by default and opens its dialog', async () => {
+      const user = userEvent.setup();
+      expect(FEATURE_FLAGS.MCP_BRIDGE).toBe(true);
       renderWithContext(<Header />);
 
-      expect(screen.queryByRole('button', { name: 'Local MCP Bridge' })).not.toBeInTheDocument();
+      const mcpButton = screen.getByRole('button', { name: 'Local MCP Bridge' });
+      expect(mcpButton).toBeInTheDocument();
+      expect(mcpButton).toHaveTextContent('MCP');
+      expect(mcpButton).toHaveAttribute('aria-haspopup', 'dialog');
+      expect(mcpButton).toHaveAttribute('aria-expanded', 'false');
+
+      await user.click(mcpButton);
+
+      expect(mcpButton).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('dialog', { name: 'Local MCP Bridge' })).toBeInTheDocument();
     });
 
-    it('renders the compact MCP trigger and opens its dialog when FEATURE_FLAGS.MCP_BRIDGE is enabled', async () => {
-      const user = userEvent.setup();
+    it('hides the MCP trigger when FEATURE_FLAGS.MCP_BRIDGE is disabled', () => {
       const prevFlag = FEATURE_FLAGS.MCP_BRIDGE;
-      FEATURE_FLAGS.MCP_BRIDGE = true;
+      FEATURE_FLAGS.MCP_BRIDGE = false;
 
       try {
         renderWithContext(<Header />);
-
-        const mcpButton = screen.getByRole('button', { name: 'Local MCP Bridge' });
-        expect(mcpButton).toBeInTheDocument();
-        expect(mcpButton).toHaveTextContent('MCP');
-        expect(mcpButton).toHaveAttribute('aria-haspopup', 'dialog');
-        expect(mcpButton).toHaveAttribute('aria-expanded', 'false');
-
-        await user.click(mcpButton);
-
-        expect(mcpButton).toHaveAttribute('aria-expanded', 'true');
-        expect(screen.getByRole('dialog', { name: 'Local MCP Bridge' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Local MCP Bridge' })).not.toBeInTheDocument();
       } finally {
         FEATURE_FLAGS.MCP_BRIDGE = prevFlag;
       }
@@ -395,7 +394,7 @@ describe('Header Component', () => {
   });
 
   describe('Header Guide Action & Order', () => {
-    it('orders header actions cleanly (Refresh, Guide, Theme) when MCP bridge is gated off and triggers onOpenGuide', async () => {
+    it('orders header actions cleanly (MCP, Refresh, Guide, Theme) and triggers onOpenGuide', async () => {
       const user = userEvent.setup();
       const onRefresh = jest.fn();
       const onOpenGuide = jest.fn();
@@ -407,7 +406,7 @@ describe('Header Component', () => {
       const actionButtons = Array.from(container.querySelectorAll('header button')).map((btn) =>
         btn.getAttribute('aria-label')
       );
-      expect(actionButtons).toEqual(['Refresh page data', 'Guide', 'Theme']);
+      expect(actionButtons).toEqual(['Local MCP Bridge', 'Refresh page data', 'Guide', 'Theme']);
 
       const guideBtn = screen.getByRole('button', { name: 'Guide' });
       expect(guideBtn).toHaveAttribute('aria-haspopup', 'dialog');

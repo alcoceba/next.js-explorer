@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 
 import * as styles from './Badge.module.css';
@@ -26,12 +25,5 @@ function Badge({
     </Component>
   );
 }
-
-Badge.propTypes = {
-  label: PropTypes.string,
-  children: PropTypes.any,
-  component: PropTypes.elementType,
-  variant: PropTypes.oneOf(Object.values(Variant)),
-};
 
 export default Badge;

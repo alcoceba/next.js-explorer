@@ -1,5 +1,4 @@
 import React from 'react';
-import PropTypes from 'prop-types';
 import * as styles from './Spinner.module.css';
 
 const Spinner = ({ size = 'medium' }) => (
@@ -28,9 +27,5 @@ const Spinner = ({ size = 'medium' }) => (
     </svg>
   </div>
 );
-
-Spinner.propTypes = {
-  size: PropTypes.oneOf(['small', 'medium', 'large']),
-};
 
 export default Spinner;

@@ -42,21 +42,6 @@ export const getSearchRegex = async () => browser.storage.local.get('searchRegex
 export const setSearchRegex = async (enabled) =>
   browser.storage.local.set({ searchRegex: Boolean(enabled) });
 
-export const DEFAULT_AI_COPY_BUDGET = 'balanced';
-
-const VALID_AI_COPY_BUDGETS = new Set(['compact', 'balanced', 'detailed']);
-
-export const sanitizeAiCopyBudget = (value) =>
-  typeof value === 'string' && VALID_AI_COPY_BUDGETS.has(value) ? value : DEFAULT_AI_COPY_BUDGET;
-
-export const getAiCopyBudget = async () => {
-  const result = await browser.storage.local.get('aiCopyBudget');
-  return sanitizeAiCopyBudget(result?.aiCopyBudget);
-};
-
-export const setAiCopyBudget = async (budget) =>
-  browser.storage.local.set({ aiCopyBudget: sanitizeAiCopyBudget(budget) });
-
 export const getPinnedTools = async () => {
   const result = await browser.storage.local.get('pinnedTools');
   return sanitizePinnedTools(result?.pinnedTools);
@@ -249,19 +234,23 @@ export const setSingleTabBannerDismissed = async (dismissed) => {
   return value;
 };
 
-export const SIDEBAR_TAB_IDS = ['inspector', 'tree', 'audit', 'diff', 'network'];
+export const SIDEBAR_TAB_IDS = ['tree', 'inspector', 'audit', 'network'];
 
 const VALID_SIDEBAR_TAB_SET = new Set(SIDEBAR_TAB_IDS);
 
-export const DEFAULT_INSPECTOR_TAB = 'inspector';
+export const DEFAULT_INSPECTOR_TAB = 'tree';
 
 export const DEFAULT_SIDEBAR_TABS = Object.freeze({
   order: Object.freeze([...SIDEBAR_TAB_IDS]),
   hidden: Object.freeze([]),
 });
 
-export const sanitizeInspectorTab = (value) =>
-  typeof value === 'string' && VALID_SIDEBAR_TAB_SET.has(value) ? value : DEFAULT_INSPECTOR_TAB;
+export const sanitizeInspectorTab = (value) => {
+  if (value === 'diff') return 'inspector';
+  return typeof value === 'string' && VALID_SIDEBAR_TAB_SET.has(value)
+    ? value
+    : DEFAULT_INSPECTOR_TAB;
+};
 
 export const sanitizeSidebarTabs = (raw) => {
   const rawOrder = Array.isArray(raw?.order) ? raw.order : [];

@@ -67,7 +67,7 @@ describe('PageInfo Component', () => {
     expect(screen.getByText('Assets')).toBeInTheDocument();
   });
 
-  it('should render App Router RSC summary with payload size, chunk breakdown, and client modules', () => {
+  it('should render App Router RSC summary with payload size and chunk breakdown', () => {
     renderPageInfo({
       nextjsRouter: ROUTER.App,
       nextjsPageData: [
@@ -94,20 +94,16 @@ describe('PageInfo Component', () => {
         "Client component import ('use client' boundary)"
       )
     ).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Client Modules' })).toBeInTheDocument();
-    expect(screen.getByText("'use client' boundaries hydrated in the browser")).toBeInTheDocument();
-    expect(screen.getByText('./components/Header.js')).toBeInTheDocument();
-    expect(screen.getByText('./lazy.js')).toBeInTheDocument();
     expect(screen.queryByText('Flight, Chunks & Client Modules Guide')).not.toBeInTheDocument();
   });
 
-  it('should render graceful fallback when App Router payload has no client modules or chunks', () => {
+  it('should render graceful fallback when App Router payload has no chunks', () => {
     const { rerender } = renderPageInfo({
       nextjsRouter: ROUTER.App,
       nextjsPageData: [{ type: 'Data', key: '0', content: { hello: 'world' } }],
     });
 
-    expect(screen.getByText('None detected')).toBeInTheDocument();
+    expect(screen.getByText(/Data:\s*1/)).toBeInTheDocument();
 
     rerender(
       <Context.Provider
@@ -317,154 +313,6 @@ describe('PageInfo Component', () => {
     expect(screen.queryByText('Largest Chunks')).not.toBeInTheDocument();
   });
 
-  it('should render Copy AI context split button in both Pages Router and App Router when onCopyAiSummary is provided', async () => {
-    const user = userEvent.setup();
-    const onCopyAiSummary = jest.fn();
-
-    const { rerender } = render(
-      <Context.Provider
-        value={[
-          {
-            appData: {
-              nextjsRouter: ROUTER.Pages,
-              pageDataSize: 1000,
-              pageDataKeys: 2,
-              nextjsPagePath: '/docs',
-            },
-          },
-          jest.fn(),
-        ]}
-      >
-        <PageInfo onCopyAiSummary={onCopyAiSummary} aiEstimatedTokens={1840} />
-      </Context.Provider>
-    );
-
-    const copyButton = screen.getByRole('button', { name: /copy ai context/i });
-    expect(copyButton).toHaveTextContent('~1.8k tok');
-    await user.click(copyButton);
-    expect(onCopyAiSummary).toHaveBeenCalledTimes(1);
-
-    rerender(
-      <Context.Provider
-        value={[
-          {
-            appData: {
-              nextjsRouter: ROUTER.App,
-              nextjsPageData: [{ type: 'Data', key: '0', content: { hello: 'world' } }],
-            },
-          },
-          jest.fn(),
-        ]}
-      >
-        <PageInfo onCopyAiSummary={onCopyAiSummary} aiEstimatedTokens={420} />
-      </Context.Provider>
-    );
-
-    const appCopyButton = screen.getByRole('button', { name: /copy ai context/i });
-    expect(appCopyButton).toHaveTextContent('~420 tok');
-    await user.click(appCopyButton);
-    expect(onCopyAiSummary).toHaveBeenCalledTimes(2);
-
-    rerender(
-      <Context.Provider
-        value={[
-          {
-            appData: {
-              nextjsRouter: ROUTER.Pages,
-              pageDataSize: 1000,
-              pageDataKeys: 2,
-            },
-          },
-          jest.fn(),
-        ]}
-      >
-        <PageInfo />
-      </Context.Provider>
-    );
-
-    expect(screen.queryByRole('button', { name: /copy ai context/i })).not.toBeInTheDocument();
-  });
-
-  it('should open AI copy options popover, select budget presets, and toggle focus context label', async () => {
-    const user = userEvent.setup();
-    const onCopyAiSummary = jest.fn();
-    const onAiCopyBudgetChange = jest.fn();
-    const onAiCopyFocusContextChange = jest.fn();
-
-    const { rerender } = render(
-      <Context.Provider
-        value={[
-          {
-            appData: {
-              nextjsRouter: ROUTER.Pages,
-              pageDataSize: 1000,
-              pageDataKeys: 2,
-            },
-          },
-          jest.fn(),
-        ]}
-      >
-        <PageInfo
-          onCopyAiSummary={onCopyAiSummary}
-          aiCopyBudget="balanced"
-          onAiCopyBudgetChange={onAiCopyBudgetChange}
-          aiCopyFocusContext={false}
-          onAiCopyFocusContextChange={onAiCopyFocusContextChange}
-          aiEstimatedTokens={1200}
-          hasActiveSearch={false}
-        />
-      </Context.Provider>
-    );
-
-    await user.click(screen.getByRole('button', { name: 'AI copy options' }));
-    const dialog = screen.getByRole('dialog', { name: 'AI copy options' });
-    expect(dialog).toBeInTheDocument();
-
-    const compactBtn = screen.getByRole('button', { name: /Compact · ~500 tok/i });
-    const balancedBtn = screen.getByRole('button', { name: /Balanced · ~2k tok/i });
-    const detailedBtn = screen.getByRole('button', { name: /Detailed · ~8k tok/i });
-
-    expect(compactBtn).toHaveAttribute('aria-pressed', 'false');
-    expect(balancedBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(detailedBtn).toHaveAttribute('aria-pressed', 'false');
-
-    await user.click(detailedBtn);
-    expect(onAiCopyBudgetChange).toHaveBeenCalledWith('detailed');
-
-    const focusCheckbox = screen.getByRole('checkbox', { name: 'Only expanded nodes' });
-    expect(focusCheckbox).not.toBeChecked();
-    await user.click(focusCheckbox);
-    expect(onAiCopyFocusContextChange).toHaveBeenCalledWith(true);
-
-    rerender(
-      <Context.Provider
-        value={[
-          {
-            appData: {
-              nextjsRouter: ROUTER.Pages,
-              pageDataSize: 1000,
-              pageDataKeys: 2,
-            },
-          },
-          jest.fn(),
-        ]}
-      >
-        <PageInfo
-          onCopyAiSummary={onCopyAiSummary}
-          aiCopyBudget="detailed"
-          onAiCopyBudgetChange={onAiCopyBudgetChange}
-          aiCopyFocusContext={true}
-          onAiCopyFocusContextChange={onAiCopyFocusContextChange}
-          aiEstimatedTokens={4200}
-          hasActiveSearch={true}
-        />
-      </Context.Provider>
-    );
-
-    const searchCheckbox = screen.getByRole('checkbox', { name: 'Only search matches' });
-    expect(searchCheckbox).toBeChecked();
-  });
-
   it('should render contextual guide help buttons when onOpenGuide is provided and invoke it with section IDs', async () => {
     const user = userEvent.setup();
     const onOpenGuide = jest.fn();
@@ -503,9 +351,6 @@ describe('PageInfo Component', () => {
 
     await user.click(screen.getByRole('button', { name: 'Learn about Chunk Breakdown' }));
     expect(onOpenGuide).toHaveBeenLastCalledWith('guide-chunks');
-
-    await user.click(screen.getByRole('button', { name: 'Learn about Client Modules' }));
-    expect(onOpenGuide).toHaveBeenLastCalledWith('guide-modules');
   });
 
   it('should not render embedded Payload Audit section on either router', () => {
@@ -586,5 +431,25 @@ describe('PageInfo Component', () => {
 
     const pageInfoCss = fs.readFileSync('src/app/components/PageInfo.module.css', 'utf8');
     expect(pageInfoCss).not.toMatch(/cursor:\s*help/i);
+  });
+
+  it('renders bundler, PPR, and React Compiler badges in Build & Features', () => {
+    renderPageInfo({
+      nextjsRouter: ROUTER.App,
+      insights: {
+        env: 'production',
+        buildId: 'turbo-build',
+        bundler: 'turbopack',
+        ppr: true,
+        reactCompiler: true,
+        features: { images: 1, fonts: 1, scripts: 0 },
+        serverTiming: [],
+      },
+      nextjsPageData: [{ type: 'Data', key: '0', content: { ok: true } }],
+    });
+
+    expect(screen.getByText('Turbopack')).toBeInTheDocument();
+    expect(screen.getByText('PPR')).toBeInTheDocument();
+    expect(screen.getByText('React Compiler')).toBeInTheDocument();
   });
 });

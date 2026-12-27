@@ -71,6 +71,18 @@ function parseFlightPushData(flightChunk) {
       }
       pos = nextPos;
     }
+    // Explicit Symbol row (e.g., S"react.fragment")
+    else if (typeChar === 'S') {
+      const { line, nextPos } = readUntilNewline(afterColon);
+      const rawValue = line.slice(1);
+      try {
+        const value = JSON.parse(rawValue);
+        parsed.push({ type: 'Symbol', key, value: typeof value === 'string' ? value : rawValue });
+      } catch {
+        parsed.push({ type: 'Symbol', key, value: rawValue });
+      }
+      pos = nextPos;
+    }
     // Text content
     else if (typeChar === 'T') {
       if (flightChunk[afterColon + 1] === '"') {
@@ -153,14 +165,81 @@ function parseFlightPushData(flightChunk) {
       }
       pos = nextPos;
     }
-    // Hints (Next.js 16+ for preloading resources)
+    // Hints (Next.js 15/16+ for preloading resources: H[...], HL[...], HS[...], HD[...], HC[...])
     else if (typeChar === 'H') {
       const { line, nextPos } = readUntilNewline(afterColon);
+      const maybeSubType = line[1];
+      const hasHintSubType =
+        typeof maybeSubType === 'string' &&
+        /^[A-Z]$/.test(maybeSubType) &&
+        (line[2] === '[' || line[2] === '{' || line[2] === '"');
+      const jsonSlice = hasHintSubType ? line.slice(2) : line.slice(1);
       try {
-        const hints = JSON.parse(line.slice(1));
-        parsed.push({ type: 'Hints', key, content: hints });
+        const hints = JSON.parse(jsonSlice);
+        parsed.push({
+          type: 'Hints',
+          key,
+          ...(hasHintSubType ? { hintType: maybeSubType } : {}),
+          content: hints,
+        });
       } catch {
         parsed.push({ type: 'Hints', key, raw: line });
+      }
+      pos = nextPos;
+    }
+    // Error chunk (React 19 / Next.js 15+: E{"digest":"...","message":"..."})
+    else if (typeChar === 'E') {
+      const { line, nextPos } = readUntilNewline(afterColon);
+      try {
+        const content = JSON.parse(line.slice(1));
+        parsed.push({ type: 'Error', key, content });
+      } catch {
+        parsed.push({ type: 'Error', key, raw: line });
+      }
+      pos = nextPos;
+    }
+    // Debug info row (React 19 dev mode: D{...})
+    else if (typeChar === 'D') {
+      const { line, nextPos } = readUntilNewline(afterColon);
+      try {
+        const content = JSON.parse(line.slice(1));
+        parsed.push({ type: 'Debug', key, content });
+      } catch {
+        parsed.push({ type: 'Debug', key, raw: line });
+      }
+      pos = nextPos;
+    }
+    // Postpone / PPR boundary row (P{...} or W{...})
+    else if (typeChar === 'P' || typeChar === 'W') {
+      const { line, nextPos } = readUntilNewline(afterColon);
+      try {
+        const content = JSON.parse(line.slice(1));
+        parsed.push({ type: 'Postpone', key, content });
+      } catch {
+        parsed.push({ type: 'Postpone', key, raw: line });
+      }
+      pos = nextPos;
+    }
+    // Server console replay row (C[...])
+    else if (typeChar === 'C') {
+      const { line, nextPos } = readUntilNewline(afterColon);
+      try {
+        const content = JSON.parse(line.slice(1));
+        parsed.push({ type: 'Console', key, content });
+      } catch {
+        parsed.push({ type: 'Console', key, raw: line });
+      }
+      pos = nextPos;
+    }
+    // Server timing / perf marker row (N<timestamp>)
+    else if (typeChar === 'N') {
+      const { line, nextPos } = readUntilNewline(afterColon);
+      const rawVal = line.slice(1).trim();
+      const num = Number(rawVal);
+      if (rawVal && Number.isFinite(num)) {
+        parsed.push({ type: 'Timing', key, value: num });
+      } else {
+        parsed.push({ type: 'Timing', key, raw: line });
       }
       pos = nextPos;
     }

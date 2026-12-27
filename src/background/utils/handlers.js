@@ -469,6 +469,8 @@ const PRIVILEGED_MESSAGE_TYPES = new Set([
   MESSAGE_TYPE.MCP_CONNECT,
   MESSAGE_TYPE.MCP_DISCONNECT,
   MESSAGE_TYPE.WORKSPACE_GET_TABS,
+  MESSAGE_TYPE.LIVE_ACTIONS_GET,
+  MESSAGE_TYPE.LIVE_ACTIONS_CLEAR,
 ]);
 
 export const createRuntimeMessageListener = ({
@@ -478,6 +480,8 @@ export const createRuntimeMessageListener = ({
   onMcpConnect,
   onMcpDisconnect,
   onWorkspaceGetTabs,
+  onLiveActionsGet,
+  onLiveActionsClear,
   onE2eMessage,
   runtimeId = null,
   extensionOrigin = null,
@@ -517,6 +521,14 @@ export const createRuntimeMessageListener = ({
 
     if (message?.type === MESSAGE_TYPE.WORKSPACE_GET_TABS && onWorkspaceGetTabs) {
       return onWorkspaceGetTabs();
+    }
+
+    if (message?.type === MESSAGE_TYPE.LIVE_ACTIONS_GET && onLiveActionsGet) {
+      return onLiveActionsGet(message.tabId);
+    }
+
+    if (message?.type === MESSAGE_TYPE.LIVE_ACTIONS_CLEAR && onLiveActionsClear) {
+      return onLiveActionsClear(message.tabId);
     }
 
     if (onE2eMessage) {

@@ -1,7 +1,8 @@
-import PropTypes from 'prop-types';
 import React, { useEffect, useMemo, useState } from 'react';
 import CheckIcon from '../icons/CheckIcon';
 import ChevronDownIcon from '../icons/ChevronDownIcon';
+import CopyIcon from '../icons/CopyIcon';
+import DownloadIcon from '../icons/DownloadIcon';
 import HelpCircleIcon from '../icons/HelpCircleIcon';
 import { classNames } from '../utils/classNames';
 import { formatSize } from '../utils/object';
@@ -26,7 +27,19 @@ const CATEGORY_LABEL = {
   structure: 'Structure',
 };
 
-function AuditPanel({ auditResult, onSelectHotspot, onOpenGuide }) {
+function AuditPanel({ auditResult, onSelectHotspot, onOpenGuide, onCopyReport, onExportReport }) {
+  const [reportCopied, setReportCopied] = useState(false);
+  const copyTimerRef = React.useRef(null);
+
+  useEffect(() => () => clearTimeout(copyTimerRef.current), []);
+
+  const handleCopyReport = async () => {
+    if (!onCopyReport) return;
+    await onCopyReport();
+    setReportCopied(true);
+    clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setReportCopied(false), 1500);
+  };
   const findings = useMemo(
     () => (Array.isArray(auditResult?.findings) ? auditResult.findings : []),
     [auditResult]
@@ -99,28 +112,59 @@ function AuditPanel({ auditResult, onSelectHotspot, onOpenGuide }) {
           )}
         </div>
 
-        <div className={styles.pills}>
-          {!hasFindings ? (
-            <span className={classNames(styles.pill, styles.pillok)}>
-              <CheckIcon width="11" height="11" aria-hidden="true" />
-              <span>All clear</span>
-            </span>
-          ) : (
-            <>
-              {counts.critical > 0 && (
-                <span className={classNames(styles.pill, styles.pillcritical)}>
-                  {counts.critical} critical
-                </span>
+        <div className={styles.summaryfooter}>
+          <div className={styles.pills}>
+            {!hasFindings ? (
+              <span className={classNames(styles.pill, styles.pillok)}>
+                <CheckIcon width="11" height="11" aria-hidden="true" />
+                <span>All clear</span>
+              </span>
+            ) : (
+              <>
+                {counts.critical > 0 && (
+                  <span className={classNames(styles.pill, styles.pillcritical)}>
+                    {counts.critical} critical
+                  </span>
+                )}
+                {counts.warn > 0 && (
+                  <span className={classNames(styles.pill, styles.pillwarn)}>
+                    {counts.warn} {counts.warn === 1 ? 'warning' : 'warnings'}
+                  </span>
+                )}
+                {counts.info > 0 && (
+                  <span className={classNames(styles.pill, styles.pillinfo)}>
+                    {counts.info} info
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+
+          {(onCopyReport || onExportReport) && (
+            <div className={styles.reportactions}>
+              {onCopyReport && (
+                <button
+                  type="button"
+                  className={styles.reportbtn}
+                  onClick={handleCopyReport}
+                  title="Copy audit report as Markdown"
+                >
+                  <CopyIcon width="12" height="12" aria-hidden="true" />
+                  <span>{reportCopied ? 'Copied' : 'Copy .md'}</span>
+                </button>
               )}
-              {counts.warn > 0 && (
-                <span className={classNames(styles.pill, styles.pillwarn)}>
-                  {counts.warn} {counts.warn === 1 ? 'warning' : 'warnings'}
-                </span>
+              {onExportReport && (
+                <button
+                  type="button"
+                  className={styles.reportbtn}
+                  onClick={onExportReport}
+                  title="Download audit report as Markdown"
+                >
+                  <DownloadIcon width="12" height="12" aria-hidden="true" />
+                  <span>Export .md</span>
+                </button>
               )}
-              {counts.info > 0 && (
-                <span className={classNames(styles.pill, styles.pillinfo)}>{counts.info} info</span>
-              )}
-            </>
+            </div>
           )}
         </div>
       </section>
@@ -246,42 +290,5 @@ function AuditPanel({ auditResult, onSelectHotspot, onOpenGuide }) {
     </div>
   );
 }
-
-AuditPanel.propTypes = {
-  auditResult: PropTypes.shape({
-    score: PropTypes.oneOf(['good', 'warn', 'critical']).isRequired,
-    counts: PropTypes.shape({
-      critical: PropTypes.number.isRequired,
-      warn: PropTypes.number.isRequired,
-      info: PropTypes.number.isRequired,
-    }).isRequired,
-    findings: PropTypes.arrayOf(
-      PropTypes.shape({
-        id: PropTypes.string.isRequired,
-        category: PropTypes.oneOf(['size', 'security', 'performance', 'structure']),
-        severity: PropTypes.oneOf(['critical', 'warn', 'info']).isRequired,
-        title: PropTypes.string.isRequired,
-        detail: PropTypes.string.isRequired,
-        tip: PropTypes.string,
-        bytes: PropTypes.number,
-        hotspot: PropTypes.object,
-      })
-    ).isRequired,
-    totalChecks: PropTypes.number,
-    passedCount: PropTypes.number,
-    checks: PropTypes.arrayOf(
-      PropTypes.shape({
-        id: PropTypes.string.isRequired,
-        label: PropTypes.string.isRequired,
-        category: PropTypes.oneOf(['size', 'security', 'performance', 'structure']).isRequired,
-        status: PropTypes.oneOf(['pass', 'critical', 'warn', 'info']).isRequired,
-        findingCount: PropTypes.number.isRequired,
-        summary: PropTypes.string.isRequired,
-      })
-    ),
-  }),
-  onSelectHotspot: PropTypes.func,
-  onOpenGuide: PropTypes.func,
-};
 
 export default AuditPanel;

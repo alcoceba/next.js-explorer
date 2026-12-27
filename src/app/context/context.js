@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 import { SORT_MODE, THEME } from '../../helpers/constants';
 import reducer from './reducer';
@@ -71,10 +70,6 @@ const ContextProvider = ({ children }) => {
   const [state, dispatch] = React.useReducer(reducer, InitialState);
   const value = React.useMemo(() => [state, dispatch], [state]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
-};
-
-ContextProvider.propTypes = {
-  children: PropTypes.node.isRequired,
 };
 
 export default ContextProvider;

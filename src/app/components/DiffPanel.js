@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React, { useMemo, useRef, useState } from 'react';
 import CheckIcon from '../icons/CheckIcon';
 import HelpCircleIcon from '../icons/HelpCircleIcon';
@@ -8,6 +7,7 @@ import { MAX_DIFF_ITEMS } from '../utils/snapshotDiff';
 import * as styles from './DiffPanel.module.css';
 
 const SIZE_CRITICAL_DELTA_BYTES = 32000;
+const MAX_IMPORT_JSON_BYTES = 25 * 1024 * 1024;
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -77,13 +77,100 @@ function DiffPanel({
   baselineMeta = null,
   currentMeta = null,
   isPinned = false,
+  snapshotHistory = [],
+  activeBaselineId = null,
   onPinBaseline,
   onClearBaseline,
+  onSelectBaselineSnapshot,
+  onImportBaselineJson,
   onSelectHotspot,
   onOpenGuide,
 }) {
   const [activeFilter, setActiveFilter] = useState('all');
+  const [importError, setImportError] = useState(null);
   const filterRefs = useRef({});
+  const fileInputRef = useRef(null);
+
+  const handleImportButtonClick = () => {
+    setImportError(null);
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !onImportBaselineJson) return;
+
+    if (file.size > MAX_IMPORT_JSON_BYTES) {
+      setImportError('File exceeds 25 MB limit.');
+      return;
+    }
+
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (parsed === null || typeof parsed !== 'object') {
+        setImportError('Imported JSON must be an object or array.');
+        return;
+      }
+      setImportError(null);
+      onImportBaselineJson(parsed, file.name || 'imported.json');
+    } catch {
+      setImportError('Invalid JSON file. Please select a valid Next.js payload export.');
+    }
+  };
+
+  const handleHistorySelect = (event) => {
+    const selectedId = event.target.value;
+    if (!selectedId || !onSelectBaselineSnapshot) return;
+    const match = snapshotHistory.find((entry) => entry.id === selectedId);
+    if (match) {
+      onSelectBaselineSnapshot(match);
+    }
+  };
+
+  const renderHistorySelector = () => {
+    if (!onSelectBaselineSnapshot || snapshotHistory.length < 2) return null;
+    return (
+      <div className={styles['history-row']}>
+        <label className={styles['history-label']} htmlFor="diff-baseline-select">
+          History
+        </label>
+        <select
+          id="diff-baseline-select"
+          aria-label="Compare against snapshot"
+          className={styles['history-select']}
+          value={activeBaselineId || ''}
+          onChange={handleHistorySelect}
+        >
+          <option value="" disabled>
+            Select a session snapshot…
+          </option>
+          {snapshotHistory.map((snap) => {
+            const path = formatUrlPath(snap.url) || snap.label;
+            const time = formatTimestamp(snap.timestamp);
+            const sizeLabel = formatBytesCompact(snap.size);
+            return (
+              <option key={snap.id} value={snap.id}>
+                {path} {time ? `(${time})` : ''} · {sizeLabel}
+              </option>
+            );
+          })}
+        </select>
+      </div>
+    );
+  };
+
+  const fileInputNode = onImportBaselineJson ? (
+    <input
+      ref={fileInputRef}
+      type="file"
+      accept=".json,application/json"
+      className={styles['file-input']}
+      aria-label="Import baseline JSON file"
+      onChange={handleFileChange}
+    />
+  ) : null;
 
   const items = useMemo(
     () => (Array.isArray(diffResult?.items) ? diffResult.items : []),
@@ -145,8 +232,9 @@ function DiffPanel({
             )}
           </div>
           <p className={styles['empty-description']}>
-            Refresh the inspected page to automatically compare against the previous snapshot, or
-            pin the current snapshot as a baseline before navigating.
+            Refresh the inspected page to automatically compare against the previous snapshot, pin
+            the current snapshot before navigating, or import a <code>.json</code> file previously
+            exported from Tools → Export JSON (e.g., to compare production vs staging).
           </p>
           <div className={styles['empty-actions']}>
             <button
@@ -158,7 +246,24 @@ function DiffPanel({
               <PinIcon width="13" height="13" />
               <span>Pin current as baseline</span>
             </button>
+            {onImportBaselineJson && (
+              <button
+                type="button"
+                className={styles['action-btn']}
+                onClick={handleImportButtonClick}
+                title="Upload a .json snapshot previously exported via Tools → Export JSON"
+              >
+                <span>Import .json</span>
+              </button>
+            )}
           </div>
+          {renderHistorySelector()}
+          {importError && (
+            <p className={styles['import-error']} role="alert">
+              {importError}
+            </p>
+          )}
+          {fileInputNode}
         </section>
       </div>
     );
@@ -274,6 +379,16 @@ function DiffPanel({
                 <span>Pin current</span>
               </button>
             )}
+            {onImportBaselineJson && (
+              <button
+                type="button"
+                className={styles['action-btn']}
+                onClick={handleImportButtonClick}
+                title="Upload a .json snapshot previously exported via Tools → Export JSON"
+              >
+                <span>Import .json</span>
+              </button>
+            )}
             {onClearBaseline && (
               <button
                 type="button"
@@ -286,6 +401,13 @@ function DiffPanel({
             )}
           </div>
         </div>
+        {renderHistorySelector()}
+        {importError && (
+          <p className={styles['import-error']} role="alert">
+            {importError}
+          </p>
+        )}
+        {fileInputNode}
       </section>
 
       {items.length > 0 && (
@@ -419,49 +541,5 @@ function DiffPanel({
     </div>
   );
 }
-
-DiffPanel.propTypes = {
-  diffResult: PropTypes.shape({
-    hasChanges: PropTypes.bool.isRequired,
-    beforeSize: PropTypes.number.isRequired,
-    afterSize: PropTypes.number.isRequired,
-    sizeDelta: PropTypes.number.isRequired,
-    counts: PropTypes.shape({
-      added: PropTypes.number.isRequired,
-      removed: PropTypes.number.isRequired,
-      changed: PropTypes.number.isRequired,
-    }).isRequired,
-    truncated: PropTypes.bool.isRequired,
-    items: PropTypes.arrayOf(
-      PropTypes.shape({
-        kind: PropTypes.oneOf(['added', 'removed', 'changed']).isRequired,
-        path: PropTypes.string.isRequired,
-        label: PropTypes.string.isRequired,
-        beforePreview: PropTypes.string,
-        afterPreview: PropTypes.string,
-        bytesDelta: PropTypes.number.isRequired,
-        hotspot: PropTypes.shape({
-          key: PropTypes.string.isRequired,
-          path: PropTypes.string,
-          index: PropTypes.number,
-        }),
-      })
-    ).isRequired,
-  }),
-  baselineMeta: PropTypes.shape({
-    label: PropTypes.string.isRequired,
-    timestamp: PropTypes.number.isRequired,
-    url: PropTypes.string,
-  }),
-  currentMeta: PropTypes.shape({
-    timestamp: PropTypes.number.isRequired,
-    url: PropTypes.string,
-  }),
-  isPinned: PropTypes.bool,
-  onPinBaseline: PropTypes.func,
-  onClearBaseline: PropTypes.func,
-  onSelectHotspot: PropTypes.func,
-  onOpenGuide: PropTypes.func,
-};
 
 export default DiffPanel;

@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 
 import * as styles from './Search.module.css';
@@ -270,31 +269,6 @@ const Search = React.memo(
     }
   )
 );
-
-Search.propTypes = {
-  value: PropTypes.string,
-  onChange: PropTypes.func.isRequired,
-  placeholder: PropTypes.string,
-  totalResults: PropTypes.number,
-  activeMatchIndex: PropTypes.number,
-  onNextMatch: PropTypes.func,
-  onPrevMatch: PropTypes.func,
-  filterOptions: PropTypes.arrayOf(
-    PropTypes.shape({
-      value: PropTypes.string.isRequired,
-      label: PropTypes.string.isRequired,
-      tooltip: PropTypes.string,
-    })
-  ),
-  filterValue: PropTypes.string,
-  onFilterChange: PropTypes.func,
-  filterMatches: PropTypes.bool,
-  onFilterMatchesChange: PropTypes.func,
-  useRegex: PropTypes.bool,
-  onUseRegexChange: PropTypes.func,
-  searchError: PropTypes.string,
-  isSearching: PropTypes.bool,
-};
 
 Search.displayName = 'Search';
 

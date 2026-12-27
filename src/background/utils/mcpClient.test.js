@@ -20,6 +20,11 @@ import {
 
 const VALID_TEST_TOKEN = 'a'.repeat(64);
 const TEST_SERVER_NONCE = 'b'.repeat(64);
+const realSetTimeout = globalThis.setTimeout;
+
+const flushMicrotasks = async () => {
+  await new Promise((resolve) => realSetTimeout(resolve, 10));
+};
 
 const waitForCondition = async (predicate, timeoutMs = 1000) => {
   const start = Date.now();
@@ -109,12 +114,6 @@ class FakeWebSocket {
 }
 
 FakeWebSocket.instances = [];
-
-const realSetTimeout = globalThis.setTimeout;
-
-const flushMicrotasks = async () => {
-  await new Promise((resolve) => realSetTimeout(resolve, 10));
-};
 
 const appRouterModel = {
   data: {

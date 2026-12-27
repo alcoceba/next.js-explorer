@@ -1,6 +1,6 @@
-import PropTypes from 'prop-types';
 import React, { memo, useCallback, useMemo } from 'react';
 import { classNames } from '../../../utils/classNames';
+import { detectValuePreview } from '../../../utils/valuePreview';
 import CopyIcon from '../../../icons/CopyIcon';
 import HighlightedText from '../highlighted-text';
 import {
@@ -52,18 +52,13 @@ const ClosingRow = memo(function ClosingRow({ lineNumber, depth, closingBracket 
   );
 });
 
-ClosingRow.propTypes = {
-  lineNumber: PropTypes.number.isRequired,
-  depth: PropTypes.number.isRequired,
-  closingBracket: PropTypes.string.isRequired,
-};
-
 function FlatDataRow({
   lineNumber,
   row,
   onToggle,
   onCopy,
   onCopyPath,
+  onPreviewValue,
   onFocusRow,
   search = '',
   searchType = 'both',
@@ -100,6 +95,12 @@ function FlatDataRow({
   }, [expandable, showSizes, getSize, value, formatSize, getSizeColor, childCount, type]);
 
   const safeUrl = useMemo(() => (type === 'str' ? parseSafeHttpUrl(value) : null), [type, value]);
+
+  const valuePreviewInfo = useMemo(() => {
+    if (!onPreviewValue || expandable || safeUrl) return null;
+    if (type !== 'str' && type !== 'num') return null;
+    return detectValuePreview(value);
+  }, [onPreviewValue, expandable, safeUrl, type, value]);
 
   const formattedValue = useMemo(() => {
     if (safeUrl) return '';
@@ -159,6 +160,17 @@ function FlatDataRow({
       onCopyPath?.({ path: formattedPath });
     },
     [pathSegments, path, onCopyPath]
+  );
+
+  const handlePreviewClick = useCallback(
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!valuePreviewInfo) return;
+      const formattedPath = Array.isArray(pathSegments) ? formatJsonPath(pathSegments) : path;
+      onPreviewValue?.({ path: formattedPath, value, info: valuePreviewInfo });
+    },
+    [pathSegments, path, value, valuePreviewInfo, onPreviewValue]
   );
 
   const handleLinkClick = useCallback((e) => {
@@ -262,8 +274,19 @@ function FlatDataRow({
             <span className={sizeInfo.sizeColor}>{sizeInfo.sizeText}</span>
           </span>
         )}
-        {(isCopyable || onCopyPath) && (
+        {(isCopyable || onCopyPath || valuePreviewInfo) && (
           <span className={styles.actions}>
+            {valuePreviewInfo && (
+              <button
+                type="button"
+                className={styles.copy}
+                onClick={handlePreviewClick}
+                onDoubleClick={handleActionDoubleClick}
+                aria-label={`Preview ${valuePreviewInfo.label}`}
+              >
+                <span>preview {valuePreviewInfo.label.toLowerCase()}</span>
+              </button>
+            )}
             {isCopyable && (
               <button
                 type="button"
@@ -295,43 +318,6 @@ function FlatDataRow({
   );
 }
 
-const flatRowPropTypes = {
-  lineNumber: PropTypes.number.isRequired,
-  row: PropTypes.shape({
-    path: PropTypes.string.isRequired,
-    pathSegments: PropTypes.arrayOf(
-      PropTypes.shape({
-        key: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
-        isIndex: PropTypes.bool.isRequired,
-      })
-    ),
-    key: PropTypes.string.isRequired,
-    value: PropTypes.any,
-    depth: PropTypes.number.isRequired,
-    type: PropTypes.string.isRequired,
-    expandable: PropTypes.bool.isRequired,
-    childCount: PropTypes.number.isRequired,
-    isExpanded: PropTypes.bool.isRequired,
-    isClosing: PropTypes.bool,
-    closingBracket: PropTypes.string,
-  }).isRequired,
-  onToggle: PropTypes.func,
-  onCopy: PropTypes.func,
-  onCopyPath: PropTypes.func,
-  onFocusRow: PropTypes.func,
-  search: PropTypes.string,
-  searchType: PropTypes.oneOf(['keys', 'values', 'both']),
-  useRegex: PropTypes.bool,
-  showSizes: PropTypes.bool,
-  getSizeColor: PropTypes.func,
-  formatSize: PropTypes.func,
-  getSize: PropTypes.func,
-  copyableTypes: PropTypes.arrayOf(PropTypes.string),
-  isActiveMatch: PropTypes.bool,
-};
-
-FlatDataRow.propTypes = flatRowPropTypes;
-
 function FlatRow(props) {
   const { lineNumber, row } = props;
   if (row.isClosing) {
@@ -341,7 +327,5 @@ function FlatRow(props) {
   }
   return <FlatDataRow {...props} />;
 }
-
-FlatRow.propTypes = flatRowPropTypes;
 
 export default memo(FlatRow);

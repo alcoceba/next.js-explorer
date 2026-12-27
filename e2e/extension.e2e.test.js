@@ -249,30 +249,32 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(inspector.hasDrawer).toBe(true);
       expect(inspector.hasTablist).toBe(true);
       expect(inspector.tabs).toEqual([
-        { text: 'Inspector', selected: 'true' },
-        { text: 'Tree', selected: 'false' },
+        { text: 'Tree', selected: 'true' },
+        { text: expect.stringMatching(/^Inspector/), selected: 'false' },
         { text: expect.stringMatching(/^Audit/), selected: 'false' },
-        { text: expect.stringMatching(/^Diff/), selected: 'false' },
         { text: expect.stringMatching(/^Network/), selected: 'false' },
       ]);
-      expect(inspector.panelLabel).toBe('RSC Inspector');
-      expect(inspector.drawerText).toMatch(/\d+(\.\d+)?\s+(bytes|Kb)/);
-      expect(inspector.drawerText).toContain('Total Chunks');
-      expect(inspector.drawerText).toContain('5');
-      expect(inspector.drawerText).toContain('Build & Features');
-      expect(inspector.drawerText).toContain('Production');
-      expect(inspector.drawerText).toContain('app-e2e-build');
-      expect(inspector.drawerText).toContain('Chunk Breakdown');
-      expect(inspector.drawerText).toContain('Data: 1');
-      expect(inspector.drawerText).toContain('Instance: 1');
-      expect(inspector.drawerText).toContain('Client Modules');
-      expect(inspector.drawerText).toContain('./components/Header.js');
+      expect(inspector.panelLabel).toBe('Tree Inspector');
+      expect(inspector.drawerText).toContain('Largest Chunks');
 
-      // Tree tab hosts Largest Chunks
-      await explorerPage.click('#tree-tab');
-      await waitForText(explorerPage, 'Largest Chunks');
+      // Client Modules sub-view inside Tree tab
+      await clickByText(explorerPage, 'button', 'Client Modules');
+      await waitForText(explorerPage, './components/Header.js');
+
+      // Switch to Inspector tab for Payload Size, Build & Features, and Chunk Breakdown
       await explorerPage.click('#inspector-tab');
       await waitForText(explorerPage, 'Payload Size');
+      const inspectorDetails = await getInspectorState(explorerPage, 'RSC Inspector');
+      expect(inspectorDetails.panelLabel).toBe('RSC Inspector');
+      expect(inspectorDetails.drawerText).toMatch(/\d+(\.\d+)?\s+(bytes|Kb)/);
+      expect(inspectorDetails.drawerText).toContain('Total Chunks');
+      expect(inspectorDetails.drawerText).toContain('5');
+      expect(inspectorDetails.drawerText).toContain('Build & Features');
+      expect(inspectorDetails.drawerText).toContain('Production');
+      expect(inspectorDetails.drawerText).toContain('app-e2e-build');
+      expect(inspectorDetails.drawerText).toContain('Chunk Breakdown');
+      expect(inspectorDetails.drawerText).toContain('Data: 1');
+      expect(inspectorDetails.drawerText).toContain('Instance: 1');
 
       // Toggle from Raw Flight to Resolved view -> $3 and $L4 references resolve inline & are searchable
       await clickByText(explorerPage, 'label, span, button', 'Resolved');
@@ -460,48 +462,47 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(inspector.hasDrawer).toBe(true);
       expect(inspector.hasTablist).toBe(true);
       expect(inspector.tabs).toEqual([
-        { text: 'Inspector', selected: 'true' },
-        { text: 'Tree', selected: 'false' },
+        { text: 'Tree', selected: 'true' },
+        { text: expect.stringMatching(/^Inspector/), selected: 'false' },
         { text: expect.stringMatching(/^Audit/), selected: 'false' },
-        { text: expect.stringMatching(/^Diff/), selected: 'false' },
         { text: expect.stringMatching(/^Network/), selected: 'false' },
       ]);
-      expect(inspector.panelLabel).toBe('Page Inspector');
-      expect(inspector.drawerText).toContain('🟢');
-      expect(inspector.drawerText).toContain('Build & Features');
-      expect(inspector.drawerText).toContain('Production');
-      expect(inspector.drawerText).toContain('SSR');
-      expect(inspector.drawerText).toContain('e2e-build-123');
-      expect(inspector.drawerText).toContain('next/image · 1');
-      expect(inspector.drawerText).toContain('next/script · 1');
-      expect(inspector.drawerText).toContain('/dashboard/[slug]');
-      expect(inspector.drawerText).toContain('{"slug":"overview","tab":"metrics"}');
-      expect(inspector.drawerText).toContain('https://cdn.example.com/static');
+      expect(inspector.panelLabel).toBe('Tree Inspector');
+      expect(inspector.drawerText).toContain('Largest properties');
       expect(initialState.bodyText).not.toContain('Raw Flight');
       expect(initialState.bodyText).not.toContain('Resolved');
 
-      // Switch to Tree, Audit, Diff, Network, and back to Inspector inside the docked drawer, plus header Guide drawer
-      await explorerPage.click('#tree-tab');
-      await waitForText(explorerPage, 'Largest properties');
-      const treeState = await getInspectorState(explorerPage, 'Page Inspector');
-      expect(treeState.panelLabel).toBe('Tree Inspector');
+      // Switch to Inspector (Page Info + Diff), Audit, Network, and back to Inspector inside the docked drawer, plus header Guide drawer
+      await explorerPage.click('#inspector-tab');
+      await waitForText(explorerPage, 'Build & Features');
+      const infoState = await getInspectorState(explorerPage, 'Page Inspector');
+      expect(infoState.panelLabel).toBe('Page Inspector');
+      expect(infoState.drawerText).toContain('🟢');
+      expect(infoState.drawerText).toContain('Build & Features');
+      expect(infoState.drawerText).toContain('Production');
+      expect(infoState.drawerText).toContain('SSR');
+      expect(infoState.drawerText).toContain('e2e-build-123');
+      expect(infoState.drawerText).toContain('next/image · 1');
+      expect(infoState.drawerText).toContain('next/script · 1');
+      expect(infoState.drawerText).toContain('/dashboard/[slug]');
+      expect(infoState.drawerText).toContain('{"slug":"overview","tab":"metrics"}');
+      expect(infoState.drawerText).toContain('https://cdn.example.com/static');
+
+      await clickByText(explorerPage, 'button', 'Diff');
+      await waitForText(explorerPage, 'Pin current as baseline');
+      const diffState = await getInspectorState(explorerPage, 'Page Inspector');
+      expect(diffState.panelLabel).toBe('Diff');
 
       await clickByText(explorerPage, '[role="tab"]', 'Audit');
       await waitForText(explorerPage, 'checks passed');
       const auditState = await getInspectorState(explorerPage, 'Page Inspector');
       expect(auditState.tabs).toEqual([
-        { text: 'Inspector', selected: 'false' },
         { text: 'Tree', selected: 'false' },
+        { text: expect.stringMatching(/^Inspector/), selected: 'false' },
         { text: expect.stringMatching(/^Audit/), selected: 'true' },
-        { text: expect.stringMatching(/^Diff/), selected: 'false' },
         { text: expect.stringMatching(/^Network/), selected: 'false' },
       ]);
       expect(auditState.panelLabel).toBe('Audit');
-
-      await explorerPage.click('#diff-tab');
-      await waitForText(explorerPage, 'Pin current as baseline');
-      const diffState = await getInspectorState(explorerPage, 'Page Inspector');
-      expect(diffState.panelLabel).toBe('Diff');
 
       await explorerPage.click('#network-tab');
       await explorerPage.waitForSelector('[role="tabpanel"][aria-label="Network"]');
@@ -522,6 +523,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       );
 
       await clickByText(explorerPage, '[role="tab"]', 'Inspector');
+      await clickByText(explorerPage, 'button', 'Page Info');
       await waitForText(explorerPage, '/dashboard/[slug]');
 
       // Drag left edge of Inspector left by 100px -> widens from 420px to ~520px

@@ -16,6 +16,7 @@ import {
   refreshTabData,
 } from './utils/handlers';
 import decode from './utils/decode';
+import { createLiveActionsTracker } from './utils/liveActions';
 import { createMcpBridgeClient } from './utils/mcpClient';
 import { normalizeInsights } from './utils/pageInsights';
 import { normalizeResourceTimings } from './utils/resourceTiming';
@@ -29,6 +30,48 @@ import {
 } from '../app/utils/context';
 
 let updateQueue = Promise.resolve();
+const trackedLiveTabIds = new Set();
+
+const trackLiveTabId = (tabId) => {
+  const numericId = typeof tabId === 'string' && /^\d+$/.test(tabId) ? Number(tabId) : tabId;
+  if (typeof numericId === 'number' && Number.isInteger(numericId) && numericId > 0) {
+    trackedLiveTabIds.add(numericId);
+  }
+};
+
+const hydrateTrackedLiveTabs = () => {
+  Promise.resolve(getStoredContextIds())
+    .then((ids) => {
+      if (Array.isArray(ids)) {
+        ids.forEach((id) => trackLiveTabId(id));
+      }
+    })
+    .catch(() => {});
+};
+
+const broadcastLiveActionEvent = (tabId, event) => {
+  try {
+    Promise.resolve(
+      browser.runtime.sendMessage({
+        type: MESSAGE_TYPE.LIVE_ACTION_CAPTURED,
+        tabId,
+        event,
+      })
+    ).catch(() => {});
+  } catch {
+    // Best-effort notification when no Explorer tab is listening.
+  }
+};
+
+const liveActionsTracker = createLiveActionsTracker({
+  isTabTracked: (tabId) => trackedLiveTabIds.has(tabId),
+  onEvent: broadcastLiveActionEvent,
+});
+
+const saveContextAndTrack = async (tabId, data, options) => {
+  trackLiveTabId(tabId);
+  return setContext(tabId, data, options);
+};
 
 const getIcon = (size) => (size > DEFAULT_SIZE ? 'ko' : 'ok');
 
@@ -231,6 +274,125 @@ const getRawData = async (tabId) => {
         scripts = 0;
       }
 
+      let bundler = null;
+      try {
+        const hasTurbopack =
+          Boolean(window?.__turbopack_load_page_chunks__) ||
+          Boolean(window?.TURBOPACK) ||
+          Boolean(
+            document.querySelector(
+              'script[src*="turbopack"], script[src*="%5Bturbopack%5D"], link[href*="turbopack"]'
+            )
+          );
+        const hasWebpack =
+          Array.isArray(window?.webpackChunk_N_E) ||
+          Boolean(document.querySelector('script[src*="/_next/static/chunks/webpack"]'));
+        bundler = hasTurbopack ? 'turbopack' : hasWebpack ? 'webpack' : null;
+      } catch {
+        bundler = null;
+      }
+
+      let ppr = false;
+      try {
+        ppr = Boolean(
+          document.querySelector('script[data-next-ppr], meta[name="next-ppr"]') ||
+          window?.__NEXT_PPR__
+        );
+      } catch {
+        ppr = false;
+      }
+
+      let reactCompiler = false;
+      try {
+        reactCompiler = Boolean(window?.__REACT_COMPILER__);
+      } catch {
+        reactCompiler = false;
+      }
+
+      const domServerActions = [];
+      try {
+        const forms = document.querySelectorAll('form');
+        const maxForms = Math.min(forms.length, 50);
+        for (let i = 0; i < maxForms && domServerActions.length < 50; i++) {
+          const form = forms[i];
+          const hiddenInputs = form.querySelectorAll(
+            'input[name^="$ACTION_ID_"], input[name^="$ACTION_REF_"]'
+          );
+          if (!hiddenInputs.length) continue;
+          const visibleInputs = form.querySelectorAll(
+            'input:not([type="hidden"]), select, textarea'
+          );
+          const formFields = visibleInputs.length;
+          const fieldNames = [];
+          for (let f = 0; f < visibleInputs.length && fieldNames.length < 6; f++) {
+            const fname = (visibleInputs[f].getAttribute('name') || '').trim();
+            if (fname && !fname.startsWith('$ACTION_') && !fieldNames.includes(fname)) {
+              fieldNames.push(fname.slice(0, 40));
+            }
+          }
+          const submitBtn = form.querySelector(
+            'button[type="submit"], button:not([type]), input[type="submit"]'
+          );
+          const rawSubmitLabel =
+            submitBtn?.getAttribute?.('aria-label') ||
+            submitBtn?.textContent ||
+            submitBtn?.getAttribute?.('value') ||
+            '';
+          const submitLabel = rawSubmitLabel.replace(/\s+/g, ' ').trim().slice(0, 48) || null;
+          const formId = (form.getAttribute('id') || '').trim();
+          const formAria = (form.getAttribute('aria-label') || '').trim();
+          const formSelector = formId
+            ? `form#${formId.slice(0, 40)}`
+            : formAria
+              ? `form[aria-label="${formAria.slice(0, 40)}"]`
+              : null;
+          const rawFormAction = form.getAttribute('action') || '';
+          const formAction =
+            rawFormAction && !rawFormAction.startsWith('javascript:')
+              ? rawFormAction.slice(0, 120)
+              : null;
+
+          for (let j = 0; j < hiddenInputs.length && domServerActions.length < 50; j++) {
+            const input = hiddenInputs[j];
+            const inputName = typeof input.name === 'string' ? input.name : '';
+            if (inputName.startsWith('$ACTION_ID_')) {
+              const id = inputName.slice('$ACTION_ID_'.length).trim();
+              if (id) {
+                domServerActions.push({
+                  id,
+                  formFields,
+                  formAction,
+                  boundBytes: 0,
+                  submitLabel,
+                  formSelector,
+                  fieldNames,
+                });
+              }
+            } else if (inputName.startsWith('$ACTION_REF_')) {
+              const rawVal = typeof input.value === 'string' ? input.value : '';
+              try {
+                const parsed = JSON.parse(rawVal);
+                if (typeof parsed?.id === 'string' && parsed.id.trim()) {
+                  domServerActions.push({
+                    id: parsed.id.trim(),
+                    formFields,
+                    formAction,
+                    boundBytes: rawVal.length,
+                    submitLabel,
+                    formSelector,
+                    fieldNames,
+                  });
+                }
+              } catch {
+                // Ignore non-JSON action refs
+              }
+            }
+          }
+        }
+      } catch {
+        // Ignore DOM scan failures
+      }
+
       let serverTiming = [];
       try {
         const navEntry = performance?.getEntriesByType?.('navigation')?.[0];
@@ -371,6 +533,10 @@ const getRawData = async (tabId) => {
           buildId,
           features: { images, fonts, scripts },
           serverTiming,
+          ...(bundler ? { bundler } : {}),
+          ...(ppr ? { ppr: true } : {}),
+          ...(reactCompiler ? { reactCompiler: true } : {}),
+          ...(domServerActions.length > 0 ? { domServerActions } : {}),
         },
         rawResources,
       };
@@ -502,7 +668,7 @@ const activateWorkspaceTab = async (explorerTabId, { tabId, data }) => {
 const handleOnIconClick = (clickedTab) =>
   handleIconClick(clickedTab, {
     inspectTab,
-    saveContext: setContext,
+    saveContext: saveContextAndTrack,
     createTab: (options) => browser.tabs.create(options),
     showToast: injectToast,
     queryTabs: (query) => browser.tabs.query(query),
@@ -521,12 +687,27 @@ const handleWorkspaceGetTabs = () =>
     getContext,
   });
 
-const handleRefreshTabData = (tabId) =>
-  refreshTabData(tabId, {
+const handleRefreshTabData = (tabId) => {
+  trackLiveTabId(tabId);
+  return refreshTabData(tabId, {
     getTab: (id) => browser.tabs.get(id),
     inspectTab,
-    saveContext: setContext,
+    saveContext: saveContextAndTrack,
   });
+};
+
+const handleLiveActionsGet = async (tabId) => {
+  trackLiveTabId(tabId);
+  return {
+    ok: true,
+    events: liveActionsTracker.getEvents(tabId),
+  };
+};
+
+const handleLiveActionsClear = async (tabId) => {
+  liveActionsTracker.clearEvents(tabId);
+  return { ok: true };
+};
 
 const handleCheckTabUpdates = (tabId, currentFingerprint) =>
   checkTabUpdates(tabId, currentFingerprint, {
@@ -556,6 +737,8 @@ const onTabActivated = (activeInfo) => {
 };
 
 const onTabRemoved = (removedTabId) => {
+  trackedLiveTabIds.delete(removedTabId);
+  liveActionsTracker.removeTab(removedTabId);
   handleTabRemoved(removedTabId, {
     queryTabs: (query) => browser.tabs.query(query),
     getExtensionBaseUrl: () => browser.runtime.getURL('index.html'),
@@ -677,6 +860,7 @@ const handleDisconnectMcpBridge = () =>
 
 const init = () => {
   try {
+    hydrateTrackedLiveTabs();
     browser.tabs.onUpdated.addListener(onTabUpdated);
     browser.tabs.onActivated.addListener(onTabActivated);
     browser.tabs.onRemoved.addListener(onTabRemoved);
@@ -689,11 +873,34 @@ const init = () => {
         onMcpConnect: handleConnectMcpBridge,
         onMcpDisconnect: handleDisconnectMcpBridge,
         onWorkspaceGetTabs: handleWorkspaceGetTabs,
+        onLiveActionsGet: handleLiveActionsGet,
+        onLiveActionsClear: handleLiveActionsClear,
         onE2eMessage: handleE2eMessage,
         runtimeId: browser.runtime?.id || null,
         extensionOrigin: browser.runtime?.getURL?.('') || null,
       })
     );
+
+    if (browser?.webRequest?.onBeforeRequest) {
+      const requestFilter = { urls: ['http://*/*', 'https://*/*'] };
+      browser.webRequest.onBeforeRequest.addListener(
+        liveActionsTracker.onBeforeRequest,
+        requestFilter,
+        ['requestBody']
+      );
+      browser.webRequest.onBeforeSendHeaders.addListener(
+        liveActionsTracker.onBeforeSendHeaders,
+        requestFilter,
+        ['requestHeaders']
+      );
+      browser.webRequest.onCompleted.addListener(liveActionsTracker.onCompleted, requestFilter, [
+        'responseHeaders',
+      ]);
+      browser.webRequest.onErrorOccurred.addListener(
+        liveActionsTracker.onErrorOccurred,
+        requestFilter
+      );
+    }
 
     if (FEATURE_FLAGS.MCP_BRIDGE && mcpClient) {
       // Strictly opt-in: only connect on startup when the user previously enabled the bridge with a token.

@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 import Drawer from './core/drawer/Drawer';
 import Portal from './core/portal/Portal';
@@ -107,13 +106,5 @@ function GuideDrawer({ open, onClose, isAppRouter = true, activeSection = null, 
     </Portal>
   );
 }
-
-GuideDrawer.propTypes = {
-  open: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  isAppRouter: PropTypes.bool,
-  activeSection: PropTypes.string,
-  scrollNonce: PropTypes.number,
-};
 
 export default GuideDrawer;

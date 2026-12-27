@@ -1,5 +1,3 @@
-import PropTypes from 'prop-types';
-
 import * as styles from './Message.module.css';
 
 function Message({ children }) {
@@ -9,9 +7,5 @@ function Message({ children }) {
     </div>
   );
 }
-
-Message.propTypes = {
-  children: PropTypes.any,
-};
 
 export default Message;

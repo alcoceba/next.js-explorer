@@ -23,8 +23,10 @@ jobs:
           node-version: 24
           cache: 'npm'
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run format:check
       - run: npm run lint
+      - run: npm run stylelint
       - run: npm test -- --ci --coverage
       - name: Run feedback-worker tests
         run: npm test --prefix packages/feedback-worker
@@ -32,6 +34,7 @@ jobs:
         run: npm ci --prefix packages/mcp-server && npm test --prefix packages/mcp-server
       - run: npm run build:chrome
       - run: npm run build:firefox
+      - run: npm run build-storybook
 
   e2e:
     runs-on: ubuntu-latest

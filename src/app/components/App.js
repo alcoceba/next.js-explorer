@@ -1,13 +1,7 @@
 import React from 'react';
 import browser from 'webextension-polyfill';
-import {
-  FEATURE_FLAGS,
-  FEEDBACK_TRIGGER_OPEN_COUNT,
-  MESSAGE_TYPE,
-  ROUTER,
-} from '../../helpers/constants';
+import { FEEDBACK_TRIGGER_OPEN_COUNT, MESSAGE_TYPE, ROUTER } from '../../helpers/constants';
 import { computeDataFingerprint } from '../../helpers/fingerprint';
-import { buildAiSummaryResult, formatTokenCount } from '../utils/aiSummary';
 import {
   getSingleTabBannerDismissed,
   getSingleTabMode,
@@ -93,6 +87,8 @@ const hasAppRouterChunks = (router, data) =>
 
 const UPDATE_CHECK_THROTTLE_MS = 1500;
 
+const MAX_SNAPSHOT_HISTORY = 10;
+
 const getSourceTabId = () => new URLSearchParams(window.location.search).get('id');
 
 const buildTabSummary = (tabId, rawAppData, { hasNewData = false } = {}) => {
@@ -141,6 +137,8 @@ function AppContent() {
   });
   const [autoOpenFeedback, setAutoOpenFeedback] = React.useState(false);
   const [baselineSnapshot, setBaselineSnapshot] = React.useState(null);
+  const [snapshotHistory, setSnapshotHistory] = React.useState([]);
+  const [liveEvents, setLiveEvents] = React.useState([]);
   const [currentSnapshotMeta, setCurrentSnapshotMeta] = React.useState(null);
   const [guideOpen, setGuideOpen] = React.useState(false);
   const [guideSection, setGuideSection] = React.useState(null);
@@ -214,17 +212,21 @@ function AppContent() {
           : jsonData;
 
       if (jsonData !== undefined && jsonData !== null) {
-        currentSnapshotRef.current = {
+        const snapshotEntry = {
+          id: `snap-${snapshotTimestamp}-${Math.random().toString(36).slice(2, 7)}`,
           router: rawAppData?.next?.router || ROUTER.Pages,
           data: jsonData,
           size: snapshotSize || 0,
           timestamp: snapshotTimestamp,
           url: snapshotUrl,
+          label: snapshotUrl || 'Snapshot',
         };
+        currentSnapshotRef.current = snapshotEntry;
         setCurrentSnapshotMeta({
           timestamp: snapshotTimestamp,
           url: snapshotUrl,
         });
+        setSnapshotHistory((prev) => [snapshotEntry, ...prev].slice(0, MAX_SNAPSHOT_HISTORY));
       }
 
       dispatch(
@@ -289,17 +291,41 @@ function AppContent() {
     await copyToClipboard(JSON.stringify(json));
   }, [json]);
 
-  const handleCopyAiSummary = React.useCallback(
-    async (summaryResult) => {
-      const result =
-        summaryResult && typeof summaryResult.markdown === 'string'
-          ? summaryResult
-          : buildAiSummaryResult({ appData, json, flightViewMode });
-      toastRef.current?.show(`AI context copied (${formatTokenCount(result.estimatedTokens)})!`);
-      await copyToClipboard(result.markdown);
-    },
-    [appData, json, flightViewMode]
-  );
+  const loadLiveEventsForTab = React.useCallback(async (tabId) => {
+    const sendMessage = browser?.runtime?.sendMessage;
+    if (!tabId || typeof sendMessage !== 'function') {
+      setLiveEvents([]);
+      return;
+    }
+    try {
+      const response = await sendMessage({
+        type: MESSAGE_TYPE.LIVE_ACTIONS_GET,
+        tabId: Number(tabId),
+      });
+      if (response?.ok && Array.isArray(response.events)) {
+        setLiveEvents(response.events);
+      } else {
+        setLiveEvents([]);
+      }
+    } catch {
+      setLiveEvents([]);
+    }
+  }, []);
+
+  const handleClearLiveEvents = React.useCallback(async () => {
+    const targetTabId = activeTabIdRef.current || getSourceTabId();
+    setLiveEvents([]);
+    const sendMessage = browser?.runtime?.sendMessage;
+    if (!targetTabId || typeof sendMessage !== 'function') return;
+    try {
+      await sendMessage({
+        type: MESSAGE_TYPE.LIVE_ACTIONS_CLEAR,
+        tabId: Number(targetTabId),
+      });
+    } catch {
+      // Ignore transient runtime messaging failures
+    }
+  }, []);
 
   const handleExport = React.useCallback((space) => exportJson(json, space), [json]);
 
@@ -390,6 +416,7 @@ function AppContent() {
       activeTabIdRef.current = nextKey;
       setActiveTabId(nextKey);
       replaceLocationTabId(nextKey);
+      loadLiveEventsForTab(nextKey);
 
       isPinnedBaselineRef.current = nextIsPinned;
       setBaselineSnapshot(nextBaseline);
@@ -412,7 +439,7 @@ function AppContent() {
         });
       }
     },
-    [applyRawAppData, persistCurrentTabState, upsertWorkspaceTab]
+    [applyRawAppData, loadLiveEventsForTab, persistCurrentTabState, upsertWorkspaceTab]
   );
 
   const handleSelectWorkspaceTab = React.useCallback(
@@ -529,6 +556,39 @@ function AppContent() {
     setBaselineSnapshot(null);
   }, []);
 
+  const handleSelectBaselineSnapshot = React.useCallback((snapshot) => {
+    if (!snapshot) return;
+    isPinnedBaselineRef.current = true;
+    setBaselineSnapshot({
+      ...snapshot,
+      label: snapshot.label || 'History snapshot',
+      isPinned: true,
+    });
+    toastRef.current?.show('Baseline snapshot selected!');
+  }, []);
+
+  const handleImportBaselineJson = React.useCallback((parsedData, filename) => {
+    if (!parsedData || typeof parsedData !== 'object') return;
+    const isFlightArray = Array.isArray(parsedData);
+    const extracted =
+      !isFlightArray && parsedData.props && typeof parsedData.props === 'object'
+        ? parsedData.props
+        : parsedData;
+    const importedSize = getObjSize(extracted) || 0;
+    isPinnedBaselineRef.current = true;
+    setBaselineSnapshot({
+      id: `imported-${Date.now()}`,
+      router: isFlightArray ? ROUTER.App : ROUTER.Pages,
+      data: extracted,
+      size: importedSize,
+      timestamp: Date.now(),
+      url: filename || 'imported.json',
+      label: `Imported (${filename || 'JSON'})`,
+      isPinned: true,
+    });
+    toastRef.current?.show(`Imported ${filename || 'JSON'} as baseline!`);
+  }, []);
+
   const handleTogglePath = React.useCallback(
     (path) => {
       dispatch(ToggleExpandedPath(path));
@@ -611,6 +671,9 @@ function AppContent() {
       if (initialTabId && rawAppData) {
         upsertWorkspaceTab(initialTabId, rawAppData, { hasNewData: false });
       }
+      if (initialTabId) {
+        loadLiveEventsForTab(initialTabId);
+      }
       setSingleTabModeState(Boolean(savedSingleTabMode));
       setSingleTabBannerDismissedState(Boolean(savedBannerDismissed));
       dispatch(SetIsInit(true));
@@ -624,7 +687,13 @@ function AppContent() {
     return () => {
       mounted = false;
     };
-  }, [applyRawAppData, dispatch, syncWorkspaceTabsFromBackground, upsertWorkspaceTab]);
+  }, [
+    applyRawAppData,
+    dispatch,
+    loadLiveEventsForTab,
+    syncWorkspaceTabsFromBackground,
+    upsertWorkspaceTab,
+  ]);
 
   React.useEffect(() => {
     const onMessage = browser?.runtime?.onMessage;
@@ -633,6 +702,23 @@ function AppContent() {
     const handleRuntimeMessage = (message) => {
       if (message?.type === MESSAGE_TYPE.WORKSPACE_ACTIVATE_TAB && message.tabId) {
         activateWorkspaceTabInApp(message.tabId, message.data || null);
+        return;
+      }
+
+      if (message?.type === MESSAGE_TYPE.LIVE_ACTION_CAPTURED && message.event) {
+        const incomingId = message.tabId ? String(message.tabId) : null;
+        const currentActiveId = activeTabIdRef.current || getSourceTabId();
+        if (incomingId && currentActiveId && incomingId === String(currentActiveId)) {
+          setLiveEvents((prev) => {
+            const idx = prev.findIndex((item) => item.id === message.event.id);
+            if (idx !== -1) {
+              const next = [...prev];
+              next[idx] = message.event;
+              return next;
+            }
+            return [message.event, ...prev].slice(0, 50);
+          });
+        }
         return;
       }
 
@@ -787,7 +873,6 @@ function AppContent() {
               onCopy={handleOnCopy}
               onCopyPath={handleOnCopyPath}
               onCopyJson={handleOnCopyJson}
-              onCopyAiSummary={FEATURE_FLAGS.AI_COPY ? handleCopyAiSummary : undefined}
               onExport={handleExport}
               expandedPaths={expandedPaths}
               onTogglePath={handleTogglePath}
@@ -799,9 +884,14 @@ function AppContent() {
               }
               onRowCountChange={setLineCount}
               baselineSnapshot={baselineSnapshot}
+              snapshotHistory={snapshotHistory}
               currentSnapshotMeta={currentSnapshotMeta}
+              liveEvents={liveEvents}
+              onClearLiveEvents={handleClearLiveEvents}
               onPinBaseline={handlePinBaseline}
               onClearBaseline={handleClearBaseline}
+              onSelectBaselineSnapshot={handleSelectBaselineSnapshot}
+              onImportBaselineJson={handleImportBaselineJson}
               onOpenGuide={handleOpenGuide}
             />
 

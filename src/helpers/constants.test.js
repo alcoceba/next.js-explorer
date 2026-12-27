@@ -79,7 +79,7 @@ describe('constants', () => {
     expect(MESSAGE_TYPE.MCP_CONNECT).toBe('mcp-connect');
     expect(MESSAGE_TYPE.MCP_DISCONNECT).toBe('mcp-disconnect');
     expect(MESSAGE_TYPE.MCP_STATUS_CHANGED).toBe('mcp-status-changed');
-    expect(FEATURE_FLAGS.AI_COPY).toBe(false);
-    expect(FEATURE_FLAGS.MCP_BRIDGE).toBe(false);
+    expect(FEATURE_FLAGS.MCP_BRIDGE).toBe(true);
+    expect(FEATURE_FLAGS).not.toHaveProperty('AI_COPY');
   });
 });

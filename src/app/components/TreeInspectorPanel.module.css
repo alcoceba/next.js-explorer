@@ -438,3 +438,250 @@
 .critical {
   background-color: var(--color-critical);
 }
+
+.treemapwrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.treemapbar {
+  display: flex;
+  width: 100%;
+  height: 22px;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-editor);
+  overflow: hidden;
+}
+
+.treemapseg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-basis: 0;
+  min-width: 10px;
+  height: 100%;
+  padding: 0 0.25rem;
+  border: none;
+  border-radius: 3px;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  overflow: hidden;
+  transition: opacity 0.15s ease;
+}
+
+.treemapseginteractive {
+  cursor: pointer;
+}
+
+.treemapseginteractive:hover,
+.treemapseginteractive:focus-visible {
+  opacity: 0.85;
+}
+
+.treemapseginteractive:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.treemaplabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.treemaptone0 {
+  background-color: var(--color-critical);
+}
+
+.treemaptone1 {
+  background-color: var(--color-warn);
+}
+
+.treemaptone2 {
+  background-color: var(--color-accent);
+}
+
+.treemaptone3 {
+  background-color: var(--color-primary);
+}
+
+.treemaptone4 {
+  background-color: var(--color-info);
+}
+
+.treemaptone5 {
+  background-color: var(--color-alert);
+}
+
+.treemaptoneother {
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text-muted);
+}
+
+.subtabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-editor);
+}
+
+.subtab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.subtab:hover {
+  color: var(--color-text);
+  background-color: var(--color-bg-tertiary);
+}
+
+.subtab:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+.subtabactive {
+  border-color: var(--color-border-strong);
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.subtabcount {
+  padding: 0.04rem 0.32rem;
+  border-radius: 9999px;
+  background-color: var(--color-bg-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--color-text-muted);
+}
+
+.modules {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.moduleentry {
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-editor);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boundaryitem {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-editor);
+}
+
+.boundarytop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.boundaryname {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boundarybtn {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.boundarybtn:hover .boundaryname,
+.boundarybtn:focus-visible .boundaryname {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.boundarybtn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.boundarybytes {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.boundaryprops {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boundarybar {
+  height: 3px;
+  border-radius: 9999px;
+  background-color: var(--color-bg-tertiary);
+  overflow: hidden;
+}
+
+.boundaryfill {
+  display: block;
+  height: 100%;
+  border-radius: 9999px;
+  background-color: var(--color-primary);
+}

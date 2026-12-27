@@ -1,5 +1,4 @@
 import React from 'react';
-import PropTypes from 'prop-types';
 import Portal from '../portal/Portal';
 import * as styles from './Modal.module.css';
 
@@ -30,11 +29,5 @@ function Modal({ open, onClose, children }) {
     </Portal>
   );
 }
-
-Modal.propTypes = {
-  open: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  children: PropTypes.node.isRequired,
-};
 
 export default Modal;
