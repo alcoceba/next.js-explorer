@@ -15,7 +15,12 @@ function RadioGroup({ options, value, onChange, label, name, ariaLabel, compact 
         aria-label={ariaLabel || label}
       >
         {options.map((option) => {
-          const buttonContent = <span className={styles.button}>{option.label}</span>;
+          const buttonContent = (
+            <span className={styles.button}>
+              {option.icon}
+              {option.label}
+            </span>
+          );
 
           const isChecked = value === option.value;
           return (

@@ -358,6 +358,17 @@
   color: var(--color-text);
 }
 
+.header-icon {
+  color: var(--color-accent);
+  flex-shrink: 0;
+}
+
+.section-icon {
+  color: var(--color-accent);
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+
 .count-pill {
   display: inline-flex;
   align-items: center;

@@ -298,6 +298,7 @@ function Header({
               trigger={
                 <button
                   type="button"
+                  data-tour="single-tab-switcher"
                   className={classNames(
                     styles['switcher-trigger'],
                     workspaceMenuOpen && styles['switcher-open']
@@ -541,6 +542,7 @@ function Header({
         {onOpenGuide && (
           <button
             type="button"
+            data-tour="guide"
             className={`${styles.guide} ${isGuideOpen ? styles.open : ''}`}
             onClick={onOpenGuide}
             aria-label="Guide"

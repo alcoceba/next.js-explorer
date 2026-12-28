@@ -106,11 +106,7 @@ describe('McpPopover (Zero-Config 1-Click Local Bridge)', () => {
     ]) {
       expect(screen.getByText(toolName)).toBeInTheDocument();
     }
-    expect(
-      screen.getByText(
-        '127.0.0.1 loopback only · Extension origin verified · Read-only · Never incognito'
-      )
-    ).toBeInTheDocument();
+    expect(screen.getByText('Read-only · Never incognito')).toBeInTheDocument();
 
     // Close via Escape and restore focus to trigger
     await user.keyboard('{Escape}');

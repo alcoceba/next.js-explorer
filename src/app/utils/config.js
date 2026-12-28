@@ -235,6 +235,25 @@ export const setSingleTabBannerDismissed = async (dismissed) => {
   return value;
 };
 
+export const getOnboardingCompleted = async () => {
+  const storage = browser?.storage?.local;
+  if (!storage?.get) {
+    return false;
+  }
+  const result = await storage.get('onboardingCompleted');
+  return Boolean(result?.onboardingCompleted);
+};
+
+export const setOnboardingCompleted = async (completed) => {
+  const value = Boolean(completed);
+  const storage = browser?.storage?.local;
+  if (!storage?.set) {
+    return value;
+  }
+  await storage.set({ onboardingCompleted: value });
+  return value;
+};
+
 export const SIDEBAR_TAB_IDS = ['tree', 'inspector', 'audit', 'network'];
 
 const VALID_SIDEBAR_TAB_SET = new Set(SIDEBAR_TAB_IDS);

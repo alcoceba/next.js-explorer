@@ -80,6 +80,23 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
   beforeAll(async () => {
     server = await startFixtureServer();
     browser = await launchBrowserWithExtension(browserName);
+
+    // Mark onboarding completed before the main suite so the first-run spotlight tour
+    // does not intercept clicks in unrelated E2E tests (the tour itself is tested explicitly).
+    const { page, previousExplorerUrls } = await openFixtureAndTrigger(
+      browser,
+      server.baseUrl,
+      '/pages-router'
+    );
+    const explorerPage = await waitForExplorerPage(browser, previousExplorerUrls);
+    await explorerPage.evaluate(async () => {
+      const storageApi = globalThis.browser?.storage || globalThis.chrome?.storage;
+      if (storageApi?.local?.set) {
+        await storageApi.local.set({ onboardingCompleted: true });
+      }
+    });
+    await explorerPage.close().catch(() => {});
+    await page.close().catch(() => {});
   });
 
   afterEach(async () => {
@@ -90,6 +107,9 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
           const storageApi = globalThis.browser?.storage || globalThis.chrome?.storage;
           if (!storageApi?.local?.remove) return false;
           await storageApi.local.remove(keys);
+          if (storageApi.local.set) {
+            await storageApi.local.set({ onboardingCompleted: true });
+          }
           return true;
         }, RESET_STORAGE_KEYS)
         .catch(() => false);
@@ -1417,6 +1437,39 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await clickByText(explorerPage, 'span', 'pageProps');
       await waitForText(explorerPage, '{ 3 keys }');
       await waitForText(explorerPage, '[ 3 items ]');
+    });
+
+    it('auto-opens the 4-step OnboardingTour on first visit, persists skip, and replays from footer', async () => {
+      const { page, previousExplorerUrls } = await openFixtureAndTrigger(
+        browser,
+        server.baseUrl,
+        '/app-router'
+      );
+      trackPage(page);
+      const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
+      await waitForText(explorerPage, 'Interactive Chunk Map').catch(() => {});
+
+      // Reset onboardingCompleted and reload to simulate first visit
+      await explorerPage.evaluate(async () => {
+        const storageApi = globalThis.browser?.storage || globalThis.chrome?.storage;
+        await storageApi?.local?.set?.({ onboardingCompleted: false });
+      });
+      await reloadExplorerPage(explorerPage);
+
+      await waitForText(explorerPage, 'Interactive Chunk Map');
+      await waitForText(explorerPage, '1 / 4');
+
+      await clickByText(explorerPage, 'button', 'Next');
+      await waitForText(explorerPage, 'Local MCP Bridge');
+      await waitForText(explorerPage, '2 / 4');
+
+      await clickByAriaLabel(explorerPage, 'Skip feature tour');
+      await waitForNoText(explorerPage, 'Local MCP Bridge');
+
+      // Replay anytime from footer Tour button
+      await clickByAriaLabel(explorerPage, 'Replay feature tour');
+      await waitForText(explorerPage, 'Interactive Chunk Map');
+      await clickByAriaLabel(explorerPage, 'Skip feature tour');
     });
   });
 });

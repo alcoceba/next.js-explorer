@@ -1,6 +1,17 @@
 import React from 'react';
 import { FEATURE_FLAGS } from '../../helpers/constants';
+import AuditIcon from '../icons/AuditIcon';
+import BookOpenIcon from '../icons/BookOpenIcon';
+import ChunkMapIcon from '../icons/ChunkMapIcon';
+import DiffIcon from '../icons/DiffIcon';
 import ExternalLinkIcon from '../icons/ExternalLinkIcon';
+import InfoIcon from '../icons/InfoIcon';
+import InspectorIcon from '../icons/InspectorIcon';
+import NetworkIcon from '../icons/NetworkIcon';
+import PanelRightIcon from '../icons/PanelRightIcon';
+import SizesIcon from '../icons/SizesIcon';
+import SparklesIcon from '../icons/SparklesIcon';
+import ToolsIcon from '../icons/ToolsIcon';
 import { classNames } from '../utils/classNames';
 
 import * as styles from './FlightHelp.module.css';
@@ -269,7 +280,7 @@ const SHORTCUT_TIPS = [
   {
     key: 'Single-Tab Mode',
     label:
-      'Optional mode (toggleable from the footer or header dropdown) to inspect all Next.js tabs inside one Explorer window',
+      'Enabled by default (toggleable from the footer or header dropdown) to inspect all Next.js tabs inside one Explorer window',
   },
 ];
 
@@ -344,6 +355,13 @@ const PAGES_GUIDE_SECTIONS = [
   { id: 'guide-shortcuts', label: 'Shortcuts' },
 ];
 
+const AUDIT_CATEGORY_CLASS = {
+  Security: 'cat-security',
+  Size: 'cat-size',
+  Performance: 'cat-performance',
+  Structure: 'cat-structure',
+};
+
 const resolveChipId = (sectionId, sections) => {
   if (!sectionId || typeof sectionId !== 'string') {
     return sections[0]?.id || null;
@@ -357,6 +375,23 @@ const resolveChipId = (sectionId, sections) => {
 const RSC_DOCS_URL =
   'https://nextjs.org/docs/app/building-your-application/rendering/server-components';
 const PAGES_DOCS_URL = 'https://nextjs.org/docs/pages/building-your-application/data-fetching';
+
+function SectionHeader({ icon: Icon, title, count, asHeading = true }) {
+  const HeadingTag = asHeading ? 'h3' : 'div';
+  return (
+    <div className={styles.sectionheader}>
+      <div className={styles.sectiontitlegroup}>
+        {Icon && (
+          <span className={styles.sectionicon} aria-hidden="true">
+            <Icon width="13" height="13" />
+          </span>
+        )}
+        <HeadingTag className={styles.heading}>{title}</HeadingTag>
+      </div>
+      {count && <span className={styles.countpill}>{count}</span>}
+    </div>
+  );
+}
 
 function FlightHelp({
   compact = false,
@@ -435,37 +470,40 @@ function FlightHelp({
 
       {isAppRouter ? (
         <>
-          <section id="guide-flight" className={styles.section}>
-            <div id="guide-views" className={classNames(styles.modes, styles.anchor)}>
-              <div className={styles.mode}>
-                <div className={styles.title}>Raw Flight</div>
-                <p className={styles.description}>
-                  Exact <code className={styles.code}>window.__next_f</code> wire chunks, IDs,
-                  module descriptors, and <code className={styles.code}>$L</code> refs — best for
-                  payload size &amp; serialization auditing.
-                </p>
-              </div>
+          <section id="guide-flight" className={styles.sectiongroup}>
+            <div id="guide-views" className={classNames(styles.card, styles.anchor)}>
+              <SectionHeader icon={PanelRightIcon} title="Explorer Views" count="3 modes" />
+              <div className={styles.modes}>
+                <div className={styles.mode}>
+                  <div className={styles.title}>Raw Flight</div>
+                  <p className={styles.description}>
+                    Exact <code className={styles.code}>window.__next_f</code> wire chunks, IDs,
+                    module descriptors, and <code className={styles.code}>$L</code> refs — best for
+                    payload size &amp; serialization auditing.
+                  </p>
+                </div>
 
-              <div className={styles.mode}>
-                <div className={styles.title}>Resolved</div>
-                <p className={styles.description}>
-                  Inlines <code className={styles.code}>$</code> cross-references into a readable
-                  nested tree of props and components.
-                </p>
-              </div>
+                <div className={styles.mode}>
+                  <div className={styles.title}>Resolved</div>
+                  <p className={styles.description}>
+                    Inlines <code className={styles.code}>$</code> cross-references into a readable
+                    nested tree of props and components.
+                  </p>
+                </div>
 
-              <div className={styles.mode}>
-                <div className={styles.title}>Chunk Map</div>
-                <p className={styles.description}>
-                  Interactive pipeline graph from Server Entry to Client UI and optional Browser JS
-                  bundles — click any card to inspect props and callers, or double-click to jump to
-                  Raw Flight JSON.
-                </p>
+                <div className={styles.mode}>
+                  <div className={styles.title}>Chunk Map</div>
+                  <p className={styles.description}>
+                    Interactive pipeline graph from Server Entry to Client UI and optional Browser
+                    JS bundles — click any card to inspect props and callers, or double-click to
+                    jump to Raw Flight JSON.
+                  </p>
+                </div>
               </div>
             </div>
 
-            <div id="guide-map" className={classNames(styles.legend, styles.anchor)}>
-              <h3 className={styles.heading}>Chunk Map</h3>
+            <div id="guide-map" className={classNames(styles.card, styles.anchor)}>
+              <SectionHeader icon={ChunkMapIcon} title="Chunk Map" count="4 stages" />
               <p className={styles.description}>
                 Visualizes how App Router RSC Flight chunks flow left-to-right across the{' '}
                 <code className={styles.code}>$L</code> Server → Client boundary. Click any card to
@@ -473,6 +511,7 @@ function FlightHelp({
                 breakdown, and loaded JS files), or double-click to jump straight to that chunk in{' '}
                 <strong>Raw Flight JSON</strong>.
               </p>
+              <div className={styles.sublabel}>Pipeline Stages</div>
               <dl className={styles.chunks}>
                 {CHUNK_MAP_SECTIONS.map(({ name, label }) => (
                   <div key={name} className={styles.chunk}>
@@ -483,6 +522,7 @@ function FlightHelp({
                   </div>
                 ))}
               </dl>
+              <div className={styles.sublabel}>View Filters</div>
               <dl className={styles.chunks}>
                 {CHUNK_MAP_VIEWS.map(({ name, label }) => (
                   <div key={name} className={styles.chunk}>
@@ -495,8 +535,12 @@ function FlightHelp({
               </dl>
             </div>
 
-            <div id="guide-tokens" className={classNames(styles.legend, styles.anchor)}>
-              <h3 className={styles.heading}>Flight Token Legend</h3>
+            <div id="guide-tokens" className={classNames(styles.card, styles.anchor)}>
+              <SectionHeader
+                icon={BookOpenIcon}
+                title="Flight Token Legend"
+                count={`${FLIGHT_TOKENS.length} tokens`}
+              />
               <dl className={styles.tokens}>
                 {FLIGHT_TOKENS.map(({ token, label }) => (
                   <div key={token} className={styles.item}>
@@ -510,8 +554,12 @@ function FlightHelp({
             </div>
           </section>
 
-          <section id="guide-chunks" className={styles.section}>
-            <h3 className={styles.heading}>Chunk Types</h3>
+          <section id="guide-chunks" className={styles.card}>
+            <SectionHeader
+              icon={InspectorIcon}
+              title="Chunk Types"
+              count={`${CHUNK_TYPES.length} types`}
+            />
             <dl className={styles.chunks}>
               {CHUNK_TYPES.map(({ type, label }) => (
                 <div key={type} className={styles.chunk}>
@@ -524,25 +572,27 @@ function FlightHelp({
             </dl>
           </section>
 
-          <section id="guide-modules" className={styles.section}>
-            <div className={styles.mode}>
-              <h3 className={styles.title}>Client Modules</h3>
-              <p className={styles.description}>
-                Unique <code className={styles.code}>&apos;use client&apos;</code> bundles
-                referenced by Server Components (extracted from{' '}
-                <code className={styles.code}>Instance</code> and{' '}
-                <code className={styles.code}>Module</code> chunks) that the browser downloads and
-                hydrates. Shown as bundler IDs in production or file paths in development.
-              </p>
-            </div>
+          <section id="guide-modules" className={styles.card}>
+            <SectionHeader icon={ToolsIcon} title="Client Modules" />
+            <p className={styles.description}>
+              Unique <code className={styles.code}>&apos;use client&apos;</code> bundles referenced
+              by Server Components (extracted from <code className={styles.code}>Instance</code> and{' '}
+              <code className={styles.code}>Module</code> chunks) that the browser downloads and
+              hydrates. Shown as bundler IDs in production or file paths in development.
+            </p>
           </section>
         </>
       ) : (
-        <section id="guide-pages" className={styles.section}>
-          <div className={styles.mode}>
-            <h3 className={styles.title}>
-              <code className={styles.code}>__NEXT_DATA__</code> Payload
-            </h3>
+        <section id="guide-pages" className={styles.sectiongroup}>
+          <div className={styles.card}>
+            <SectionHeader
+              icon={BookOpenIcon}
+              title={
+                <>
+                  <code className={styles.code}>__NEXT_DATA__</code> Payload
+                </>
+              }
+            />
             <p className={styles.description}>
               Server-serialized props and route metadata embedded in{' '}
               <code className={styles.code}>&lt;script id=&quot;__NEXT_DATA__&quot;&gt;</code> for
@@ -550,8 +600,12 @@ function FlightHelp({
             </p>
           </div>
 
-          <div className={styles.legend}>
-            <h3 className={styles.heading}>Rendering Strategies</h3>
+          <div className={styles.card}>
+            <SectionHeader
+              icon={InspectorIcon}
+              title="Rendering Strategies"
+              count={`${PAGES_STRATEGIES.length} modes`}
+            />
             <dl className={styles.chunks}>
               {PAGES_STRATEGIES.map(({ name, label }) => (
                 <div key={name} className={styles.chunk}>
@@ -564,8 +618,8 @@ function FlightHelp({
             </dl>
           </div>
 
-          <div className={styles.mode}>
-            <h3 className={styles.title}>128 KB Threshold</h3>
+          <div className={styles.card}>
+            <SectionHeader icon={SizesIcon} title="128 KB Threshold" />
             <p className={styles.description}>
               Next.js flags payloads above 128 KB because oversized JSON delays HTML download and
               hydration. Click any entry in <strong>Largest properties</strong> to jump straight to
@@ -575,8 +629,12 @@ function FlightHelp({
         </section>
       )}
 
-      <section id="guide-features" className={styles.section}>
-        <h3 className={styles.heading}>Build &amp; Features</h3>
+      <section id="guide-features" className={styles.card}>
+        <SectionHeader
+          icon={InfoIcon}
+          title="Build & Features"
+          count={`${FEATURE_CHECKS.length} checks`}
+        />
         <dl className={styles.chunks}>
           {FEATURE_CHECKS.map(({ name, label }) => (
             <div key={name} className={styles.chunk}>
@@ -589,21 +647,23 @@ function FlightHelp({
         </dl>
       </section>
 
-      <section id="guide-timing" className={styles.section}>
-        <div className={styles.mode}>
-          <h3 className={styles.title}>Server Timing</h3>
-          <p className={styles.description}>
-            Reads HTTP <code className={styles.code}>Server-Timing</code> response headers exposed
-            by the server, CDN, or middleware via{' '}
-            <code className={styles.code}>PerformanceNavigationTiming</code>.{' '}
-            <strong>None reported</strong> means the response did not include{' '}
-            <code className={styles.code}>Server-Timing</code> headers.
-          </p>
-        </div>
+      <section id="guide-timing" className={styles.card}>
+        <SectionHeader icon={NetworkIcon} title="Server Timing" />
+        <p className={styles.description}>
+          Reads HTTP <code className={styles.code}>Server-Timing</code> response headers exposed by
+          the server, CDN, or middleware via{' '}
+          <code className={styles.code}>PerformanceNavigationTiming</code>.{' '}
+          <strong>None reported</strong> means the response did not include{' '}
+          <code className={styles.code}>Server-Timing</code> headers.
+        </p>
       </section>
 
-      <section id="guide-audit" className={styles.section}>
-        <h3 className={styles.heading}>Payload Audit</h3>
+      <section id="guide-audit" className={styles.card}>
+        <SectionHeader
+          icon={AuditIcon}
+          title="Payload Audit"
+          count={`${AUDIT_RULES.length} rules`}
+        />
         <p className={styles.description}>
           Runs 100% locally in the <strong>Audit</strong> tab with 10 deterministic checkpoints (8
           on Pages Router, 10 on App Router) covering security, size, performance, and structure.
@@ -614,7 +674,14 @@ function FlightHelp({
             <div key={name} className={styles.auditrule}>
               <dt className={styles.auditruletitle}>
                 <code className={styles.auditrulebadge}>{name}</code>
-                <span className={styles.auditrulecat}>{category}</span>
+                <span
+                  className={classNames(
+                    styles.auditrulecat,
+                    styles[AUDIT_CATEGORY_CLASS[category]]
+                  )}
+                >
+                  {category}
+                </span>
               </dt>
               <dd className={styles.chunkdesc}>{label}</dd>
             </div>
@@ -622,60 +689,61 @@ function FlightHelp({
         </dl>
       </section>
 
-      <section id="guide-diff" className={styles.section}>
-        <div className={styles.mode}>
-          <h3 className={styles.title}>Snapshot Diff</h3>
-          <p className={styles.description}>
-            Compares your current payload against the previous snapshot saved automatically on{' '}
-            <strong>Refresh</strong>, or against a manual <strong>Pinned baseline</strong>. Shows
-            total byte delta plus added, changed, and removed keys or RSC Flight chunks — click any
-            added or changed entry to jump straight to it in the tree.
-          </p>
-        </div>
+      <section id="guide-diff" className={styles.card}>
+        <SectionHeader icon={DiffIcon} title="Snapshot Diff" />
+        <p className={styles.description}>
+          Compares your current payload against the previous snapshot saved automatically on{' '}
+          <strong>Refresh</strong>, or against a manual <strong>Pinned baseline</strong>. Shows
+          total byte delta plus added, changed, and removed keys or RSC Flight chunks — click any
+          added or changed entry to jump straight to it in the tree.
+        </p>
       </section>
 
-      <section id="guide-network" className={styles.section}>
-        <div className={styles.mode}>
-          <h3 className={styles.title}>Network &amp; Resource Timing</h3>
-          <p className={styles.description}>
-            Passively reads the browser&apos;s native{' '}
-            <code className={styles.code}>PerformanceResourceTiming</code> buffer (up to 250
-            prioritized <code className={styles.code}>fetch</code>/XHR calls and Next.js assets,
-            with zero extra permissions or monkey-patching). Click <strong>Refresh</strong> in the
-            header anytime to capture newly triggered calls too.
-          </p>
-          <p className={styles.description}>
-            Status badges: <strong>CACHE</strong> (local browser disk/memory/SW cache — 0 transfer
-            bytes or <code className={styles.code}>deliveryType: cache</code>),{' '}
-            <strong>CF HIT / CDN HIT</strong> (edge cache reported by{' '}
-            <code className={styles.code}>Server-Timing</code> headers such as Cloudflare{' '}
-            <code className={styles.code}>cfCacheStatus</code>), <strong>NET</strong> (fetched over
-            the network), and <strong>CORS</strong> (cross-origin resource without{' '}
-            <code className={styles.code}>Timing-Allow-Origin</code>). Protocol badges display the
-            negotiated transport such as <strong>HTTP/2</strong>, <strong>HTTP/3</strong>, or{' '}
-            <strong>HTTP/1.1</strong> when reported by the browser.
-          </p>
-        </div>
+      <section id="guide-network" className={styles.card}>
+        <SectionHeader icon={NetworkIcon} title="Network & Resource Timing" />
+        <p className={styles.description}>
+          Passively reads the browser&apos;s native{' '}
+          <code className={styles.code}>PerformanceResourceTiming</code> buffer (up to 250
+          prioritized <code className={styles.code}>fetch</code>/XHR calls and Next.js assets, with
+          zero extra permissions or monkey-patching). Click <strong>Refresh</strong> in the header
+          anytime to capture newly triggered calls too.
+        </p>
+        <p className={styles.description}>
+          Status badges: <span className={styles.inlinepill}>CACHE</span> (local browser
+          disk/memory/SW cache — 0 transfer bytes or{' '}
+          <code className={styles.code}>deliveryType: cache</code>),{' '}
+          <span className={styles.inlinepill}>CF HIT / CDN HIT</span> (edge cache reported by{' '}
+          <code className={styles.code}>Server-Timing</code> headers such as Cloudflare{' '}
+          <code className={styles.code}>cfCacheStatus</code>),{' '}
+          <span className={styles.inlinepill}>NET</span> (fetched over the network), and{' '}
+          <span className={styles.inlinepill}>CORS</span> (cross-origin resource without{' '}
+          <code className={styles.code}>Timing-Allow-Origin</code>). Protocol badges display the
+          negotiated transport such as <span className={styles.inlinepill}>HTTP/2</span>,{' '}
+          <span className={styles.inlinepill}>HTTP/3</span>, or{' '}
+          <span className={styles.inlinepill}>HTTP/1.1</span> when reported by the browser.
+        </p>
       </section>
 
       {FEATURE_FLAGS.MCP_BRIDGE && (
-        <section id="guide-mcp" className={styles.section}>
-          <h3 className={styles.heading}>Local MCP Bridge</h3>
-          <div className={styles.mode}>
-            <p className={styles.description}>
-              Opt-in, zero-config local AI integration over loopback{' '}
-              <code className={styles.code}>127.0.0.1</code> — strictly read-only, validated by
-              browser extension <code className={styles.code}>Origin</code> &amp;{' '}
-              <code className={styles.code}>Host</code> headers (no tokens to copy), and never
-              shares incognito/private tabs.
-            </p>
-            <p className={styles.description}>
-              Add the snippet from the header <strong>MCP</strong> button to Cursor, Claude Code,
-              Antigravity, or Windsurf once, then toggle the bridge on: your IDE spawns{' '}
-              <code className={styles.code}>npx -y nextjs-explorer-mcp@0.3.0</code> automatically
-              and shares it across multiple IDE windows.
-            </p>
-          </div>
+        <section id="guide-mcp" className={styles.card}>
+          <SectionHeader
+            icon={SparklesIcon}
+            title="Local MCP Bridge"
+            count={`${MCP_TOOLS.length} tools`}
+          />
+          <p className={styles.description}>
+            Opt-in, zero-config local AI integration over loopback{' '}
+            <code className={styles.code}>127.0.0.1</code> — strictly read-only, validated by
+            browser extension <code className={styles.code}>Origin</code> &amp;{' '}
+            <code className={styles.code}>Host</code> headers (no tokens to copy), and never shares
+            incognito/private tabs.
+          </p>
+          <p className={styles.description}>
+            Add the snippet from the header <strong>MCP</strong> button to Cursor, Claude Code,
+            Antigravity, or Windsurf once, then toggle the bridge on: your IDE spawns{' '}
+            <code className={styles.code}>npx -y nextjs-explorer-mcp@0.3.0</code> automatically and
+            shares it across multiple IDE windows.
+          </p>
           <dl className={styles.mcptools}>
             {MCP_TOOLS.map(({ name, label }) => (
               <div key={name} className={styles.mcptool}>
@@ -689,8 +757,12 @@ function FlightHelp({
         </section>
       )}
 
-      <section id="guide-shortcuts" className={styles.section}>
-        <h3 className={styles.heading}>Shortcuts &amp; Tips</h3>
+      <section id="guide-shortcuts" className={styles.card}>
+        <SectionHeader
+          icon={ToolsIcon}
+          title="Shortcuts & Tips"
+          count={`${SHORTCUT_TIPS.length} tips`}
+        />
         <dl className={styles.chunks}>
           {SHORTCUT_TIPS.map(({ key, label }) => (
             <div key={key} className={styles.chunk}>
@@ -705,7 +777,7 @@ function FlightHelp({
 
       <a className={styles.docs} href={docsUrl} target="_blank" rel="noreferrer">
         <span>{docsLabel}</span>
-        <ExternalLinkIcon width="12" height="12" />
+        <ExternalLinkIcon width="13" height="13" />
       </a>
     </div>
   );

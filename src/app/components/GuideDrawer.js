@@ -87,8 +87,11 @@ function GuideDrawer({ open, onClose, isAppRouter = true, activeSection = null, 
             closeLabel="Close Guide"
             headerContent={
               <div className={styles['drawer-header']}>
-                <BookOpenIcon width="15" height="15" className={styles.icon} />
+                <BookOpenIcon width="15" height="15" className={styles.icon} aria-hidden="true" />
                 <h2 className={styles['panel-title']}>Guide</h2>
+                <span className={styles['router-pill']}>
+                  {isAppRouter ? 'App Router' : 'Pages Router'}
+                </span>
               </div>
             }
           >

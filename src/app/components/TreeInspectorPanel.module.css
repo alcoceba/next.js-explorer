@@ -589,6 +589,10 @@
   list-style: none;
 }
 
+.moduleitem {
+  min-width: 0;
+}
+
 .moduleentry {
   padding: 0.4rem 0.55rem;
   border: 1px solid var(--color-border);
@@ -602,6 +606,55 @@
   text-overflow: ellipsis;
 }
 
+.modulebtn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-editor);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.modulebtn:hover,
+.modulebtn:focus-visible {
+  border-color: var(--color-accent);
+  background-color: var(--color-bg-tertiary);
+}
+
+.modulebtn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+.modulechevron {
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--color-text-muted);
+  transition:
+    color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.modulebtn:hover .modulechevron,
+.modulebtn:focus-visible .modulechevron {
+  color: var(--color-accent);
+  transform: translateX(1px);
+}
+
 .boundaryitem {
   display: flex;
   flex-direction: column;
@@ -612,16 +665,48 @@
   background-color: var(--color-bg-editor);
 }
 
+.boundarycard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-editor);
+  color: var(--color-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.boundarycard:hover,
+.boundarycard:focus-visible {
+  border-color: var(--color-accent);
+  background-color: var(--color-bg-tertiary);
+}
+
+.boundarycard:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
 .boundarytop {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  width: 100%;
   min-width: 0;
 }
 
 .boundaryname {
   display: block;
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--color-text);
@@ -630,29 +715,11 @@
   text-overflow: ellipsis;
 }
 
-.boundarybtn {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--color-text);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.boundarybtn:hover .boundaryname,
-.boundarybtn:focus-visible .boundaryname {
+.boundarycard:hover .boundaryname,
+.boundarycard:focus-visible .boundaryname,
+.modulebtn:hover .boundaryname,
+.modulebtn:focus-visible .boundaryname {
   color: var(--color-primary);
-  text-decoration: underline;
-}
-
-.boundarybtn:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-  border-radius: 2px;
 }
 
 .boundarybytes {

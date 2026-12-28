@@ -6,11 +6,13 @@ import {
   DEFAULT_FLIGHT_VIEW_MODE,
   DEFAULT_SINGLE_TAB_MODE,
   getFlightViewMode,
+  getOnboardingCompleted,
   getSingleTabBannerDismissed,
   getSingleTabMode,
   incrementOpenCount,
   sanitizeFlightViewMode,
   setFlightViewMode as persistFlightViewMode,
+  setOnboardingCompleted,
   setSingleTabBannerDismissed,
   setSingleTabMode,
 } from '../utils/config';
@@ -26,6 +28,7 @@ import GuideDrawer from './GuideDrawer';
 import Header from './Header';
 import Loading from './core/loading/Loading';
 import Message from './core/message/Message';
+import OnboardingTour from './OnboardingTour';
 import Portal from './core/portal/Portal';
 import Theme from './Theme';
 import Viewer from './Viewer';
@@ -147,6 +150,9 @@ function AppContent() {
   const [guideOpen, setGuideOpen] = React.useState(false);
   const [guideSection, setGuideSection] = React.useState(null);
   const [guideSectionNonce, setGuideSectionNonce] = React.useState(0);
+  const [tourOpen, setTourOpen] = React.useState(false);
+  const [onboardingLoaded, setOnboardingLoaded] = React.useState(false);
+  const [onboardingCompleted, setOnboardingCompletedState] = React.useState(true);
   const activeTabIdRef = React.useRef(getSourceTabId());
   const tabStoreRef = React.useRef(new Map());
   const baselineSnapshotRef = React.useRef(null);
@@ -631,13 +637,19 @@ function AppContent() {
       activeTabIdRef.current = initialTabId;
       setActiveTabId(initialTabId);
 
-      const [rawAppData, savedSingleTabMode, savedBannerDismissed, savedFlightViewMode] =
-        await Promise.all([
-          getContext(initialTabId),
-          getSingleTabMode().catch(() => DEFAULT_SINGLE_TAB_MODE),
-          getSingleTabBannerDismissed().catch(() => false),
-          getFlightViewMode().catch(() => DEFAULT_FLIGHT_VIEW_MODE),
-        ]);
+      const [
+        rawAppData,
+        savedSingleTabMode,
+        savedBannerDismissed,
+        savedFlightViewMode,
+        savedOnboardingCompleted,
+      ] = await Promise.all([
+        getContext(initialTabId),
+        getSingleTabMode().catch(() => DEFAULT_SINGLE_TAB_MODE),
+        getSingleTabBannerDismissed().catch(() => false),
+        getFlightViewMode().catch(() => DEFAULT_FLIGHT_VIEW_MODE),
+        getOnboardingCompleted().catch(() => true),
+      ]);
 
       if (!mounted) return;
       if (!hasUserChangedFlightViewRef.current) {
@@ -651,6 +663,8 @@ function AppContent() {
       }
       setSingleTabModeState(Boolean(savedSingleTabMode));
       setSingleTabBannerDismissedState(Boolean(savedBannerDismissed));
+      setOnboardingCompletedState(Boolean(savedOnboardingCompleted));
+      setOnboardingLoaded(true);
       dispatch(SetIsInit(true));
 
       if (savedSingleTabMode) {
@@ -786,7 +800,30 @@ function AppContent() {
     setGuideOpen(false);
   }, []);
 
+  const handleCloseTour = React.useCallback(() => {
+    setTourOpen(false);
+    setOnboardingCompletedState(true);
+    setOnboardingCompleted(true).catch(() => {});
+  }, []);
+
+  const handleStartTour = React.useCallback(() => {
+    setGuideOpen(false);
+    setTourOpen(true);
+  }, []);
+
   const isAppUnpackError = appData?.nextjsRouter === ROUTER.App && !json;
+
+  React.useEffect(() => {
+    if (!onboardingLoaded || onboardingCompleted || isAppUnpackError || !json) {
+      return undefined;
+    }
+
+    const timer = setTimeout(() => {
+      setTourOpen(true);
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [onboardingLoaded, onboardingCompleted, isAppUnpackError, json]);
 
   return (
     <div className={styles.shell}>
@@ -808,7 +845,7 @@ function AppContent() {
 
       <WorkspaceTabStrip
         singleTabMode={singleTabMode}
-        showOnboardingBanner={!singleTabMode && !singleTabBannerDismissed}
+        showOnboardingBanner={!singleTabMode && !singleTabBannerDismissed && !tourOpen}
         onToggleSingleTabMode={handleToggleSingleTabMode}
         onDismissOnboarding={handleDismissSingleTabBanner}
       />
@@ -858,15 +895,18 @@ function AppContent() {
         scrollNonce={guideSectionNonce}
       />
 
+      <OnboardingTour open={tourOpen} onClose={handleCloseTour} />
+
       <Footer
         lineCount={isAppUnpackError ? 0 : lineCount}
-        autoOpenFeedback={autoOpenFeedback}
+        autoOpenFeedback={autoOpenFeedback && !tourOpen}
         feedbackSubmitted={feedbackState.submitted}
         feedbackRating={feedbackState.rating}
         onFeedbackVote={handleFeedbackVote}
         onFeedbackDismiss={handleFeedbackDismiss}
         singleTabMode={singleTabMode}
         onToggleSingleTabMode={handleToggleSingleTabMode}
+        onStartTour={handleStartTour}
       />
     </div>
   );

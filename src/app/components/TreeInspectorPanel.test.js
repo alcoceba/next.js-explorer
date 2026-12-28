@@ -316,6 +316,11 @@ describe('TreeInspectorPanel Component', () => {
             content: ['./components/Checkout.js', ['c1'], 'Checkout'],
           },
           {
+            type: 'Module',
+            key: '2',
+            content: { id: './components/StandaloneWidget.js' },
+          },
+          {
             type: 'Data',
             key: '0',
             content: ['$', '$L1', null, { cartTotal: 199 }],
@@ -332,6 +337,17 @@ describe('TreeInspectorPanel Component', () => {
     await user.click(boundaryBtn);
     expect(onSelectHotspot).toHaveBeenCalledWith(
       expect.objectContaining({ label: './components/Checkout.js#Checkout' })
+    );
+
+    const standaloneBtn = screen.getByRole('button', { name: './components/StandaloneWidget.js' });
+    await user.click(standaloneBtn);
+    expect(onSelectHotspot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: '2',
+        index: 1,
+        label: './components/StandaloneWidget.js',
+        pathSegments: ['1'],
+      })
     );
 
     await user.click(screen.getByRole('button', { name: 'Learn about Client Modules' }));

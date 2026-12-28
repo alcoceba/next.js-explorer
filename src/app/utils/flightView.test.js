@@ -38,7 +38,13 @@ describe('flightView utilities', () => {
 
   describe('summarizeFlightData', () => {
     it('returns empty summary for invalid or empty inputs', () => {
-      const empty = { totalSize: 0, totalChunks: 0, countsByType: {}, clientModules: [] };
+      const empty = {
+        totalSize: 0,
+        totalChunks: 0,
+        countsByType: {},
+        clientModules: [],
+        clientModuleHotspots: {},
+      };
       expect(summarizeFlightData(null)).toEqual(empty);
       expect(summarizeFlightData(undefined)).toEqual(empty);
       expect(summarizeFlightData({})).toEqual(empty);

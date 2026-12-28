@@ -42,6 +42,7 @@ function Footer({
   onFeedbackDismiss,
   singleTabMode = false,
   onToggleSingleTabMode,
+  onStartTour,
 } = {}) {
   const contextValue = React.useContext(Context);
   const state = Array.isArray(contextValue) ? contextValue[0] : undefined;
@@ -97,9 +98,8 @@ function Footer({
           <>
             <button
               type="button"
-              className={`${styles['workspace-pill']} ${
-                singleTabMode ? styles['workspace-pill-active'] : ''
-              }`}
+              data-tour="single-tab"
+              className={styles['workspace-pill']}
               aria-pressed={singleTabMode}
               onClick={() => onToggleSingleTabMode(!singleTabMode)}
               title={
@@ -109,6 +109,22 @@ function Footer({
               }
             >
               {singleTabMode ? 'Single-Tab: On' : 'Single-Tab: Off'}
+            </button>
+            <span className={styles.divider} aria-hidden="true">
+              ·
+            </span>
+          </>
+        )}
+        {onStartTour && (
+          <>
+            <button
+              type="button"
+              className={styles['tour-pill']}
+              onClick={onStartTour}
+              title="Replay the quick feature tour"
+              aria-label="Replay feature tour"
+            >
+              Tour
             </button>
             <span className={styles.divider} aria-hidden="true">
               ·

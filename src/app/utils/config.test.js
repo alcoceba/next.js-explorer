@@ -404,4 +404,22 @@ describe('config utils', () => {
       expect(browser.storage.local.set).toHaveBeenCalledWith({ mapShowBundles: true });
     });
   });
+
+  describe('onboarding tour persistence', () => {
+    it('getOnboardingCompleted defaults to false and reads stored boolean', async () => {
+      await expect(config.getOnboardingCompleted()).resolves.toBe(false);
+      expect(browser.storage.local.get).toHaveBeenCalledWith('onboardingCompleted');
+
+      browser.storage.local.get.mockResolvedValueOnce({ onboardingCompleted: true });
+      await expect(config.getOnboardingCompleted()).resolves.toBe(true);
+    });
+
+    it('setOnboardingCompleted persists boolean onboardingCompleted to browser.storage.local', async () => {
+      await expect(config.setOnboardingCompleted(true)).resolves.toBe(true);
+      expect(browser.storage.local.set).toHaveBeenCalledWith({ onboardingCompleted: true });
+
+      await expect(config.setOnboardingCompleted(0)).resolves.toBe(false);
+      expect(browser.storage.local.set).toHaveBeenCalledWith({ onboardingCompleted: false });
+    });
+  });
 });

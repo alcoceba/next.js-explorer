@@ -194,4 +194,16 @@ describe('Footer Component (Status Bar)', () => {
     await user.click(onPill);
     expect(onToggleSingleTabMode).toHaveBeenCalledWith(false);
   });
+
+  it('should render Tour replay button when onStartTour is provided and call it on click', async () => {
+    const user = userEvent.setup();
+    const onStartTour = jest.fn();
+
+    render(<Footer onStartTour={onStartTour} />);
+
+    const tourButton = screen.getByRole('button', { name: 'Replay feature tour' });
+    expect(tourButton).toHaveTextContent('Tour');
+    await user.click(tourButton);
+    expect(onStartTour).toHaveBeenCalledTimes(1);
+  });
 });

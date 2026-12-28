@@ -374,7 +374,12 @@ function TreeInspectorPanel({
   return (
     <div className={styles.panel}>
       {isAppRouter && (
-        <div className={styles.subtabs} role="group" aria-label="Tree views">
+        <div
+          className={styles.subtabs}
+          role="group"
+          aria-label="Tree views"
+          data-tour="tree-subtabs"
+        >
           <button
             type="button"
             className={classNames(styles.subtab, activeView === 'payload' && styles.subtabactive)}
@@ -432,24 +437,15 @@ function TreeInspectorPanel({
                         )
                       )
                     : 0;
-                const canJump = Boolean(boundary.hotspot && onSelectHotspot);
-                return (
-                  <li key={boundary.moduleLabel} className={styles.boundaryitem}>
+                const jumpHotspot =
+                  boundary.hotspot ||
+                  flightSummary?.clientModuleHotspots?.[boundary.moduleLabel] ||
+                  null;
+                const canJump = Boolean(jumpHotspot && onSelectHotspot);
+                const cardBody = (
+                  <>
                     <div className={styles.boundarytop}>
-                      {canJump ? (
-                        <button
-                          type="button"
-                          className={styles.boundarybtn}
-                          onClick={() => onSelectHotspot(boundary.hotspot)}
-                          title={`Jump to ${boundary.moduleLabel} props in tree`}
-                        >
-                          <span className={styles.boundaryname}>{boundary.moduleLabel}</span>
-                        </button>
-                      ) : (
-                        <span className={styles.boundaryname} title={boundary.moduleLabel}>
-                          {boundary.moduleLabel}
-                        </span>
-                      )}
+                      <span className={styles.boundaryname}>{boundary.moduleLabel}</span>
                       <span className={styles.boundarybytes}>
                         {formatSize(boundary.totalPropsBytes)}
                         {boundary.count > 1 ? ` ×${boundary.count}` : ''}
@@ -464,6 +460,26 @@ function TreeInspectorPanel({
                     <div className={styles.boundarybar} aria-hidden="true">
                       <span className={styles.boundaryfill} style={{ width: `${pct}%` }} />
                     </div>
+                  </>
+                );
+
+                return (
+                  <li key={boundary.moduleLabel} className={styles.moduleitem}>
+                    {canJump ? (
+                      <button
+                        type="button"
+                        className={styles.boundarycard}
+                        onClick={() => onSelectHotspot(jumpHotspot)}
+                        aria-label={boundary.moduleLabel}
+                        title={`Jump to ${boundary.moduleLabel} props in tree`}
+                      >
+                        {cardBody}
+                      </button>
+                    ) : (
+                      <div className={styles.boundaryitem} title={boundary.moduleLabel}>
+                        {cardBody}
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -471,19 +487,61 @@ function TreeInspectorPanel({
                 .filter(
                   (mod) => !rscBoundarySummary.boundaries.some((item) => item.moduleLabel === mod)
                 )
-                .map((mod) => (
-                  <li key={mod} className={styles.moduleentry} title={mod}>
-                    {mod}
-                  </li>
-                ))}
+                .map((mod) => {
+                  const hotspot = flightSummary?.clientModuleHotspots?.[mod] || null;
+                  const canJump = Boolean(hotspot && onSelectHotspot);
+                  return (
+                    <li key={mod} className={styles.moduleitem}>
+                      {canJump ? (
+                        <button
+                          type="button"
+                          className={styles.modulebtn}
+                          onClick={() => onSelectHotspot(hotspot)}
+                          aria-label={mod}
+                          title={`Jump to ${mod} chunk in tree`}
+                        >
+                          <span className={styles.boundaryname}>{mod}</span>
+                          <span className={styles.modulechevron} aria-hidden="true">
+                            ›
+                          </span>
+                        </button>
+                      ) : (
+                        <div className={styles.moduleentry} title={mod}>
+                          {mod}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
             </ul>
           ) : flightSummary?.clientModules?.length > 0 ? (
             <ul className={styles.modules}>
-              {flightSummary.clientModules.map((mod) => (
-                <li key={mod} className={styles.moduleentry} title={mod}>
-                  {mod}
-                </li>
-              ))}
+              {flightSummary.clientModules.map((mod) => {
+                const hotspot = flightSummary?.clientModuleHotspots?.[mod] || null;
+                const canJump = Boolean(hotspot && onSelectHotspot);
+                return (
+                  <li key={mod} className={styles.moduleitem}>
+                    {canJump ? (
+                      <button
+                        type="button"
+                        className={styles.modulebtn}
+                        onClick={() => onSelectHotspot(hotspot)}
+                        aria-label={mod}
+                        title={`Jump to ${mod} chunk in tree`}
+                      >
+                        <span className={styles.boundaryname}>{mod}</span>
+                        <span className={styles.modulechevron} aria-hidden="true">
+                          ›
+                        </span>
+                      </button>
+                    ) : (
+                      <div className={styles.moduleentry} title={mod}>
+                        {mod}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <div className={styles.empty}>No client modules detected on this page.</div>

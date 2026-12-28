@@ -149,11 +149,13 @@ export function summarizeFlightData(chunks) {
       totalChunks: 0,
       countsByType: {},
       clientModules: [],
+      clientModuleHotspots: {},
     };
   }
 
   const countsMap = new Map();
   const moduleSet = new Set();
+  const clientModuleHotspots = {};
 
   for (let i = 0; i < chunks.length; i++) {
     const chunk = chunks[i];
@@ -162,6 +164,15 @@ export function summarizeFlightData(chunks) {
 
     const moduleLabel = extractModuleLabel(chunk);
     if (moduleLabel) {
+      if (!moduleSet.has(moduleLabel)) {
+        const key = chunk?.key !== undefined && chunk?.key !== null ? String(chunk.key) : String(i);
+        defineSafeProp(clientModuleHotspots, moduleLabel, {
+          key,
+          index: i,
+          label: moduleLabel,
+          pathSegments: [String(i)],
+        });
+      }
       moduleSet.add(moduleLabel);
     }
   }
@@ -176,6 +187,7 @@ export function summarizeFlightData(chunks) {
     totalChunks: chunks.length,
     countsByType,
     clientModules: Array.from(moduleSet),
+    clientModuleHotspots,
   };
 }
 

@@ -64,6 +64,8 @@ jest.mock('../utils/config', () => {
     setFlightViewMode: jest.fn().mockResolvedValue('raw'),
     getSingleTabMode: jest.fn().mockResolvedValue(true),
     setSingleTabMode: jest.fn().mockResolvedValue(true),
+    getOnboardingCompleted: jest.fn().mockResolvedValue(true),
+    setOnboardingCompleted: jest.fn().mockResolvedValue(true),
   };
 });
 
@@ -905,5 +907,29 @@ describe('App Component', () => {
 
     await user.click(screen.getByRole('radio', { name: /Resolved/i }));
     expect(config.setFlightViewMode).toHaveBeenCalledWith('resolved');
+  });
+
+  describe('onboarding tour', () => {
+    it('auto-opens on first visit, persists completion on skip, and can be replayed from footer', async () => {
+      const user = userEvent.setup();
+      config.getOnboardingCompleted.mockResolvedValueOnce(false);
+
+      render(<App />);
+
+      await waitFor(() => {
+        expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Local MCP Bridge')).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('button', { name: /skip feature tour/i }));
+      expect(config.setOnboardingCompleted).toHaveBeenCalledWith(true);
+      expect(screen.queryByText('Local MCP Bridge')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Replay feature tour' }));
+      expect(screen.getByText('Local MCP Bridge')).toBeInTheDocument();
+    });
   });
 });

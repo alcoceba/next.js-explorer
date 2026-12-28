@@ -421,9 +421,11 @@ export const handleMcpConnect = async (rawConfig, { mcpClient, setMcpConfig }) =
       enabled: true,
       port: status.port,
     });
+    const latestStatus =
+      (typeof mcpClient.getStatus === 'function' && mcpClient.getStatus()) || status;
     return {
       ok: true,
-      ...status,
+      ...latestStatus,
     };
   } catch (err) {
     return {

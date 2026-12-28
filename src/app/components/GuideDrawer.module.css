@@ -69,6 +69,21 @@
   white-space: nowrap;
 }
 
+.router-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 0.45rem;
+  border: 1px solid var(--color-accent-border);
+  border-radius: 9999px;
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 .content {
   display: flex;
   flex-direction: column;

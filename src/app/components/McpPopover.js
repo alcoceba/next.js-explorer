@@ -3,7 +3,12 @@ import browser from 'webextension-polyfill';
 import { DEFAULT_MCP_PORT, MESSAGE_TYPE } from '../../helpers/constants';
 import CheckIcon from '../icons/CheckIcon';
 import CopyIcon from '../icons/CopyIcon';
+import NetworkIcon from '../icons/NetworkIcon';
+import PanelRightIcon from '../icons/PanelRightIcon';
 import RefreshIcon from '../icons/RefreshIcon';
+import SearchIcon from '../icons/SearchIcon';
+import SparklesIcon from '../icons/SparklesIcon';
+import ToolsIcon from '../icons/ToolsIcon';
 import { getMcpConfig } from '../utils/config';
 import { copyToClipboard } from '../utils/copy';
 import Drawer from './core/drawer/Drawer';
@@ -526,6 +531,7 @@ function McpPopover() {
       <button
         ref={triggerRef}
         type="button"
+        data-tour="mcp"
         className={`${styles.trigger} ${status === 'connected' ? styles['trigger-connected'] : ''} ${open ? styles.open : ''}`}
         data-status={status}
         onClick={() => setOpen((prev) => !prev)}
@@ -565,6 +571,12 @@ function McpPopover() {
                 headerContent={
                   <div className={styles['drawer-header']}>
                     <div className={styles['section-title-group']}>
+                      <SparklesIcon
+                        width="15"
+                        height="15"
+                        className={styles['header-icon']}
+                        aria-hidden="true"
+                      />
                       <h2 className={styles['panel-title']}>Local MCP Bridge</h2>
                       <span className={`${styles.badge} ${badgeStatusClass}`}>
                         <span className={`${styles.dot} ${dotStatusClass}`} aria-hidden="true" />
@@ -607,10 +619,10 @@ function McpPopover() {
                         <code className={styles['connected-addr']}>127.0.0.1:{activePort}</code>
                         <span className={styles['connected-sub']}>
                           {status === 'connected'
-                            ? 'Zero-config · Multi-IDE · Read-only'
+                            ? 'Multi-IDE · Read-only'
                             : enabled
                               ? 'Waiting for your AI IDE to start nextjs-explorer-mcp…'
-                              : 'Toggle on to connect your local AI IDE (zero tokens)'}
+                              : 'Toggle on to connect your local AI IDE'}
                         </span>
                       </div>
                       <div className={styles['connected-actions']}>
@@ -642,6 +654,12 @@ function McpPopover() {
                       <section className={styles.card} aria-labelledby="mcp-shared-tabs-heading">
                         <div className={styles['section-header']}>
                           <div className={styles['section-title-group']}>
+                            <PanelRightIcon
+                              width="13"
+                              height="13"
+                              className={styles['section-icon']}
+                              aria-hidden="true"
+                            />
                             <h3 id="mcp-shared-tabs-heading" className={styles['section-title']}>
                               Shared Tabs
                             </h3>
@@ -669,9 +687,17 @@ function McpPopover() {
 
                       <section className={styles.card} aria-labelledby="mcp-prompts-heading">
                         <div className={styles['section-header']}>
-                          <h3 id="mcp-prompts-heading" className={styles['section-title']}>
-                            Try asking your AI
-                          </h3>
+                          <div className={styles['section-title-group']}>
+                            <SparklesIcon
+                              width="13"
+                              height="13"
+                              className={styles['section-icon']}
+                              aria-hidden="true"
+                            />
+                            <h3 id="mcp-prompts-heading" className={styles['section-title']}>
+                              Try asking your AI
+                            </h3>
+                          </div>
                           <span className={styles['count-pill']}>Click to copy</span>
                         </div>
                         {renderPromptsList()}
@@ -683,6 +709,12 @@ function McpPopover() {
                             <span className={styles.chevron} aria-hidden="true">
                               ▸
                             </span>
+                            <ToolsIcon
+                              width="13"
+                              height="13"
+                              className={styles['section-icon']}
+                              aria-hidden="true"
+                            />
                             <span>IDE Setup Config</span>
                           </span>
                           <span className={styles['count-pill']}>{SETUP_TABS.length} clients</span>
@@ -694,10 +726,17 @@ function McpPopover() {
                     <>
                       <section className={styles.card} aria-labelledby="mcp-setup-heading">
                         <div className={styles['section-header']}>
-                          <h3 id="mcp-setup-heading" className={styles['section-title']}>
-                            Add to your AI agent (once)
-                          </h3>
-                          <span className={styles['count-pill']}>Zero secrets</span>
+                          <div className={styles['section-title-group']}>
+                            <ToolsIcon
+                              width="13"
+                              height="13"
+                              className={styles['section-icon']}
+                              aria-hidden="true"
+                            />
+                            <h3 id="mcp-setup-heading" className={styles['section-title']}>
+                              Add to your AI agent (once)
+                            </h3>
+                          </div>
                         </div>
                         <p className={styles['step-sub']}>
                           Your IDE launches the local bridge automatically and shares it across
@@ -713,6 +752,12 @@ function McpPopover() {
                               <span className={styles.chevron} aria-hidden="true">
                                 ▸
                               </span>
+                              <PanelRightIcon
+                                width="13"
+                                height="13"
+                                className={styles['section-icon']}
+                                aria-hidden="true"
+                              />
                               <span>Ready to Share</span>
                             </span>
                             <span className={styles['count-pill']}>
@@ -729,6 +774,12 @@ function McpPopover() {
                             <span className={styles.chevron} aria-hidden="true">
                               ▸
                             </span>
+                            <SparklesIcon
+                              width="13"
+                              height="13"
+                              className={styles['section-icon']}
+                              aria-hidden="true"
+                            />
                             <span>Once connected, try asking…</span>
                           </span>
                           <span className={styles['count-pill']}>
@@ -746,6 +797,12 @@ function McpPopover() {
                         <span className={styles.chevron} aria-hidden="true">
                           ▸
                         </span>
+                        <SearchIcon
+                          width="13"
+                          height="13"
+                          className={styles['section-icon']}
+                          aria-hidden="true"
+                        />
                         <span>What can the AI read?</span>
                       </span>
                       <span className={styles['count-pill']}>{MCP_TOOLS.length} tools</span>
@@ -769,6 +826,12 @@ function McpPopover() {
                         <span className={styles.chevron} aria-hidden="true">
                           ▸
                         </span>
+                        <NetworkIcon
+                          width="13"
+                          height="13"
+                          className={styles['section-icon']}
+                          aria-hidden="true"
+                        />
                         <span>Advanced (Custom Port)</span>
                       </span>
                       <span className={styles['count-pill']}>{activePort}</span>
@@ -805,10 +868,7 @@ function McpPopover() {
                     </div>
                   </details>
 
-                  <p className={styles.privacy}>
-                    127.0.0.1 loopback only · Extension origin verified · Read-only · Never
-                    incognito
-                  </p>
+                  <p className={styles.privacy}>Read-only · Never incognito</p>
                 </div>
               </Drawer>
             </div>

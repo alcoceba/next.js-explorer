@@ -16,6 +16,7 @@ import RadioGroup from './core/radio-group/RadioGroup';
 import Search from './core/search';
 import AuditIcon from '../icons/AuditIcon';
 import CheckIcon from '../icons/CheckIcon';
+import ChunkMapIcon from '../icons/ChunkMapIcon';
 import InspectorIcon from '../icons/InspectorIcon';
 import NetworkIcon from '../icons/NetworkIcon';
 import SizesIcon from '../icons/SizesIcon';
@@ -66,6 +67,7 @@ const FLIGHT_VIEW_OPTIONS = [
   {
     value: 'map',
     label: 'Chunk Map',
+    icon: <ChunkMapIcon width="13" height="13" />,
     tooltip: 'Interactive RSC chunk, client boundary, and JS bundle map',
   },
 ];
@@ -792,7 +794,7 @@ function Viewer({
         <div className={styles.main}>
           {!isEmpty && (
             <div className={styles.controls}>
-              <div className={styles.search}>
+              <div className={styles.search} data-tour="search">
                 <Search
                   ref={searchInputRef}
                   value={searchTerm}
@@ -818,7 +820,7 @@ function Viewer({
                 />
               </div>
               {showFlightViewToggle && (
-                <div className={styles.toggle}>
+                <div className={styles.toggle} data-tour="flight-mode">
                   <RadioGroup
                     options={FLIGHT_VIEW_OPTIONS}
                     value={flightViewMode}
@@ -895,7 +897,7 @@ function Viewer({
             open
             title={inspectorTitle}
             headerContent={
-              <div className={styles.tabsheader}>
+              <div className={styles.tabsheader} data-tour="sidebar-tabs">
                 <div
                   role="tablist"
                   aria-label="Inspector views"
