@@ -88,11 +88,11 @@ A comprehensive Jest unit test suite and a cross-browser Puppeteer E2E suite (Ch
 
 - **`src/app/`**: Main explorer UI. Contains:
   - **components/core/**: Atomic UI components (buttons, inputs, modals, tooltips, drawer, popover, virtualized JSON viewer, etc.) for building reusable interface elements.
-  - **components/**: Composite components that orchestrate core atoms and icons for feature-specific UI (`App`, `Header`, `Footer`, `ControlBar`, `Viewer`, `PageInfo`, `TreeInspectorPanel`, `AuditPanel`, `DiffPanel`, `ResourcesPanel`, `GuideDrawer`, `FlightHelp`, `McpPopover`, `WorkspaceTabStrip`, `ValuePreviewModal`, `ShortcutsModal`, `FeedbackWidget`).
+  - **components/**: Composite components that orchestrate core atoms and icons for feature-specific UI (`App`, `Header`, `Footer`, `ControlBar`, `Viewer`, `ChunkMap`, `ChunkNodeInspector`, `PageInfo`, `TreeInspectorPanel`, `AuditPanel`, `DiffPanel`, `ResourcesPanel`, `GuideDrawer`, `FlightHelp`, `McpPopover`, `OnboardingTour`, `WorkspaceTabStrip`, `ValuePreviewModal`, `ShortcutsModal`, `FeedbackWidget`).
   - **icons/**: All toolbar and UI icons in SVG format (18x18), used for actions and status indicators throughout the app.
   - **context/**: State management using React Context API. Extend context here for new global state or actions.
   - **hooks/**: Custom React hooks for encapsulating reusable logic.
-  - **utils/**: App-specific utility functions (`flightView`, `payloadAudit` + `audit/helpers`, `auditReport`, `snapshotDiff`, `valuePreview`, `object`, `config`, `context`, `copy`, `feedback`).
+  - **utils/**: App-specific utility functions (`flightView`, `chunkGraph`, `payloadAudit` + `audit/helpers`, `auditReport`, `snapshotDiff`, `valuePreview`, `object`, `config`, `context`, `copy`, `feedback`).
 
 - **`packages/`**: Companion workspace packages:
   - **`packages/mcp-server/`**: Local read-only MCP CLI server (`nextjs-explorer-mcp`) using `@modelcontextprotocol/server` v2 + HMAC-authenticated loopback WebSocket.
@@ -134,16 +134,17 @@ All core components are documented in Storybook - run `npm run storybook` to bro
 Components combining atoms and providing feature-specific functionality:
 
 - **Header** - Navigation with title, version info, Single-Tab switcher, Local MCP Bridge trigger, Refresh, Guide toggle, and Theme selector
-- **Footer** - Footer section with line count, Single-Tab toggle, and anonymous feedback popover
+- **Footer** - Footer section with line count, Single-Tab toggle, Onboarding Tour replay pill, and anonymous feedback popover
 - **ControlBar** - Customizable pinnable toolbar controls (refresh, sort, show/hide sizes, collapse, expand, copy JSON, export options)
-- **Viewer** - Main split layout hosting virtualized `FlatTree`, search/regex bar, customizable sidebar tabs (`Inspector`, `Tree`, `Audit`, `Diff`, `Network`), `ValuePreviewModal`, and `ShortcutsModal`
-- **PageInfo** - Displays Next.js metadata, Build & Features (bundler, PPR, Server Timing), Flight Chunk Breakdown, Client Modules / RSC Boundaries with prop weights, and passive Server Actions
-- **TreeInspectorPanel** - Interactive proportional treemap bar + recursive payload weight drill-down
+- **Viewer** - Main split layout hosting virtualized `FlatTree`, interactive `ChunkMap` + `ChunkNodeInspector`, search/regex bar, customizable sidebar tabs (`Tree`, `Summary` [Page Info + Diff], `Audit`, `Network`), `ValuePreviewModal`, and `ShortcutsModal`
+- **PageInfo** - Displays Next.js metadata, Build & Features (bundler, PPR, Server Timing), and Flight Chunk Breakdown
+- **TreeInspectorPanel** - Interactive proportional treemap bar + recursive payload weight drill-down (`Payload`) and 100% clickable RSC Client Modules (`Client Modules`)
 - **AuditPanel** - 10-rule Payload Audit with click-to-jump and Markdown report copy/export
 - **DiffPanel** - Snapshot Diff with pin baseline, session history picker, and imported JSON comparison
 - **ResourcesPanel** - Passive `PerformanceResourceTiming` waterfall
-- **GuideDrawer / FlightHelp** - Reference guide for Flight protocol, audit rules, diff, network, MCP, and shortcuts
-- **McpPopover** - Opt-in Local MCP Bridge connection settings and IDE configuration snippets
+- **GuideDrawer / FlightHelp** - Card-based reference guide for Flight protocol, Chunk Map, audit rules, diff, network, MCP, and shortcuts
+- **McpPopover** - Opt-in Local MCP Bridge connection drawer and IDE configuration snippets
+- **OnboardingTour** - First-run spotlight tour (Chunk Map, MCP, Payload/Client Modules, Single-Tab) replayable from the footer
 
 #### Root/Layout Components
 
