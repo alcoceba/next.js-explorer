@@ -1,13 +1,11 @@
 import { ROUTER } from '../../helpers/constants';
 import { clearSnapshotHistory, handleIconClick, refreshTabData } from './handlers';
 import {
-  AUTH_HANDSHAKE_TIMEOUT_MS,
-  MCP_AUTH_PROTOCOL_VERSION,
-  MCP_CLOSE_CODE_RATE_LIMITED,
-  MCP_CLOSE_CODE_UNAUTHORIZED,
+  HELLO_HANDSHAKE_TIMEOUT_MS,
+  MCP_BRIDGE_CLIENT_ID,
+  MCP_BRIDGE_PROTOCOL_VERSION,
+  MCP_CLOSE_CODE_PROTOCOL_ERROR,
   MCP_STATUS,
-  computeClientAuthHmac,
-  computeServerAuthHmac,
   computeSnapshotDiff,
   createMcpBridgeClient,
   isPotentiallyUnsafeRegex,
@@ -18,8 +16,6 @@ import {
   validateLoopbackEndpoint,
 } from './mcpClient';
 
-const VALID_TEST_TOKEN = 'a'.repeat(64);
-const TEST_SERVER_NONCE = 'b'.repeat(64);
 const realSetTimeout = globalThis.setTimeout;
 
 const flushMicrotasks = async () => {
@@ -36,28 +32,18 @@ const waitForCondition = async (predicate, timeoutMs = 1000) => {
   }
 };
 
-const completeMutualHandshake = async (ws, token = VALID_TEST_TOKEN) => {
+const completeHandshake = async (ws) => {
   ws.emitOpen();
-  ws.emitMessage({
-    type: 'auth_challenge',
-    version: MCP_AUTH_PROTOCOL_VERSION,
-    serverNonce: TEST_SERVER_NONCE,
-  });
   await waitForCondition(() => ws.sent.length >= 1);
-  const authResponse = ws.sent[0];
-  const serverHmac = await computeServerAuthHmac(
-    token,
-    authResponse.clientNonce,
-    TEST_SERVER_NONCE
-  );
+  const hello = ws.sent[0];
   ws.emitMessage({
-    type: 'auth_ok',
+    type: 'welcome',
     ok: true,
-    version: MCP_AUTH_PROTOCOL_VERSION,
-    serverHmac,
+    version: MCP_BRIDGE_PROTOCOL_VERSION,
+    serverVersion: '0.3.0',
   });
   await flushMicrotasks();
-  return authResponse;
+  return hello;
 };
 
 const EXTENSION_BASE_URL = 'chrome-extension://test-ext/index.html';
@@ -207,7 +193,7 @@ describe('mcpClient helpers', () => {
     expect(validateLoopbackEndpoint({ host: '127.0.0.1', port: 19372 })).toEqual({
       host: '127.0.0.1',
       port: 19372,
-      url: 'ws://127.0.0.1:19372',
+      url: 'ws://127.0.0.1:19372/bridge',
     });
 
     expect(() => validateLoopbackEndpoint({ host: 'localhost', port: 19372 })).toThrow(
@@ -405,152 +391,85 @@ describe('createMcpBridgeClient', () => {
       status: MCP_STATUS.DISCONNECTED,
       enabled: false,
       port: 19372,
-      hasToken: false,
       error: null,
     });
     expect(FakeWebSocket.instances).toHaveLength(0);
     expect(jest.getTimerCount()).toBe(0);
   });
 
-  it('rejects non-loopback hosts, invalid ports, empty tokens, and invalid token formats without opening a socket', () => {
+  it('rejects non-loopback hosts and invalid ports without opening a socket', () => {
     const { client } = createTestClient();
 
-    expect(() =>
-      client.connect({ host: 'evil.example', port: 19372, token: VALID_TEST_TOKEN })
-    ).toThrow(/non-loopback/i);
-    expect(() => client.connect({ port: 99999, token: VALID_TEST_TOKEN })).toThrow(/Invalid port/i);
-    expect(() => client.connect({ port: 19372, token: '   ' })).toThrow(/token is required/i);
-    expect(() => client.connect({ port: 19372, token: 'short' })).toThrow(/Invalid pairing token/i);
-    expect(() => client.connect({ port: 19372, token: 'bad;token$(evil)123456' })).toThrow(
-      /Invalid pairing token/i
-    );
+    expect(() => client.connect({ host: 'evil.example', port: 19372 })).toThrow(/non-loopback/i);
+    expect(() => client.connect({ port: 99999 })).toThrow(/Invalid port/i);
 
     expect(FakeWebSocket.instances).toHaveLength(0);
     expect(client.getStatus().enabled).toBe(false);
     expect(client.getStatus().status).toBe(MCP_STATUS.DISCONNECTED);
   });
 
-  it('authenticates via mutual HMAC-SHA256 challenge-response without ever sending raw token', async () => {
+  it('completes zero-token v3 hello/welcome handshake and responds to MV3 keepalive pings', async () => {
     const { client } = createTestClient();
 
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     expect(FakeWebSocket.instances).toHaveLength(1);
     const ws = FakeWebSocket.instances[0];
-    expect(ws.url).toBe('ws://127.0.0.1:19372');
+    expect(ws.url).toBe('ws://127.0.0.1:19372/bridge');
     expect(client.getStatus().status).toBe(MCP_STATUS.CONNECTING);
 
-    // Must NOT send token on open before server challenge
     ws.emitOpen();
-    expect(ws.sent).toEqual([]);
+    expect(ws.sent).toEqual([
+      {
+        type: 'hello',
+        client: MCP_BRIDGE_CLIENT_ID,
+        version: MCP_BRIDGE_PROTOCOL_VERSION,
+        extensionVersion: '2.1.0',
+        browser: 'chrome',
+      },
+    ]);
 
-    // RPC messages arriving before mutual auth_ok must be ignored
-    ws.emitMessage({ id: 'pre-auth', method: 'nextjs_explorer_list_tabs', params: {} });
+    // RPC messages arriving before welcome must be ignored
+    ws.emitMessage({ id: 'pre-hello', method: 'nextjs_explorer_list_tabs', params: {} });
     await flushMicrotasks();
-    expect(ws.sent).toHaveLength(0);
-
-    // Server sends challenge
-    ws.emitMessage({
-      type: 'auth_challenge',
-      version: MCP_AUTH_PROTOCOL_VERSION,
-      serverNonce: TEST_SERVER_NONCE,
-    });
-    await waitForCondition(() => ws.sent.length >= 1);
-
     expect(ws.sent).toHaveLength(1);
-    const authResponse = ws.sent[0];
-    expect(authResponse.type).toBe('auth_response');
-    expect(authResponse.version).toBe(MCP_AUTH_PROTOCOL_VERSION);
-    expect(authResponse.token).toBeUndefined();
-    expect(authResponse.extensionVersion).toBe('2.1.0');
-    expect(authResponse.browser).toBe('chrome');
-    expect(authResponse.hmac).toBe(
-      await computeClientAuthHmac(VALID_TEST_TOKEN, TEST_SERVER_NONCE, authResponse.clientNonce)
-    );
-    expect(client.getStatus().status).toBe(MCP_STATUS.CONNECTING);
 
-    // Server proves knowledge via serverHmac
-    const serverHmac = await computeServerAuthHmac(
-      VALID_TEST_TOKEN,
-      authResponse.clientNonce,
-      TEST_SERVER_NONCE
-    );
     ws.emitMessage({
-      type: 'auth_ok',
+      type: 'welcome',
       ok: true,
-      version: MCP_AUTH_PROTOCOL_VERSION,
-      serverHmac,
+      version: MCP_BRIDGE_PROTOCOL_VERSION,
+      serverVersion: '0.3.0',
     });
-    await waitForCondition(() => client.getStatus().status === MCP_STATUS.CONNECTED);
     await waitForCondition(() => client.getStatus().status === MCP_STATUS.CONNECTED);
 
     expect(client.getStatus()).toEqual({
       status: MCP_STATUS.CONNECTED,
       enabled: true,
       port: 19372,
-      hasToken: true,
       error: null,
     });
+
+    // Responds to server MV3 heartbeat ping with pong
+    ws.emitMessage({ type: 'ping', ts: 12345 });
+    expect(ws.sent[1]).toEqual({ type: 'pong', ts: 12345 });
   });
 
-  it('disconnects and disables reconnect if server returns a forged serverHmac (rogue local listener)', async () => {
+  it('handles handshake timeout, protocol mismatch (4400), unexpected welcome, and close code 4409 cleanly', () => {
     const { client } = createTestClient();
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
-    const ws = FakeWebSocket.instances[0];
-    ws.emitOpen();
-    ws.emitMessage({
-      type: 'auth_challenge',
-      version: MCP_AUTH_PROTOCOL_VERSION,
-      serverNonce: TEST_SERVER_NONCE,
-    });
-    await waitForCondition(() => ws.sent.length >= 1);
-
-    ws.emitMessage({
-      type: 'auth_ok',
-      ok: true,
-      version: MCP_AUTH_PROTOCOL_VERSION,
-      serverHmac: 'f'.repeat(64),
-    });
-    await waitForCondition(() => client.getStatus().status === MCP_STATUS.DISCONNECTED);
-
-    expect(client.getStatus()).toMatchObject({
-      status: MCP_STATUS.DISCONNECTED,
-      enabled: false,
-      error: 'Server authentication failed (untrusted local listener)',
-    });
-    expect(ws.closeArgs?.code).toBe(MCP_CLOSE_CODE_UNAUTHORIZED);
-  });
-
-  it('handles handshake timeout, missing serverHmac, and close code 4429 rate-limit cleanly', () => {
-    const { client } = createTestClient();
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     const ws1 = FakeWebSocket.instances[0];
     ws1.emitOpen();
 
-    // Server never sends auth_challenge -> handshake timeout closes socket and schedules reconnect
-    jest.advanceTimersByTime(AUTH_HANDSHAKE_TIMEOUT_MS);
+    // Server never sends welcome -> handshake timeout closes socket and schedules reconnect
+    jest.advanceTimersByTime(HELLO_HANDSHAKE_TIMEOUT_MS);
     expect(client.getStatus()).toMatchObject({
       status: MCP_STATUS.DISCONNECTED,
       enabled: true,
-      error: 'MCP bridge handshake timed out (expected v2 challenge).',
+      error: 'MCP bridge handshake timed out (expected v3 welcome).',
     });
-
-    // Reconnect fires, server returns 4429 rate-limit -> backs off instead of permanently disabling
-    jest.advanceTimersByTime(1000);
-    expect(FakeWebSocket.instances).toHaveLength(2);
-    const ws2 = FakeWebSocket.instances[1];
-    ws2.emitOpen();
-    ws2.emitClose(MCP_CLOSE_CODE_RATE_LIMITED, 'Too many failed auth attempts');
-    expect(client.getStatus()).toMatchObject({
-      status: MCP_STATUS.DISCONNECTED,
-      enabled: true,
-      error: 'Rate-limited by Local MCP Bridge — backing off before retrying.',
-    });
-    expect(jest.getTimerCount()).toBeGreaterThan(0);
 
     // Close code 4409 (replaced by another window) stops auto-reconnect loop cleanly
-    ws2.emitClose(4409, 'Replaced');
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
-    const wsReplaced = FakeWebSocket.instances[2];
+    client.connect({ port: 19372 });
+    const wsReplaced = FakeWebSocket.instances[1];
     wsReplaced.emitOpen();
     wsReplaced.emitClose(4409, 'Replaced by newer connection');
     expect(client.getStatus()).toMatchObject({
@@ -560,15 +479,27 @@ describe('createMcpBridgeClient', () => {
     });
     expect(jest.getTimerCount()).toBe(0);
 
-    // Reconnect again and receive legacy auth_ok without serverHmac -> rejected as untrusted
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
-    const ws3 = FakeWebSocket.instances[3];
-    ws3.emitOpen();
-    ws3.emitMessage({ type: 'auth_ok', ok: true });
+    // Close code 4400 (protocol mismatch) stops auto-reconnect cleanly
+    client.connect({ port: 19372 });
+    const wsMismatch = FakeWebSocket.instances[2];
+    wsMismatch.emitOpen();
+    wsMismatch.emitClose(MCP_CLOSE_CODE_PROTOCOL_ERROR, 'Invalid handshake');
     expect(client.getStatus()).toMatchObject({
       status: MCP_STATUS.DISCONNECTED,
       enabled: false,
-      error: 'Server authentication failed (untrusted local listener)',
+      error: expect.stringMatching(/protocol mismatch/i),
+    });
+    expect(jest.getTimerCount()).toBe(0);
+
+    // Malformed welcome version disconnects immediately
+    client.connect({ port: 19372 });
+    const ws3 = FakeWebSocket.instances[3];
+    ws3.emitOpen();
+    ws3.emitMessage({ type: 'welcome', ok: true, version: 1 });
+    expect(client.getStatus()).toMatchObject({
+      status: MCP_STATUS.DISCONNECTED,
+      enabled: false,
+      error: expect.stringMatching(/Unexpected local listener/i),
     });
   });
 
@@ -604,26 +535,9 @@ describe('createMcpBridgeClient', () => {
       getAuthorizedOrigin: jest.fn().mockResolvedValue('http://localhost:3000'),
     });
 
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     const ws = FakeWebSocket.instances[0];
-    ws.emitOpen();
-    ws.emitMessage({
-      type: 'auth_challenge',
-      version: MCP_AUTH_PROTOCOL_VERSION,
-      serverNonce: TEST_SERVER_NONCE,
-    });
-    await waitForCondition(() => ws.sent.length >= 1);
-    const serverHmac = await computeServerAuthHmac(
-      VALID_TEST_TOKEN,
-      ws.sent[0].clientNonce,
-      TEST_SERVER_NONCE
-    );
-    ws.emitMessage({
-      type: 'auth_ok',
-      ok: true,
-      version: MCP_AUTH_PROTOCOL_VERSION,
-      serverHmac,
-    });
+    await completeHandshake(ws);
     await waitForCondition(() => client.getStatus().status === MCP_STATUS.CONNECTED);
 
     // list_tabs skips the origin-changed tab
@@ -631,7 +545,7 @@ describe('createMcpBridgeClient', () => {
     await waitForCondition(() => ws.sent.length >= 2);
     expect(ws.sent[1]).toEqual({ id: 'req-list', ok: true, result: [] });
 
-    // direct query on tab 5 returns TAB_ORIGIN_CHANGED
+    // direct query on tab 5 returns TAB_ORIGIN_CHANGED without disclosing the unauthorized new origin
     ws.emitMessage({
       id: 'req-summary',
       method: 'nextjs_explorer_get_page_summary',
@@ -643,6 +557,7 @@ describe('createMcpBridgeClient', () => {
       ok: false,
       error: { code: 'TAB_ORIGIN_CHANGED' },
     });
+    expect(ws.sent[2].error.message).not.toContain('admin.internal.example');
   });
 
   it('fails closed when getAuthorizedOrigin returns null or throws (e.g. restored session)', async () => {
@@ -660,9 +575,9 @@ describe('createMcpBridgeClient', () => {
       getAuthorizedOrigin,
     });
 
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     const ws = FakeWebSocket.instances[0];
-    await completeMutualHandshake(ws);
+    await completeHandshake(ws);
 
     ws.emitMessage({ id: 'list-null', method: 'nextjs_explorer_list_tabs', params: {} });
     ws.emitMessage({
@@ -700,34 +615,13 @@ describe('createMcpBridgeClient', () => {
     });
   });
 
-  it('stops reconnecting immediately and sets Unauthorized error on close code 4401', () => {
+  it('uses exponential backoff (1s, 2s, 4s, 8s, max 15s) when enabled and clears timers on disconnect', () => {
     const { client } = createTestClient();
 
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
-    const ws = FakeWebSocket.instances[0];
-    ws.emitOpen();
-    ws.emitClose(MCP_CLOSE_CODE_UNAUTHORIZED, 'Unauthorized');
-
-    expect(client.getStatus()).toEqual({
-      status: MCP_STATUS.DISCONNECTED,
-      enabled: false,
-      port: 19372,
-      hasToken: true,
-      error: 'Invalid token (Unauthorized)',
-    });
-    expect(jest.getTimerCount()).toBe(0);
-
-    jest.advanceTimersByTime(60000);
-    expect(FakeWebSocket.instances).toHaveLength(1);
-  });
-
-  it('uses exponential backoff (1s, 2s, 4s, ..., max 30s) when enabled and clears timers on disconnect', () => {
-    const { client } = createTestClient();
-
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     expect(FakeWebSocket.instances).toHaveLength(1);
 
-    const expectedDelays = [1000, 2000, 4000, 8000, 16000, 30000, 30000];
+    const expectedDelays = [1000, 2000, 4000, 8000, 15000, 15000];
     for (let i = 0; i < expectedDelays.length; i++) {
       const currentWs = FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
       currentWs.emitClose(1006, 'Server unavailable');
@@ -756,9 +650,9 @@ describe('createMcpBridgeClient', () => {
 
   it('handles nextjs_explorer_list_tabs strictly excluding unshared and incognito tabs', async () => {
     const { client } = createTestClient();
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     const ws = FakeWebSocket.instances[0];
-    await completeMutualHandshake(ws);
+    await completeHandshake(ws);
 
     ws.emitMessage({ id: '1', method: 'nextjs_explorer_list_tabs', params: {} });
     await flushMicrotasks();
@@ -787,9 +681,9 @@ describe('createMcpBridgeClient', () => {
 
   it('rejects non-shared and incognito tabs with TAB_NOT_SHARED across all tab-scoped RPC methods', async () => {
     const { client, inspectTab } = createTestClient();
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     const ws = FakeWebSocket.instances[0];
-    await completeMutualHandshake(ws);
+    await completeHandshake(ws);
 
     const methods = [
       { method: 'nextjs_explorer_get_page_summary', params: { tabId: 30 } },
@@ -819,9 +713,9 @@ describe('createMcpBridgeClient', () => {
 
   it('handles get_page_summary for both App Router and Pages Router tabs', async () => {
     const { client } = createTestClient();
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     const ws = FakeWebSocket.instances[0];
-    await completeMutualHandshake(ws);
+    await completeHandshake(ws);
 
     ws.emitMessage({
       id: 'app',
@@ -874,9 +768,9 @@ describe('createMcpBridgeClient', () => {
 
   it('handles get_payload_hotspots for both App Router chunks and Pages Router props', async () => {
     const { client } = createTestClient();
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     const ws = FakeWebSocket.instances[0];
-    await completeMutualHandshake(ws);
+    await completeHandshake(ws);
 
     ws.emitMessage({
       id: 'h-app',
@@ -908,9 +802,9 @@ describe('createMcpBridgeClient', () => {
 
   it('handles query_page_data with resolved Flight refs, path traversal, maxDepth, and maxBytes', async () => {
     const { client } = createTestClient();
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     const ws = FakeWebSocket.instances[0];
-    await completeMutualHandshake(ws);
+    await completeHandshake(ws);
 
     ws.emitMessage({
       id: 'q1',
@@ -982,9 +876,9 @@ describe('createMcpBridgeClient', () => {
 
   it('handles search_page_data with literal, regex, scope, limit, and preview truncation', async () => {
     const { client } = createTestClient();
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     const ws = FakeWebSocket.instances[0];
-    await completeMutualHandshake(ws);
+    await completeHandshake(ws);
 
     ws.emitMessage({
       id: 's1',
@@ -1168,9 +1062,9 @@ describe('createMcpBridgeClient', () => {
       }),
     });
 
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     const ws = FakeWebSocket.instances[0];
-    await completeMutualHandshake(ws);
+    await completeHandshake(ws);
 
     ws.emitMessage({
       id: 'missing',
@@ -1283,9 +1177,9 @@ describe('createMcpBridgeClient', () => {
       }),
     });
 
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     const ws = FakeWebSocket.instances[0];
-    await completeMutualHandshake(ws);
+    await completeHandshake(ws);
 
     // Before any refresh: graceful available: false
     ws.emitMessage({
@@ -1357,9 +1251,9 @@ describe('createMcpBridgeClient', () => {
       ],
     });
 
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     const ws = FakeWebSocket.instances[0];
-    await completeMutualHandshake(ws);
+    await completeHandshake(ws);
 
     ws.emitMessage({ id: 'rt-none', method: 'nextjs_explorer_get_resource_timings', params: {} });
     ws.emitMessage({ id: 'diff-none', method: 'nextjs_explorer_get_snapshot_diff', params: {} });
@@ -1402,9 +1296,9 @@ describe('createMcpBridgeClient', () => {
       inspectTab: jest.fn(async () => ({ tabId: 10, model: sensitiveModel, icon: 'ok' })),
     });
 
-    client.connect({ port: 19372, token: VALID_TEST_TOKEN });
+    client.connect({ port: 19372 });
     const ws = FakeWebSocket.instances[0];
-    await completeMutualHandshake(ws);
+    await completeHandshake(ws);
 
     ws.emitMessage({
       id: 'sum',
@@ -1453,5 +1347,175 @@ describe('createMcpBridgeClient', () => {
         preview: 'SKU-2',
       },
     ]);
+  });
+
+  it('prevents cross-origin snapshot diff leakage, ReDoS quantifier-chain bypasses, query/relative/wss leaks, and pre-auth rogue frames', async () => {
+    clearSnapshotHistory();
+
+    // 1. ReDoS quantifier-chain, adjacent-repeat, and oversized-brace bypasses are rejected
+    expect(isPotentiallyUnsafeRegex(`${'a?'.repeat(25)}b`)).toBe(true);
+    expect(isPotentiallyUnsafeRegex(`${'[a-z]{1,20}'.repeat(10)}!`)).toBe(true);
+    expect(isPotentiallyUnsafeRegex('[a-z]+[a-z]+!')).toBe(true);
+    expect(isPotentiallyUnsafeRegex('([a-z]+)([a-z]+)!')).toBe(true);
+    expect(isPotentiallyUnsafeRegex('[a-z]+\\B[a-z]+!')).toBe(true);
+    expect(isPotentiallyUnsafeRegex('a{999999}')).toBe(true);
+    expect(isPotentiallyUnsafeRegex('a{5,2}')).toBe(true);
+    expect(isPotentiallyUnsafeRegex('-?\\d+')).toBe(false);
+    expect(isPotentiallyUnsafeRegex('([a-z]+)_([a-z]+)')).toBe(false);
+    expect(
+      isPotentiallyUnsafeRegex('\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b')
+    ).toBe(false);
+
+    // 2. Redacts relative URLs, wss:// URLs, camelCase *Token/*Code, authorization/cookie/bypass, and spares benign names
+    expect(
+      redactSensitiveUrl(
+        '/api/cb?loginToken=tok_1&recoveryCode=rec_2&authorization=Bearer+xyz&countryCode=ES&author=Ada'
+      )
+    ).toBe(
+      '/api/cb?loginToken=%5BREDACTED%5D&recoveryCode=%5BREDACTED%5D&authorization=%5BREDACTED%5D&countryCode=ES&author=Ada'
+    );
+    expect(
+      redactSensitiveUrl(
+        'wss://realtime.example.com/ws?magicToken=mag_1&x-vercel-protection-bypass=byp_2&keyword=nextjs'
+      )
+    ).toBe(
+      'wss://realtime.example.com/ws?magicToken=%5BREDACTED%5D&x-vercel-protection-bypass=%5BREDACTED%5D&keyword=nextjs'
+    );
+
+    // 3. Cross-origin snapshot diff isolation across navigation on the same tabId
+    const originAV1 = {
+      data: {
+        ...pagesRouterModel.data,
+        next: {
+          ...pagesRouterModel.data.next,
+          data: {
+            page: '/internal',
+            query: { slug: 'v1' },
+            buildId: 'b1',
+            props: { pageProps: { internalSecretProp: 'CORP_SECRET_V1' } },
+          },
+        },
+        page: { url: 'https://internal.corp.example/admin', title: 'Internal' },
+      },
+    };
+    const originAV2 = {
+      data: {
+        ...originAV1.data,
+        next: {
+          ...originAV1.data.next,
+          data: {
+            ...originAV1.data.next.data,
+            props: { pageProps: { internalSecretProp: 'CORP_SECRET_V2' } },
+          },
+        },
+      },
+    };
+    const originB = {
+      data: {
+        next: {
+          router: ROUTER.Pages,
+          isAppRouter: false,
+          v: '14.2.5',
+          data: {
+            page: '/callback',
+            query: { loginToken: 'SECRET_QUERY_TOKEN', countryCode: 'CAT' },
+            buildId: 'b2',
+          },
+        },
+        react: { v: '18.3.1' },
+        page: {
+          url: 'https://public-demo.example.org/callback?loginToken=SECRET_QUERY_TOKEN',
+          title: 'X'.repeat(600),
+        },
+      },
+    };
+
+    await handleIconClick(
+      { id: 30, incognito: false },
+      {
+        inspectTab: jest.fn().mockResolvedValue({ tabId: 30, model: originAV1, icon: 'ok' }),
+        saveContext: jest.fn().mockResolvedValue(),
+        createTab: jest.fn().mockResolvedValue({ id: 31 }),
+        showToast: jest.fn(),
+      }
+    );
+    await refreshTabData(30, {
+      getTab: jest.fn().mockResolvedValue({ id: 30, incognito: false }),
+      inspectTab: jest.fn().mockResolvedValue({ tabId: 30, model: originAV2, icon: 'ok' }),
+      saveContext: jest.fn().mockResolvedValue(),
+    });
+    // Now tab 30 navigates to Origin B and user refreshes Explorer on Origin B
+    await refreshTabData(30, {
+      getTab: jest.fn().mockResolvedValue({ id: 30, incognito: false }),
+      inspectTab: jest.fn().mockResolvedValue({ tabId: 30, model: originB, icon: 'ok' }),
+      saveContext: jest.fn().mockResolvedValue(),
+    });
+
+    const { client } = createTestClient({
+      tabs: [
+        { id: 31, url: `${EXTENSION_BASE_URL}?id=30`, incognito: false },
+        {
+          id: 30,
+          url: 'https://public-demo.example.org/callback?loginToken=SECRET_QUERY_TOKEN',
+          title: 'Public',
+          active: true,
+          incognito: false,
+        },
+      ],
+      getAuthorizedOrigin: jest.fn().mockResolvedValue('https://public-demo.example.org'),
+      inspectTab: jest.fn(async () => ({ tabId: 30, model: originB, icon: 'ok' })),
+    });
+
+    // 4. Rogue local listener sending oversized pre-auth frame immediately disables reconnects
+    client.connect({ port: 19372 });
+    const rogueWs = FakeWebSocket.instances[0];
+    rogueWs.emitOpen();
+    rogueWs.emitMessage('x'.repeat(5000));
+    expect(client.getStatus()).toMatchObject({
+      status: MCP_STATUS.DISCONNECTED,
+      enabled: false,
+    });
+    expect(rogueWs.closeArgs?.code).toBe(MCP_CLOSE_CODE_PROTOCOL_ERROR);
+
+    // Reconnect to legitimate server
+    client.connect({ port: 19372 });
+    const ws = FakeWebSocket.instances[1];
+    await completeHandshake(ws);
+
+    // Cross-origin snapshot history must NOT be exposed on Origin B
+    ws.emitMessage({
+      id: 'diff-cross-origin',
+      method: 'nextjs_explorer_get_snapshot_diff',
+      params: { tabId: 30 },
+    });
+    // Fallback __NEXT_DATA__ (without .props) must redact sensitive query params in query_page_data & search_page_data
+    ws.emitMessage({
+      id: 'query-fallback',
+      method: 'nextjs_explorer_query_page_data',
+      params: { tabId: 30, path: 'query' },
+    });
+    ws.emitMessage({
+      id: 'rt-trunc',
+      method: 'nextjs_explorer_get_resource_timings',
+      params: { tabId: 30 },
+    });
+    await flushMicrotasks();
+
+    const diffCross = ws.sent.find((m) => m.id === 'diff-cross-origin');
+    expect(diffCross.ok).toBe(true);
+    expect(diffCross.result.available).toBe(false);
+    expect(JSON.stringify(diffCross.result)).not.toContain('CORP_SECRET');
+
+    const queryFallback = ws.sent.find((m) => m.id === 'query-fallback');
+    expect(queryFallback.ok).toBe(true);
+    expect(queryFallback.result.data).toEqual({
+      loginToken: '[REDACTED]',
+      countryCode: 'CAT',
+    });
+
+    const rtTrunc = ws.sent.find((m) => m.id === 'rt-trunc');
+    expect(rtTrunc.ok).toBe(true);
+    expect(rtTrunc.result.title.length).toBeLessThanOrEqual(256);
+    expect(rtTrunc.result.url).not.toContain('SECRET_QUERY_TOKEN');
   });
 });

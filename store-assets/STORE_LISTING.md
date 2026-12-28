@@ -213,7 +213,7 @@ Exact Reproducible Build Steps:
 Build & Privacy Notes:
 - webpack.config.js compiles src/background/index.js -> dist/firefox/background.js and src/app/index.js -> dist/firefox/app.js, generates dist/firefox/index.html, copies manifest.firefox.json -> dist/firefox/manifest.json, and copies static assets into dist/firefox/public/.
 - All Next.js inspection runs strictly locally via browser.scripting.executeScript (MAIN world, read-only). Temporary page snapshots are stored in in-memory browser.storage.session and never written to disk for private/incognito tabs.
-- The experimental Local MCP Bridge is disabled via FEATURE_FLAGS.MCP_BRIDGE = false in src/helpers/constants.js and tree-shaken out of the production build (zero WebSocket connections).
+- The Local MCP Bridge is strictly opt-in (toggled OFF by default in the header MCP drawer — zero WebSocket connections unless the user explicitly enables it), connects strictly to loopback 127.0.0.1, is read-only, and strictly excludes private/incognito tabs.
 - Zero background telemetry or analytics are collected (declared via data_collection_permissions: { required: ["none"] }). The only optional outbound request is a strictly user-initiated click inside the footer Feedback dialog that sends an anonymous aggregate counter increment ({ rating, version, browser }) to https://nextjs-explorer-feedback.megatxi.workers.dev/vote with zero PII, zero IP logging, and zero page URLs.
 - No remote code is fetched or executed.
 ```

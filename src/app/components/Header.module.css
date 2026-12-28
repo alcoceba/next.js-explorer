@@ -181,11 +181,11 @@
 .switcher-count {
   display: inline-flex;
   align-items: center;
-  padding: 0.05rem 0.38rem;
-  border: 1px solid var(--color-border);
+  padding: 0.05rem 0.42rem;
+  border: 1px solid var(--color-primary-border);
   border-radius: 9999px;
-  background-color: var(--color-bg-secondary);
-  color: var(--color-text-muted);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
   font-family: var(--font-sans);
   font-size: 10px;
   font-weight: 600;

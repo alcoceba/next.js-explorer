@@ -585,16 +585,17 @@ function FlightHelp({
           <h3 className={styles.heading}>Local MCP Bridge</h3>
           <div className={styles.mode}>
             <p className={styles.description}>
-              Opt-in local AI integration over loopback{' '}
-              <code className={styles.code}>127.0.0.1</code> — strictly read-only, authenticated
-              with a pairing token, and never shares incognito/private tabs (only open non-incognito
-              Explorer tabs are exposed).
+              Opt-in, zero-config local AI integration over loopback{' '}
+              <code className={styles.code}>127.0.0.1</code> — strictly read-only, validated by
+              browser extension <code className={styles.code}>Origin</code> &amp;{' '}
+              <code className={styles.code}>Host</code> headers (no tokens to copy), and never
+              shares incognito/private tabs.
             </p>
             <p className={styles.description}>
-              Zero manual terminal needed: paste the snippet from the header <strong>MCP</strong>{' '}
-              button into Cursor, Claude Code, Antigravity, or Windsurf, and your IDE spawns{' '}
-              <code className={styles.code}>npx -y nextjs-explorer-mcp@0.2.0</code> automatically
-              over <code className={styles.code}>stdio</code>.
+              Add the snippet from the header <strong>MCP</strong> button to Cursor, Claude Code,
+              Antigravity, or Windsurf once, then toggle the bridge on: your IDE spawns{' '}
+              <code className={styles.code}>npx -y nextjs-explorer-mcp@0.3.0</code> automatically
+              and shares it across multiple IDE windows.
             </p>
           </div>
           <dl className={styles.mcptools}>

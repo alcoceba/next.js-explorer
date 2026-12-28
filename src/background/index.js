@@ -693,6 +693,7 @@ const handleRefreshTabData = (tabId) => {
     getTab: (id) => browser.tabs.get(id),
     inspectTab,
     saveContext: saveContextAndTrack,
+    getContext,
   });
 };
 
@@ -802,11 +803,13 @@ const detectBackgroundBrowser = () => {
   return 'chrome';
 };
 
+let mcpClient = null;
+
 const broadcastMcpStatus = (mcpStatus) => {
   if (mcpStatus?.enabled === false && Boolean(mcpStatus?.error)) {
     Promise.resolve(getMcpConfig())
       .then((current) => {
-        if (current?.enabled) {
+        if (current?.enabled && mcpClient?.getStatus()?.enabled === false) {
           return setMcpConfig({ ...current, enabled: false });
         }
         return undefined;
@@ -826,7 +829,7 @@ const broadcastMcpStatus = (mcpStatus) => {
   }
 };
 
-const mcpClient = FEATURE_FLAGS.MCP_BRIDGE
+mcpClient = FEATURE_FLAGS.MCP_BRIDGE
   ? createMcpBridgeClient({
       getManifest: () => browser.runtime.getManifest?.() || {},
       detectBrowser: detectBackgroundBrowser,
@@ -878,6 +881,7 @@ const init = () => {
         onE2eMessage: handleE2eMessage,
         runtimeId: browser.runtime?.id || null,
         extensionOrigin: browser.runtime?.getURL?.('') || null,
+        requireExtensionSender: true,
       })
     );
 
@@ -903,14 +907,13 @@ const init = () => {
     }
 
     if (FEATURE_FLAGS.MCP_BRIDGE && mcpClient) {
-      // Strictly opt-in: only connect on startup when the user previously enabled the bridge with a token.
+      // Strictly opt-in: only connect on startup when the user explicitly enabled the bridge.
       Promise.resolve(getMcpConfig())
         .then((mcpConfig) => {
-          if (mcpConfig?.enabled && mcpConfig?.token) {
+          if (mcpConfig?.enabled) {
             try {
               mcpClient.connect({
                 port: mcpConfig.port,
-                token: mcpConfig.token,
               });
             } catch {
               // Invalid persisted config stays disconnected until updated by the user.

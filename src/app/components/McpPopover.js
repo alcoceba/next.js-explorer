@@ -11,20 +11,12 @@ import Portal from './core/portal/Portal';
 
 import * as styles from './McpPopover.module.css';
 
-export const MCP_SERVER_VERSION = '0.2.0';
+export const MCP_SERVER_VERSION = '0.3.0';
 export const MCP_PACKAGE_SPEC = `nextjs-explorer-mcp@${MCP_SERVER_VERSION}`;
-export const PRINT_TOKEN_COMMAND = `npx ${MCP_PACKAGE_SPEC} --print-token`;
 
 const DRAWER_CLOSE_DURATION_MS = 250;
-const SAFE_TOKEN_REGEX = /^[A-Za-z0-9._-]{16,256}$/;
 
-const STATUS_LABELS = {
-  connected: 'Connected',
-  connecting: 'Connecting',
-  disconnected: 'Disconnected',
-};
-
-const VALID_STATUSES = new Set(Object.keys(STATUS_LABELS));
+const VALID_STATUSES = new Set(['connected', 'connecting', 'disconnected']);
 
 const buildJsonConfigSnippet = ({ customPort }) => {
   const serverConfig = {
@@ -155,10 +147,6 @@ function McpPopover() {
   const [status, setStatus] = React.useState('disconnected');
   const [enabled, setEnabled] = React.useState(false);
   const [portInput, setPortInput] = React.useState(String(DEFAULT_MCP_PORT));
-  const [tokenInput, setTokenInput] = React.useState('');
-  const [showToken, setShowToken] = React.useState(false);
-  const [hasConfiguredToken, setHasConfiguredToken] = React.useState(false);
-  const [isEditingConnection, setIsEditingConnection] = React.useState(false);
   const [sharedTabs, setSharedTabs] = React.useState([]);
   const [isRefreshingTabs, setIsRefreshingTabs] = React.useState(false);
   const [activeSetupTab, setActiveSetupTab] = React.useState(SETUP_TABS[0].id);
@@ -167,7 +155,6 @@ function McpPopover() {
   const [copiedId, setCopiedId] = React.useState(null);
 
   const triggerRef = React.useRef(null);
-  const tokenInputRef = React.useRef(null);
   const copyTimeoutRef = React.useRef(null);
   const closeTimeoutRef = React.useRef(null);
   const openRafRef = React.useRef(null);
@@ -177,15 +164,9 @@ function McpPopover() {
     if (!payload || typeof payload !== 'object') return;
     if (typeof payload.status === 'string' && VALID_STATUSES.has(payload.status)) {
       setStatus(payload.status);
-      if (payload.status === 'connected') {
-        setIsEditingConnection(false);
-      }
     }
     if (typeof payload.enabled === 'boolean') {
       setEnabled(payload.enabled);
-    }
-    if (typeof payload.hasToken === 'boolean') {
-      setHasConfiguredToken(payload.hasToken);
     }
     if ('error' in payload) {
       setError(typeof payload.error === 'string' && payload.error ? payload.error : null);
@@ -234,12 +215,7 @@ function McpPopover() {
       .then((saved) => {
         if (!active) return;
         const resolvedPort = saved?.port || DEFAULT_MCP_PORT;
-        const resolvedToken = typeof saved?.token === 'string' ? saved.token.trim() : '';
         setPortInput(String(resolvedPort));
-        setTokenInput(resolvedToken);
-        if (resolvedToken) {
-          setHasConfiguredToken(true);
-        }
         setEnabled(Boolean(saved?.enabled));
       })
       .catch(() => {});
@@ -296,8 +272,6 @@ function McpPopover() {
       }
     } else {
       setDrawerVisible(false);
-      setShowToken(false);
-      setIsEditingConnection(false);
       setCopiedId(null);
       closeTimeoutRef.current = setTimeout(() => {
         if (isMountedRef.current) {
@@ -323,25 +297,10 @@ function McpPopover() {
     triggerRef.current?.focus();
   }, []);
 
-  const requestConnect = async (rawPort, rawToken) => {
+  const requestConnect = async (rawPort = portInput) => {
     const validatedPort = parseValidatedPort(rawPort);
     if (!validatedPort) {
       setError('Port must be an integer between 1 and 65535.');
-      return;
-    }
-
-    const trimmedToken = typeof rawToken === 'string' ? rawToken.trim() : '';
-    if (!trimmedToken) {
-      setError('Paste your local pairing token from --print-token before connecting.');
-      tokenInputRef.current?.focus();
-      return;
-    }
-
-    if (!SAFE_TOKEN_REGEX.test(trimmedToken)) {
-      setError(
-        'Invalid pairing token format. Expected 16-256 characters using only letters, digits, ".", "_", or "-".'
-      );
-      tokenInputRef.current?.focus();
       return;
     }
 
@@ -356,15 +315,10 @@ function McpPopover() {
     try {
       const response = await sendMessage({
         type: MESSAGE_TYPE.MCP_CONNECT,
-        config: {
-          port: validatedPort,
-          token: trimmedToken,
-        },
+        config: { port: validatedPort },
       });
 
       if (response?.ok) {
-        setHasConfiguredToken(true);
-        setIsEditingConnection(false);
         applyLiveStatus(response, { syncPort: true });
       } else {
         setStatus('disconnected');
@@ -385,7 +339,6 @@ function McpPopover() {
     if (typeof sendMessage !== 'function') {
       setStatus('disconnected');
       setEnabled(false);
-      setIsEditingConnection(false);
       setError(null);
       return;
     }
@@ -394,7 +347,6 @@ function McpPopover() {
     setIsSubmitting(true);
     try {
       const response = await sendMessage({ type: MESSAGE_TYPE.MCP_DISCONNECT });
-      setIsEditingConnection(false);
       if (response?.ok) {
         applyLiveStatus(response);
       } else {
@@ -402,7 +354,6 @@ function McpPopover() {
         setEnabled(false);
       }
     } catch {
-      setIsEditingConnection(false);
       setStatus('disconnected');
       setEnabled(false);
     } finally {
@@ -410,46 +361,23 @@ function McpPopover() {
     }
   };
 
-  const isActiveConnection = status === 'connected' || status === 'connecting';
-
-  const handleReconnect = () => {
-    if (isSubmitting) return;
-    if (tokenInput.trim() && parseValidatedPort(portInput)) {
-      requestConnect(portInput, tokenInput);
-    } else {
-      setIsEditingConnection(true);
-      tokenInputRef.current?.focus();
-    }
-  };
-
   const handleToggleEnabled = () => {
     if (isSubmitting) return;
-
-    if (enabled || isActiveConnection) {
+    if (enabled || status === 'connected' || status === 'connecting') {
       requestDisconnect();
       return;
     }
-
-    setEnabled(true);
-    setError(null);
-
-    if (tokenInput.trim() && parseValidatedPort(portInput)) {
-      requestConnect(portInput, tokenInput);
-    } else {
-      if (hasConfiguredToken) {
-        setIsEditingConnection(true);
-      }
-      tokenInputRef.current?.focus();
-    }
+    requestConnect(portInput);
   };
 
-  const handleSubmit = (event) => {
+  const handlePortSubmit = (event) => {
     event.preventDefault();
     if (isSubmitting) return;
-    requestConnect(portInput, tokenInput);
+    requestConnect(portInput);
   };
 
   const parsedPortForSnippet = parseValidatedPort(portInput);
+  const activePort = parsedPortForSnippet || DEFAULT_MCP_PORT;
   const customPort =
     parsedPortForSnippet && parsedPortForSnippet !== DEFAULT_MCP_PORT ? parsedPortForSnippet : null;
   const currentSetupTab = SETUP_TABS.find((tab) => tab.id === activeSetupTab) || SETUP_TABS[0];
@@ -463,10 +391,11 @@ function McpPopover() {
     copyTimeoutRef.current = setTimeout(() => setCopiedId(null), 1500);
   };
 
-  const statusLabel = STATUS_LABELS[status] || STATUS_LABELS.disconnected;
-  const dotStatusClass = styles[status] || styles.disconnected;
-  const badgeStatusClass = styles[`badge-${status}`] || styles['badge-disconnected'];
-  const isConfiguredView = isActiveConnection || hasConfiguredToken;
+  const effectiveVisualStatus =
+    status === 'connected' ? 'connected' : enabled ? 'connecting' : 'disconnected';
+  const statusLabel = status === 'connected' ? 'Connected' : enabled ? 'Waiting for IDE' : 'Off';
+  const dotStatusClass = styles[effectiveVisualStatus] || styles.disconnected;
+  const badgeStatusClass = styles[`badge-${effectiveVisualStatus}`] || styles['badge-disconnected'];
 
   const renderIdeSetupTabs = () => (
     <div className={styles['ide-setup-inner']}>
@@ -528,12 +457,77 @@ function McpPopover() {
     </div>
   );
 
+  const renderPromptsList = () => (
+    <ul className={styles['prompts-list']}>
+      {PROMPT_IDEAS.map((prompt) => {
+        const promptCopyKey = `prompt-${prompt.id}`;
+        const isPromptCopied = copiedId === promptCopyKey;
+        return (
+          <li key={prompt.id} className={styles['prompt-item']}>
+            <div className={styles['prompt-content']}>
+              <span className={styles['prompt-category']}>{prompt.category}</span>
+              <p className={styles['prompt-text']}>{prompt.text}</p>
+            </div>
+            <button
+              type="button"
+              className={styles['copy-btn']}
+              onClick={() => handleCopyText(promptCopyKey, prompt.text)}
+              aria-label={`Copy ${prompt.category} prompt`}
+              title={`Copy ${prompt.category} prompt`}
+            >
+              {isPromptCopied ? (
+                <>
+                  <CheckIcon width="12" height="12" />
+                  <span>Copied!</span>
+                </>
+              ) : (
+                <>
+                  <CopyIcon width="12" height="12" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  const renderSharedTabsList = () =>
+    sharedTabs.length > 0 ? (
+      <ul className={styles['tabs-list']}>
+        {sharedTabs.map((tab) => {
+          const displayTitle = tab.title || tab.url || `Tab #${tab.tabId}`;
+          return (
+            <li key={tab.tabId} className={styles['tab-item']}>
+              <div className={styles['tab-info']}>
+                <span className={styles['tab-title']} title={displayTitle}>
+                  {displayTitle}
+                </span>
+                {tab.url && (
+                  <span className={styles['tab-url']} title={tab.url}>
+                    {tab.url}
+                  </span>
+                )}
+              </div>
+              <span className={styles['tab-id-badge']}>Tab #{tab.tabId}</span>
+            </li>
+          );
+        })}
+      </ul>
+    ) : (
+      <p className={styles['empty-state']}>
+        Open any Next.js page in Next.js Explorer to share it with your local MCP agent.
+      </p>
+    );
+
   return (
     <div className={styles.wrapper}>
       <button
         ref={triggerRef}
         type="button"
-        className={`${styles.trigger} ${open ? styles.open : ''}`}
+        className={`${styles.trigger} ${status === 'connected' ? styles['trigger-connected'] : ''} ${open ? styles.open : ''}`}
+        data-status={status}
         onClick={() => setOpen((prev) => !prev)}
         aria-label="Local MCP Bridge"
         aria-haspopup="dialog"
@@ -607,155 +601,44 @@ function McpPopover() {
                     </p>
                   )}
 
-                  {isConfiguredView ? (
+                  <section className={`${styles.card} ${enabled ? styles['card-active'] : ''}`}>
+                    <div className={styles['connected-strip']}>
+                      <div className={styles['connected-meta']}>
+                        <code className={styles['connected-addr']}>127.0.0.1:{activePort}</code>
+                        <span className={styles['connected-sub']}>
+                          {status === 'connected'
+                            ? 'Zero-config · Multi-IDE · Read-only'
+                            : enabled
+                              ? 'Waiting for your AI IDE to start nextjs-explorer-mcp…'
+                              : 'Toggle on to connect your local AI IDE (zero tokens)'}
+                        </span>
+                      </div>
+                      <div className={styles['connected-actions']}>
+                        {enabled ? (
+                          <button
+                            type="button"
+                            className={`${styles['inline-btn']} ${styles['inline-btn-disconnect']}`}
+                            onClick={requestDisconnect}
+                            disabled={isSubmitting}
+                          >
+                            Disconnect
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`${styles['inline-btn']} ${styles['inline-btn-reconnect']}`}
+                            onClick={() => requestConnect(portInput)}
+                            disabled={isSubmitting}
+                          >
+                            Connect
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </section>
+
+                  {status === 'connected' ? (
                     <>
-                      <section
-                        className={`${styles.card} ${isActiveConnection ? styles['card-active'] : ''}`}
-                      >
-                        <div className={styles['connected-strip']}>
-                          <div className={styles['connected-meta']}>
-                            <code className={styles['connected-addr']}>
-                              127.0.0.1:{parsedPortForSnippet || DEFAULT_MCP_PORT}
-                            </code>
-                            <span className={styles['connected-sub']}>
-                              {status === 'connected'
-                                ? 'Mutual HMAC-SHA256 · Read-only'
-                                : status === 'connecting'
-                                  ? 'Connecting…'
-                                  : status === 'error'
-                                    ? 'Connection error · Mutual HMAC-SHA256'
-                                    : 'Disconnected · Saved local pairing'}
-                            </span>
-                          </div>
-                          <div className={styles['connected-actions']}>
-                            <button
-                              type="button"
-                              className={`${styles['inline-btn']} ${isEditingConnection ? styles['inline-btn-active'] : ''}`}
-                              onClick={() => setIsEditingConnection((prev) => !prev)}
-                              aria-expanded={isEditingConnection}
-                              disabled={isSubmitting}
-                            >
-                              Edit
-                            </button>
-                            {isActiveConnection ? (
-                              <button
-                                type="button"
-                                className={`${styles['inline-btn']} ${styles['inline-btn-disconnect']}`}
-                                onClick={requestDisconnect}
-                                disabled={isSubmitting}
-                              >
-                                Disconnect
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className={`${styles['inline-btn']} ${styles['inline-btn-reconnect']}`}
-                                onClick={handleReconnect}
-                                disabled={isSubmitting}
-                              >
-                                Reconnect
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <div
-                          className={`${styles['edit-panel']} ${isEditingConnection ? styles['edit-panel-open'] : ''}`}
-                          aria-hidden={!isEditingConnection || undefined}
-                        >
-                          <div className={styles['edit-panel-inner']}>
-                            <form
-                              className={styles['edit-form']}
-                              onSubmit={handleSubmit}
-                              noValidate
-                            >
-                              <div className={styles['form-row']}>
-                                <div className={`${styles.field} ${styles['port-field']}`}>
-                                  <label
-                                    className={styles['field-label']}
-                                    htmlFor="mcp-bridge-edit-port"
-                                  >
-                                    Port
-                                  </label>
-                                  <input
-                                    id="mcp-bridge-edit-port"
-                                    type="number"
-                                    min={1}
-                                    max={65535}
-                                    step={1}
-                                    inputMode="numeric"
-                                    tabIndex={isEditingConnection ? 0 : -1}
-                                    value={portInput}
-                                    onChange={(event) => {
-                                      setPortInput(event.target.value);
-                                      if (error) setError(null);
-                                    }}
-                                    className={styles.input}
-                                  />
-                                </div>
-
-                                <div className={`${styles.field} ${styles['token-field']}`}>
-                                  <label
-                                    className={styles['field-label']}
-                                    htmlFor="mcp-bridge-edit-token"
-                                  >
-                                    Pairing Token
-                                  </label>
-                                  <div className={styles['token-row']}>
-                                    <input
-                                      ref={tokenInputRef}
-                                      id="mcp-bridge-edit-token"
-                                      type={showToken ? 'text' : 'password'}
-                                      autoComplete="off"
-                                      spellCheck={false}
-                                      tabIndex={isEditingConnection ? 0 : -1}
-                                      placeholder="Paste token from --print-token"
-                                      value={tokenInput}
-                                      onChange={(event) => {
-                                        setTokenInput(event.target.value);
-                                        if (error) setError(null);
-                                      }}
-                                      className={`${styles.input} ${styles['token-input']}`}
-                                    />
-                                    <button
-                                      type="button"
-                                      className={styles['token-toggle']}
-                                      tabIndex={isEditingConnection ? 0 : -1}
-                                      onClick={() => setShowToken((prev) => !prev)}
-                                      aria-label={showToken ? 'Hide token' : 'Show token'}
-                                      aria-pressed={showToken}
-                                      title={showToken ? 'Hide token' : 'Show token'}
-                                    >
-                                      {showToken ? 'Hide' : 'Show'}
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className={styles['form-actions']}>
-                                <button
-                                  type="submit"
-                                  disabled={isSubmitting}
-                                  tabIndex={isEditingConnection ? 0 : -1}
-                                  className={styles.action}
-                                >
-                                  Save &amp; Reconnect
-                                </button>
-                                <button
-                                  type="button"
-                                  className={styles['cancel-btn']}
-                                  tabIndex={isEditingConnection ? 0 : -1}
-                                  onClick={() => setIsEditingConnection(false)}
-                                  disabled={isSubmitting}
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            </form>
-                          </div>
-                        </div>
-                      </section>
-
                       <section className={styles.card} aria-labelledby="mcp-shared-tabs-heading">
                         <div className={styles['section-header']}>
                           <div className={styles['section-title-group']}>
@@ -777,33 +660,7 @@ function McpPopover() {
                           </button>
                         </div>
 
-                        {sharedTabs.length > 0 ? (
-                          <ul className={styles['tabs-list']}>
-                            {sharedTabs.map((tab) => {
-                              const displayTitle = tab.title || tab.url || `Tab #${tab.tabId}`;
-                              return (
-                                <li key={tab.tabId} className={styles['tab-item']}>
-                                  <div className={styles['tab-info']}>
-                                    <span className={styles['tab-title']} title={displayTitle}>
-                                      {displayTitle}
-                                    </span>
-                                    {tab.url && (
-                                      <span className={styles['tab-url']} title={tab.url}>
-                                        {tab.url}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <span className={styles['tab-id-badge']}>Tab #{tab.tabId}</span>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        ) : (
-                          <p className={styles['empty-state']}>
-                            Open any Next.js page in Next.js Explorer to share it with your local
-                            MCP agent.
-                          </p>
-                        )}
+                        {renderSharedTabsList()}
 
                         <p className={styles['section-note']}>
                           Only open non-incognito Explorer tabs are shared.
@@ -817,42 +674,7 @@ function McpPopover() {
                           </h3>
                           <span className={styles['count-pill']}>Click to copy</span>
                         </div>
-
-                        <ul className={styles['prompts-list']}>
-                          {PROMPT_IDEAS.map((prompt) => {
-                            const promptCopyKey = `prompt-${prompt.id}`;
-                            const isPromptCopied = copiedId === promptCopyKey;
-                            return (
-                              <li key={prompt.id} className={styles['prompt-item']}>
-                                <div className={styles['prompt-content']}>
-                                  <span className={styles['prompt-category']}>
-                                    {prompt.category}
-                                  </span>
-                                  <p className={styles['prompt-text']}>{prompt.text}</p>
-                                </div>
-                                <button
-                                  type="button"
-                                  className={styles['copy-btn']}
-                                  onClick={() => handleCopyText(promptCopyKey, prompt.text)}
-                                  aria-label={`Copy ${prompt.category} prompt`}
-                                  title={`Copy ${prompt.category} prompt`}
-                                >
-                                  {isPromptCopied ? (
-                                    <>
-                                      <CheckIcon width="12" height="12" />
-                                      <span>Copied!</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <CopyIcon width="12" height="12" />
-                                      <span>Copy</span>
-                                    </>
-                                  )}
-                                </button>
-                              </li>
-                            );
-                          })}
-                        </ul>
+                        {renderPromptsList()}
                       </section>
 
                       <details className={styles.accordion}>
@@ -870,137 +692,19 @@ function McpPopover() {
                     </>
                   ) : (
                     <>
-                      <form className={styles.card} onSubmit={handleSubmit} noValidate>
-                        <div className={styles['step-row']}>
-                          <div className={styles['step-header']}>
-                            <span className={styles['step-num']} aria-hidden="true">
-                              1
-                            </span>
-                            <span className={styles['step-title']}>Add to your AI agent</span>
-                          </div>
-                          <div className={styles['step-body']}>
-                            <p className={styles['step-sub']}>
-                              Your IDE starts the MCP server automatically — if your AI agent was
-                              already running, restart it after updating the config.
-                            </p>
-                            {renderIdeSetupTabs()}
-                          </div>
+                      <section className={styles.card} aria-labelledby="mcp-setup-heading">
+                        <div className={styles['section-header']}>
+                          <h3 id="mcp-setup-heading" className={styles['section-title']}>
+                            Add to your AI agent (once)
+                          </h3>
+                          <span className={styles['count-pill']}>Zero secrets</span>
                         </div>
-
-                        <hr className={styles['step-divider']} />
-
-                        <div className={styles['step-row']}>
-                          <div className={styles['step-header']}>
-                            <span className={styles['step-num']} aria-hidden="true">
-                              2
-                            </span>
-                            <span className={styles['step-title']}>
-                              Pair once with your local token
-                            </span>
-                          </div>
-                          <div className={styles['step-body']}>
-                            <p className={styles['step-sub']}>
-                              Run once in a terminal to read your private local token (saved in{' '}
-                              <code>~/.nextjs-explorer/auth-token</code>, never in IDE configs):
-                            </p>
-                            <div className={styles['setup-panel']}>
-                              <div className={styles['snippet-header']}>
-                                <span className={styles['snippet-hint']}>Run once in terminal</span>
-                                <button
-                                  type="button"
-                                  className={styles['copy-btn']}
-                                  onClick={() =>
-                                    handleCopyText('print-token-cmd', PRINT_TOKEN_COMMAND)
-                                  }
-                                  aria-label="Copy print-token command"
-                                  title="Copy print-token command"
-                                >
-                                  {copiedId === 'print-token-cmd' ? (
-                                    <>
-                                      <CheckIcon width="12" height="12" />
-                                      <span>Copied!</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <CopyIcon width="12" height="12" />
-                                      <span>Copy</span>
-                                    </>
-                                  )}
-                                </button>
-                              </div>
-                              <pre className={styles['snippet-box']}>
-                                <code className={styles['snippet-code']}>
-                                  {PRINT_TOKEN_COMMAND}
-                                </code>
-                              </pre>
-                            </div>
-
-                            <div className={styles['form-row']}>
-                              <div className={`${styles.field} ${styles['port-field']}`}>
-                                <label className={styles['field-label']} htmlFor="mcp-bridge-port">
-                                  Port
-                                </label>
-                                <input
-                                  id="mcp-bridge-port"
-                                  type="number"
-                                  min={1}
-                                  max={65535}
-                                  step={1}
-                                  inputMode="numeric"
-                                  value={portInput}
-                                  onChange={(event) => {
-                                    setPortInput(event.target.value);
-                                    if (error) setError(null);
-                                  }}
-                                  className={styles.input}
-                                />
-                              </div>
-
-                              <div className={`${styles.field} ${styles['token-field']}`}>
-                                <label className={styles['field-label']} htmlFor="mcp-bridge-token">
-                                  Pairing Token
-                                </label>
-                                <div className={styles['token-row']}>
-                                  <input
-                                    ref={tokenInputRef}
-                                    id="mcp-bridge-token"
-                                    type={showToken ? 'text' : 'password'}
-                                    autoComplete="off"
-                                    spellCheck={false}
-                                    placeholder="Paste token from --print-token"
-                                    value={tokenInput}
-                                    onChange={(event) => {
-                                      setTokenInput(event.target.value);
-                                      if (error) setError(null);
-                                    }}
-                                    className={`${styles.input} ${styles['token-input']}`}
-                                  />
-                                  <button
-                                    type="button"
-                                    className={styles['token-toggle']}
-                                    onClick={() => setShowToken((prev) => !prev)}
-                                    aria-label={showToken ? 'Hide token' : 'Show token'}
-                                    aria-pressed={showToken}
-                                    title={showToken ? 'Hide token' : 'Show token'}
-                                  >
-                                    {showToken ? 'Hide' : 'Show'}
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className={styles['form-actions']}>
-                              <button
-                                type="submit"
-                                disabled={isSubmitting}
-                                className={styles.action}
-                              >
-                                Connect to Local Bridge
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </form>
+                        <p className={styles['step-sub']}>
+                          Your IDE launches the local bridge automatically and shares it across
+                          multiple windows — just toggle the switch above to connect.
+                        </p>
+                        {renderIdeSetupTabs()}
+                      </section>
 
                       {sharedTabs.length > 0 && (
                         <details className={styles.accordion}>
@@ -1015,28 +719,7 @@ function McpPopover() {
                               {sharedTabs.length} {sharedTabs.length === 1 ? 'tab' : 'tabs'}
                             </span>
                           </summary>
-                          <div className={styles['accordion-body']}>
-                            <ul className={styles['tabs-list']}>
-                              {sharedTabs.map((tab) => {
-                                const displayTitle = tab.title || tab.url || `Tab #${tab.tabId}`;
-                                return (
-                                  <li key={tab.tabId} className={styles['tab-item']}>
-                                    <div className={styles['tab-info']}>
-                                      <span className={styles['tab-title']} title={displayTitle}>
-                                        {displayTitle}
-                                      </span>
-                                      {tab.url && (
-                                        <span className={styles['tab-url']} title={tab.url}>
-                                          {tab.url}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <span className={styles['tab-id-badge']}>Tab #{tab.tabId}</span>
-                                  </li>
-                                );
-                              })}
-                            </ul>
-                          </div>
+                          <div className={styles['accordion-body']}>{renderSharedTabsList()}</div>
                         </details>
                       )}
 
@@ -1052,43 +735,7 @@ function McpPopover() {
                             {PROMPT_IDEAS.length} prompts
                           </span>
                         </summary>
-                        <div className={styles['accordion-body']}>
-                          <ul className={styles['prompts-list']}>
-                            {PROMPT_IDEAS.map((prompt) => {
-                              const promptCopyKey = `prompt-${prompt.id}`;
-                              const isPromptCopied = copiedId === promptCopyKey;
-                              return (
-                                <li key={prompt.id} className={styles['prompt-item']}>
-                                  <div className={styles['prompt-content']}>
-                                    <span className={styles['prompt-category']}>
-                                      {prompt.category}
-                                    </span>
-                                    <p className={styles['prompt-text']}>{prompt.text}</p>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    className={styles['copy-btn']}
-                                    onClick={() => handleCopyText(promptCopyKey, prompt.text)}
-                                    aria-label={`Copy ${prompt.category} prompt`}
-                                    title={`Copy ${prompt.category} prompt`}
-                                  >
-                                    {isPromptCopied ? (
-                                      <>
-                                        <CheckIcon width="12" height="12" />
-                                        <span>Copied!</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <CopyIcon width="12" height="12" />
-                                        <span>Copy</span>
-                                      </>
-                                    )}
-                                  </button>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        </div>
+                        <div className={styles['accordion-body']}>{renderPromptsList()}</div>
                       </details>
                     </>
                   )}
@@ -1116,8 +763,51 @@ function McpPopover() {
                     </div>
                   </details>
 
+                  <details className={styles.accordion}>
+                    <summary className={styles['accordion-summary']}>
+                      <span className={styles['accordion-left']}>
+                        <span className={styles.chevron} aria-hidden="true">
+                          ▸
+                        </span>
+                        <span>Advanced (Custom Port)</span>
+                      </span>
+                      <span className={styles['count-pill']}>{activePort}</span>
+                    </summary>
+                    <div className={styles['accordion-body']}>
+                      <form className={styles['edit-form']} onSubmit={handlePortSubmit} noValidate>
+                        <div className={styles['form-row']}>
+                          <div className={`${styles.field} ${styles['port-field']}`}>
+                            <label className={styles['field-label']} htmlFor="mcp-bridge-port">
+                              Loopback Port
+                            </label>
+                            <input
+                              id="mcp-bridge-port"
+                              type="number"
+                              min={1}
+                              max={65535}
+                              step={1}
+                              inputMode="numeric"
+                              value={portInput}
+                              onChange={(event) => {
+                                setPortInput(event.target.value);
+                                if (error) setError(null);
+                              }}
+                              className={styles.input}
+                            />
+                          </div>
+                          <div className={styles['form-actions']}>
+                            <button type="submit" disabled={isSubmitting} className={styles.action}>
+                              Apply Port
+                            </button>
+                          </div>
+                        </div>
+                      </form>
+                    </div>
+                  </details>
+
                   <p className={styles.privacy}>
-                    127.0.0.1 loopback only · Mutual HMAC-SHA256 · Read-only · Never incognito
+                    127.0.0.1 loopback only · Extension origin verified · Read-only · Never
+                    incognito
                   </p>
                 </div>
               </Drawer>

@@ -1,6 +1,6 @@
 {
   "name": "nextjs-explorer-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Local read-only MCP server bridging AI agents to the Next.js Explorer browser extension",
   "type": "module",
   "license": "CC-BY-NC-4.0",
@@ -40,11 +40,11 @@
     "test": "node --test src/*.test.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "^2.6.0",
-    "ws": "^8.19.0",
-    "zod": "^4.6.7"
+    "@modelcontextprotocol/server": "2.6.0",
+    "ws": "8.23.2",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "^2.6.0"
+    "@modelcontextprotocol/client": "2.6.0"
   }
 }

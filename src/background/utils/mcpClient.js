@@ -12,15 +12,12 @@ import { auditPayload } from '../../app/utils/payloadAudit';
 import { getPreviousSnapshot } from './handlers';
 import {
   MAX_SEARCH_QUERY_LENGTH,
-  MCP_AUTH_PROTOCOL_VERSION,
+  MCP_BRIDGE_PROTOCOL_VERSION,
+  MCP_BRIDGE_WS_PATH,
   MCP_LOOPBACK_HOST,
-  computeClientAuthHmac,
-  computeHmacSha256Hex,
-  computeServerAuthHmac,
-  constantTimeHexEqual,
   createRpcError,
-  generateClientNonce,
   isPotentiallyUnsafeRegex,
+  isSensitiveQueryParamName,
   redactSensitiveQueryObject,
   redactSensitiveUrl,
   validateLoopbackEndpoint,
@@ -28,24 +25,22 @@ import {
 import { deriveRenderingStrategy } from './pageInsights';
 
 export {
-  MCP_AUTH_PROTOCOL_VERSION,
+  MCP_BRIDGE_PROTOCOL_VERSION,
+  MCP_BRIDGE_WS_PATH,
   MCP_LOOPBACK_HOST,
-  computeClientAuthHmac,
-  computeHmacSha256Hex,
-  computeServerAuthHmac,
-  generateClientNonce,
   isPotentiallyUnsafeRegex,
+  isSensitiveQueryParamName,
   redactSensitiveQueryObject,
   redactSensitiveUrl,
   validateLoopbackEndpoint,
 };
 
-export const MCP_CLOSE_CODE_UNAUTHORIZED = 4401;
+export const MCP_BRIDGE_CLIENT_ID = 'nextjs-explorer';
+export const MCP_CLOSE_CODE_PROTOCOL_ERROR = 4400;
 export const MCP_CLOSE_CODE_REPLACED = 4409;
-export const MCP_CLOSE_CODE_RATE_LIMITED = 4429;
 export const INITIAL_RECONNECT_DELAY_MS = 1000;
-export const MAX_RECONNECT_DELAY_MS = 30000;
-export const AUTH_HANDSHAKE_TIMEOUT_MS = 5000;
+export const MAX_RECONNECT_DELAY_MS = 15000;
+export const HELLO_HANDSHAKE_TIMEOUT_MS = 5000;
 
 export const MCP_STATUS = Object.freeze({
   DISCONNECTED: 'disconnected',
@@ -69,13 +64,17 @@ const MAX_CLIENT_MODULES_COUNT = 200;
 const MAX_CLIENT_MODULE_LENGTH = 256;
 const MAX_SERVER_TIMING_COUNT = 10;
 const MAX_HOTSPOT_KEY_LENGTH = 256;
+const MAX_MATCH_PATH_LENGTH = 512;
+const MAX_RESOURCE_ID_LENGTH = 64;
+const MAX_RESOURCE_FIELD_LENGTH = 64;
 const MAX_SEARCH_NODES = 25000;
 const MAX_SEARCH_VALUE_LENGTH = 4096;
+const MAX_SEARCH_DURATION_MS = 300;
+const MAX_PRE_HELLO_MESSAGE_CHARS = 4096;
+const MAX_POST_AUTH_REQUEST_CHARS = 65536;
+const MAX_RPC_ID_LENGTH = 128;
+const MAX_CONCURRENT_RPC_REQUESTS = 16;
 const WS_OPEN_READY_STATE = 1;
-
-const HEX_NONCE_REGEX = /^[0-9a-f]{32,128}$/i;
-const HEX_HMAC_REGEX = /^[0-9a-f]{64}$/i;
-const SAFE_TOKEN_REGEX = /^[A-Za-z0-9._-]{16,256}$/;
 
 const RESOURCE_TIMING_CATEGORIES = new Set(['all', 'next', 'fetch', 'slow', 'cached']);
 const PAGES_META_DIFF_KEYS = ['page', 'query', 'buildId', 'isFallback', 'gssp', 'gsp', 'locale'];
@@ -83,6 +82,7 @@ const NO_PREVIOUS_SNAPSHOT_REASON =
   'No previous snapshot recorded yet. Refresh the page in Next.js Explorer to capture a diff.';
 
 const textEncoder = new TextEncoder();
+
 const getUtf8ByteLength = (str) => textEncoder.encode(str).length;
 
 const serializeByteLength = (value) => {
@@ -497,7 +497,8 @@ const formatSearchPreview = (value) => {
     raw = String(value);
   } else {
     try {
-      raw = JSON.stringify(value);
+      const bounded = pruneDataForBudget(value, { maxDepth: 2, maxBytes: 512 });
+      raw = JSON.stringify(bounded.data);
     } catch {
       raw = Array.isArray(value) ? '[...]' : '{...}';
     }
@@ -661,8 +662,8 @@ const diffObjectValues = (
         const afterBytes = estimateSerializedBytes(afterVal[key]);
         items.push({
           kind: 'added',
-          path,
-          key,
+          path: truncateText(path, MAX_MATCH_PATH_LENGTH),
+          key: truncateText(key, MAX_HOTSPOT_KEY_LENGTH),
           bytesDelta: afterBytes,
           beforePreview: null,
           afterPreview: formatDiffPreview(afterVal[key]),
@@ -671,8 +672,8 @@ const diffObjectValues = (
         const beforeBytes = estimateSerializedBytes(beforeVal[key]);
         items.push({
           kind: 'removed',
-          path,
-          key,
+          path: truncateText(path, MAX_MATCH_PATH_LENGTH),
+          key: truncateText(key, MAX_HOTSPOT_KEY_LENGTH),
           bytesDelta: -beforeBytes,
           beforePreview: formatDiffPreview(beforeVal[key]),
           afterPreview: null,
@@ -706,8 +707,8 @@ const diffObjectValues = (
 
   items.push({
     kind: 'changed',
-    path: prefix || 'root',
-    key: key || 'root',
+    path: truncateText(prefix || 'root', MAX_MATCH_PATH_LENGTH),
+    key: truncateText(key || 'root', MAX_HOTSPOT_KEY_LENGTH),
     bytesDelta: afterBytes - beforeBytes,
     beforePreview: formatDiffPreview(beforeVal),
     afterPreview: formatDiffPreview(afterVal),
@@ -748,9 +749,12 @@ export function computeSnapshotDiff({ beforeContext, afterContext, limit = 50, o
         const afterBytes = estimateSerializedBytes(afterEntry.chunk);
         allItems.push({
           kind: 'added',
-          path: chunkId,
-          key: afterEntry.key,
-          chunkType: afterEntry.chunk?.type || null,
+          path: truncateText(chunkId, MAX_MATCH_PATH_LENGTH),
+          key: truncateText(afterEntry.key, MAX_HOTSPOT_KEY_LENGTH),
+          chunkType:
+            typeof afterEntry.chunk?.type === 'string'
+              ? truncateText(afterEntry.chunk.type, MAX_RESOURCE_FIELD_LENGTH)
+              : null,
           bytesDelta: afterBytes,
           beforePreview: null,
           afterPreview: formatDiffPreview(afterEntry.chunk?.content),
@@ -759,9 +763,12 @@ export function computeSnapshotDiff({ beforeContext, afterContext, limit = 50, o
         const beforeBytes = estimateSerializedBytes(beforeEntry.chunk);
         allItems.push({
           kind: 'removed',
-          path: chunkId,
-          key: beforeEntry.key,
-          chunkType: beforeEntry.chunk?.type || null,
+          path: truncateText(chunkId, MAX_MATCH_PATH_LENGTH),
+          key: truncateText(beforeEntry.key, MAX_HOTSPOT_KEY_LENGTH),
+          chunkType:
+            typeof beforeEntry.chunk?.type === 'string'
+              ? truncateText(beforeEntry.chunk.type, MAX_RESOURCE_FIELD_LENGTH)
+              : null,
           bytesDelta: -beforeBytes,
           beforePreview: formatDiffPreview(beforeEntry.chunk?.content),
           afterPreview: null,
@@ -774,9 +781,12 @@ export function computeSnapshotDiff({ beforeContext, afterContext, limit = 50, o
           const afterBytes = getUtf8ByteLength(afterSerialized);
           allItems.push({
             kind: 'changed',
-            path: chunkId,
-            key: afterEntry.key,
-            chunkType: afterEntry.chunk?.type || null,
+            path: truncateText(chunkId, MAX_MATCH_PATH_LENGTH),
+            key: truncateText(afterEntry.key, MAX_HOTSPOT_KEY_LENGTH),
+            chunkType:
+              typeof afterEntry.chunk?.type === 'string'
+                ? truncateText(afterEntry.chunk.type, MAX_RESOURCE_FIELD_LENGTH)
+                : null,
             bytesDelta: afterBytes - beforeBytes,
             beforePreview: formatDiffPreview(beforeEntry.chunk?.content),
             afterPreview: formatDiffPreview(afterEntry.chunk?.content),
@@ -920,14 +930,20 @@ const sanitizeResourceEntry = (entry, index) => {
   const cdnCache =
     entry?.cdnCache && typeof entry.cdnCache === 'object'
       ? {
-          provider: String(entry.cdnCache.provider || 'CDN'),
-          status: String(entry.cdnCache.status || ''),
+          provider: truncateText(
+            String(entry.cdnCache.provider || 'CDN'),
+            MAX_RESOURCE_FIELD_LENGTH
+          ),
+          status: truncateText(String(entry.cdnCache.status || ''), MAX_RESOURCE_FIELD_LENGTH),
           isHit: Boolean(entry.cdnCache.isHit),
         }
       : null;
 
   return {
-    id: typeof entry?.id === 'string' && entry.id.length > 0 ? entry.id : String(index),
+    id: truncateText(
+      typeof entry?.id === 'string' && entry.id.length > 0 ? entry.id : String(index),
+      MAX_RESOURCE_ID_LENGTH
+    ),
     url: truncateText(
       redactSensitiveUrl(typeof entry?.url === 'string' ? entry.url : ''),
       MAX_RESOURCE_URL_LENGTH
@@ -936,8 +952,14 @@ const sanitizeResourceEntry = (entry, index) => {
       typeof entry?.pathname === 'string' ? entry.pathname : '',
       MAX_RESOURCE_PATHNAME_LENGTH
     ),
-    category: typeof entry?.category === 'string' ? entry.category : 'other',
-    initiatorType: typeof entry?.initiatorType === 'string' ? entry.initiatorType : 'other',
+    category: truncateText(
+      typeof entry?.category === 'string' ? entry.category : 'other',
+      MAX_RESOURCE_FIELD_LENGTH
+    ),
+    initiatorType: truncateText(
+      typeof entry?.initiatorType === 'string' ? entry.initiatorType : 'other',
+      MAX_RESOURCE_FIELD_LENGTH
+    ),
     startTime: toSafeNonNegativeNumber(entry?.startTime),
     duration,
     ttfb: toSafeNonNegativeNumber(entry?.ttfb),
@@ -979,11 +1001,16 @@ const extractPageContext = (model) => {
   const router = next.router || (next.isAppRouter ? ROUTER.App : ROUTER.Pages);
   const isAppRouter = router === ROUTER.App;
   const rawData = next.data;
-  const pagesMeta =
+  const rawPagesMeta =
     !isAppRouter && rawData && typeof rawData === 'object' && !Array.isArray(rawData)
       ? rawData
       : null;
-  const pageData = isAppRouter ? rawData : pagesMeta?.props || rawData;
+  // Redact __NEXT_DATA__.query upfront so fallback pageData (when props is absent) and diffs never expose query secrets.
+  const pagesMeta =
+    rawPagesMeta && isPlainObject(rawPagesMeta.query)
+      ? { ...rawPagesMeta, query: redactSensitiveQueryObject(rawPagesMeta.query) }
+      : rawPagesMeta;
+  const pageData = isAppRouter ? rawData : pagesMeta?.props || pagesMeta || rawData;
 
   return {
     next,
@@ -1021,10 +1048,9 @@ export function createMcpBridgeClient({
   let enabled = false;
   let status = MCP_STATUS.DISCONNECTED;
   let port = DEFAULT_MCP_PORT;
-  let token = '';
   let error = null;
   let socket = null;
-  let authenticated = false;
+  let handshaked = false;
   let reconnectTimer = null;
   let reconnectAttempt = 0;
   let connectionSeq = 0;
@@ -1033,7 +1059,6 @@ export function createMcpBridgeClient({
     status,
     enabled,
     port,
-    hasToken: Boolean(token),
     error,
   });
 
@@ -1055,7 +1080,7 @@ export function createMcpBridgeClient({
   const closeSocket = (code = 1000, reason = 'Client closed') => {
     const active = socket;
     socket = null;
-    authenticated = false;
+    handshaked = false;
     connectionSeq++;
     if (active) {
       try {
@@ -1070,21 +1095,6 @@ export function createMcpBridgeClient({
     const tabs = await queryTabs({});
     const baseUrl = typeof getExtensionBaseUrl === 'function' ? getExtensionBaseUrl() : '';
     return extractSharedSourceTabs(tabs, baseUrl);
-  };
-
-  const getSharedTabsSummary = async () => {
-    const sharedMap = await getSharedSourceTabMap();
-    const sharedTabs = [];
-
-    for (const [tabId, sourceTab] of sharedMap.entries()) {
-      sharedTabs.push({
-        tabId,
-        title: typeof sourceTab?.title === 'string' ? sourceTab.title : '',
-        url: typeof sourceTab?.url === 'string' ? sourceTab.url : sourceTab?.pendingUrl || '',
-      });
-    }
-
-    return sharedTabs;
   };
 
   const deriveSafeOrigin = (rawUrl) => {
@@ -1117,6 +1127,29 @@ export function createMcpBridgeClient({
     return { ok: true };
   };
 
+  const getSharedTabsSummary = async () => {
+    const sharedMap = await getSharedSourceTabMap();
+    const sharedTabs = [];
+
+    for (const [tabId, sourceTab] of sharedMap.entries()) {
+      const originCheck = await checkOriginAuthorized(tabId, sourceTab);
+      if (!originCheck.ok) continue;
+
+      const rawUrl =
+        typeof sourceTab?.url === 'string' ? sourceTab.url : sourceTab?.pendingUrl || '';
+      sharedTabs.push({
+        tabId,
+        title: truncateText(
+          typeof sourceTab?.title === 'string' ? sourceTab.title : '',
+          MAX_METADATA_TITLE_LENGTH
+        ),
+        url: truncateText(redactSensitiveUrl(rawUrl), MAX_RESOURCE_URL_LENGTH),
+      });
+    }
+
+    return sharedTabs;
+  };
+
   const assertSharedSourceTab = async (tabId) => {
     if (typeof tabId !== 'number' || !Number.isInteger(tabId) || tabId < 0) {
       throw createRpcError('INVALID_PARAMS', 'tabId must be a non-negative integer.');
@@ -1133,8 +1166,9 @@ export function createMcpBridgeClient({
 
     const originCheck = await checkOriginAuthorized(tabId, sourceTab);
     if (!originCheck.ok) {
+      // Never disclose originCheck.currentOrigin to the MCP client: the user has not authorized the new origin.
       const reason = originCheck.authorizedOrigin
-        ? `Tab ${tabId} navigated from ${originCheck.authorizedOrigin} to ${originCheck.currentOrigin}. Refresh Next.js Explorer to authorize the new origin.`
+        ? `Tab ${tabId} navigated away from authorized origin ${originCheck.authorizedOrigin}. Refresh Next.js Explorer to authorize the new origin.`
         : `Tab ${tabId} has no active session origin authorization. Refresh Next.js Explorer to re-authorize this tab.`;
       throw createRpcError('TAB_ORIGIN_CHANGED', reason);
     }
@@ -1156,13 +1190,38 @@ export function createMcpBridgeClient({
       );
     }
 
+    let firstAuthorizedTabId = null;
+    let firstOriginBlockedTabId = null;
+
     for (const [candidateId, sourceTab] of sharedMap.entries()) {
-      if (sourceTab?.active && !sourceTab.incognito) {
+      if (!sourceTab || sourceTab.incognito) continue;
+      const originCheck = await checkOriginAuthorized(candidateId, sourceTab);
+      if (!originCheck.ok) {
+        if (firstOriginBlockedTabId === null) {
+          firstOriginBlockedTabId = candidateId;
+        }
+        continue;
+      }
+      if (sourceTab.active) {
         return candidateId;
+      }
+      if (firstAuthorizedTabId === null) {
+        firstAuthorizedTabId = candidateId;
       }
     }
 
-    return sharedMap.keys().next().value;
+    if (firstAuthorizedTabId !== null) {
+      return firstAuthorizedTabId;
+    }
+
+    if (firstOriginBlockedTabId !== null) {
+      await assertSharedSourceTab(firstOriginBlockedTabId);
+    }
+
+    throw createRpcError(
+      'TAB_NOT_SHARED',
+      'No shared Next.js tabs are currently open. Open a Next.js page in Next.js Explorer first.'
+    );
   };
 
   const inspectSharedTab = async (tabId) => {
@@ -1316,7 +1375,9 @@ export function createMcpBridgeClient({
                 moduleLabel: truncateText(b.moduleLabel, MAX_CLIENT_MODULE_LENGTH),
                 count: b.count,
                 totalPropsBytes: b.totalPropsBytes,
-                propKeys: b.propKeys,
+                propKeys: Array.isArray(b.propKeys)
+                  ? b.propKeys.slice(0, 20).map((key) => truncateText(String(key), 64))
+                  : [],
               })),
             },
           }
@@ -1454,10 +1515,13 @@ export function createMcpBridgeClient({
       useRegex: normalizedUseRegex,
       maxNodes: MAX_SEARCH_NODES,
       maxValueLength: MAX_SEARCH_VALUE_LENGTH,
+      maxDurationMs: MAX_SEARCH_DURATION_MS,
     });
 
     if (searchResult.error) {
-      throw createRpcError('INVALID_REGEX', searchResult.error);
+      const code =
+        searchResult.error === 'Search exceeded time budget.' ? 'SEARCH_TIMEOUT' : 'INVALID_REGEX';
+      throw createRpcError(code, searchResult.error);
     }
 
     let matchFn;
@@ -1498,8 +1562,8 @@ export function createMcpBridgeClient({
       }
 
       matches.push({
-        path: matchPath,
-        key,
+        path: truncateText(matchPath, MAX_MATCH_PATH_LENGTH),
+        key: truncateText(key, MAX_HOTSPOT_KEY_LENGTH),
         matchType,
         preview: formatSearchPreview(value),
       });
@@ -1533,8 +1597,14 @@ export function createMcpBridgeClient({
     const resolvedTabId = await resolveSharedTabId(tabId);
     const { sourceTab, model } = await inspectSharedTab(resolvedTabId);
     const resources = model?.data?.resources || model?.data?.next?.resources || null;
-    const url = redactSensitiveUrl(model.data?.page?.url || sourceTab.url || '');
-    const title = model.data?.page?.title || sourceTab.title || '';
+    const url = truncateText(
+      redactSensitiveUrl(model.data?.page?.url || sourceTab.url || ''),
+      MAX_RESOURCE_URL_LENGTH
+    );
+    const title = truncateText(
+      model.data?.page?.title || sourceTab.title || '',
+      MAX_METADATA_TITLE_LENGTH
+    );
 
     if (!resources || typeof resources !== 'object' || !Array.isArray(resources.entries)) {
       return {
@@ -1612,7 +1682,16 @@ export function createMcpBridgeClient({
       ? extractPageContext({ data: previousRecord.data })
       : null;
 
-    if (!previousContext) {
+    const currentRawUrl = current.model.data?.page?.url || current.sourceTab.url || '';
+    const previousRawUrl = previousRecord?.data?.page?.url || '';
+    const currentOrigin = deriveSafeOrigin(currentRawUrl);
+    const previousOrigin = deriveSafeOrigin(previousRawUrl);
+    const isCrossOriginSnapshot =
+      Boolean(previousContext) &&
+      Boolean(previousRawUrl || currentRawUrl) &&
+      (!currentOrigin || !previousOrigin || currentOrigin !== previousOrigin);
+
+    if (!previousContext || isCrossOriginSnapshot) {
       return {
         available: false,
         tabId: resolvedTabId,
@@ -1632,8 +1711,8 @@ export function createMcpBridgeClient({
       tabId: resolvedTabId,
       router: current.router,
       beforeRouter: previousContext.router,
-      url: redactSensitiveUrl(current.model.data?.page?.url || current.sourceTab.url || ''),
-      beforeUrl: redactSensitiveUrl(previousRecord.data?.page?.url || ''),
+      url: truncateText(redactSensitiveUrl(currentRawUrl), MAX_RESOURCE_URL_LENGTH),
+      beforeUrl: truncateText(redactSensitiveUrl(previousRawUrl), MAX_RESOURCE_URL_LENGTH),
       recordedAt: previousRecord.recordedAt,
       limit: normalizedLimit,
       ...diff,
@@ -1718,26 +1797,50 @@ export function createMcpBridgeClient({
     }
 
     socket = ws;
-    authenticated = false;
-    let pendingServerNonce = null;
-    let pendingClientNonce = null;
+    handshaked = false;
+    let activeRpcCount = 0;
+
+    const failUnexpectedListener = (
+      closeReason = 'Unexpected listener',
+      errorMessage = `Unexpected local listener on 127.0.0.1:${port} (expected nextjs-explorer-mcp v${MCP_BRIDGE_PROTOCOL_VERSION}).`
+    ) => {
+      clearHandshakeTimer();
+      enabled = false;
+      reconnectAttempt = 0;
+      clearReconnectTimer();
+      closeSocket(MCP_CLOSE_CODE_PROTOCOL_ERROR, closeReason);
+      status = MCP_STATUS.DISCONNECTED;
+      error = errorMessage;
+      emitStatus();
+    };
 
     bindSocketHandler(ws, 'open', () => {
       if (seq !== connectionSeq || ws !== socket) return;
 
-      // Never transmit the raw token; wait for the server's auth_challenge nonce first.
+      const manifest = typeof getManifest === 'function' ? getManifest() : {};
+      const extensionVersion = typeof manifest?.version === 'string' ? manifest.version : '';
+      const browserName = typeof detectBrowser === 'function' ? detectBrowser() : 'chrome';
+
+      sendIfOpen(ws, {
+        type: 'hello',
+        client: MCP_BRIDGE_CLIENT_ID,
+        version: MCP_BRIDGE_PROTOCOL_VERSION,
+        extensionVersion,
+        browser: browserName,
+      });
+
       clearHandshakeTimer();
       handshakeTimer = setTimeoutFn(() => {
         handshakeTimer = null;
-        if (seq !== connectionSeq || ws !== socket || authenticated) return;
-        closeSocket(MCP_CLOSE_CODE_UNAUTHORIZED, 'Handshake timeout');
+        if (seq !== connectionSeq || ws !== socket || handshaked) return;
+        closeSocket(MCP_CLOSE_CODE_PROTOCOL_ERROR, 'Handshake timeout');
         status = MCP_STATUS.DISCONNECTED;
-        error = 'MCP bridge handshake timed out (expected v2 challenge).';
+        error = `MCP bridge handshake timed out (expected v${MCP_BRIDGE_PROTOCOL_VERSION} welcome).`;
         emitStatus();
         if (enabled) {
           scheduleReconnect();
         }
-      }, AUTH_HANDSHAKE_TIMEOUT_MS);
+      }, HELLO_HANDSHAKE_TIMEOUT_MS);
     });
 
     bindSocketHandler(ws, 'message', (event) => {
@@ -1745,6 +1848,13 @@ export function createMcpBridgeClient({
 
       const raw = typeof event === 'string' ? event : event?.data;
       if (typeof raw !== 'string') return;
+      if (!handshaked && raw.length > MAX_PRE_HELLO_MESSAGE_CHARS) {
+        failUnexpectedListener('Oversized pre-handshake frame');
+        return;
+      }
+      if (handshaked && raw.length > MAX_POST_AUTH_REQUEST_CHARS) {
+        return;
+      }
 
       let message;
       try {
@@ -1753,137 +1863,67 @@ export function createMcpBridgeClient({
         return;
       }
 
-      if (!authenticated) {
+      if (!handshaked) {
         if (
-          !pendingClientNonce &&
           message &&
           typeof message === 'object' &&
-          message.type === 'auth_challenge' &&
-          message.version === MCP_AUTH_PROTOCOL_VERSION &&
-          typeof message.serverNonce === 'string' &&
-          HEX_NONCE_REGEX.test(message.serverNonce)
-        ) {
-          pendingServerNonce = message.serverNonce;
-          let clientNonce;
-          try {
-            clientNonce = generateClientNonce();
-          } catch (err) {
-            clearHandshakeTimer();
-            enabled = false;
-            closeSocket(MCP_CLOSE_CODE_UNAUTHORIZED, 'Crypto unavailable');
-            status = MCP_STATUS.DISCONNECTED;
-            error = err?.message || 'Web Crypto is unavailable for HMAC handshake.';
-            emitStatus();
-            return;
-          }
-          pendingClientNonce = clientNonce;
-
-          const manifest = typeof getManifest === 'function' ? getManifest() : {};
-          const extensionVersion = typeof manifest?.version === 'string' ? manifest.version : '';
-          const browserName = typeof detectBrowser === 'function' ? detectBrowser() : 'chrome';
-
-          Promise.resolve(computeClientAuthHmac(token, pendingServerNonce, clientNonce))
-            .then((hmac) => {
-              if (seq !== connectionSeq || ws !== socket || authenticated) return;
-              sendIfOpen(ws, {
-                type: 'auth_response',
-                version: MCP_AUTH_PROTOCOL_VERSION,
-                clientNonce,
-                hmac,
-                extensionVersion,
-                browser: browserName,
-              });
-            })
-            .catch((err) => {
-              if (seq !== connectionSeq || ws !== socket) return;
-              clearHandshakeTimer();
-              enabled = false;
-              closeSocket(MCP_CLOSE_CODE_UNAUTHORIZED, 'Auth error');
-              status = MCP_STATUS.DISCONNECTED;
-              error = err?.message || 'Failed to compute authentication handshake.';
-              emitStatus();
-            });
-          return;
-        }
-
-        if (
-          pendingClientNonce &&
-          pendingServerNonce &&
-          message &&
-          typeof message === 'object' &&
-          message.type === 'auth_ok' &&
+          message.type === 'welcome' &&
           message.ok === true &&
-          message.version === MCP_AUTH_PROTOCOL_VERSION &&
-          typeof message.serverHmac === 'string' &&
-          HEX_HMAC_REGEX.test(message.serverHmac)
-        ) {
-          const expectedClientNonce = pendingClientNonce;
-          const expectedServerNonce = pendingServerNonce;
-          const receivedServerHmac = message.serverHmac.toLowerCase();
-
-          Promise.resolve(computeServerAuthHmac(token, expectedClientNonce, expectedServerNonce))
-            .then((expectedServerHmac) => {
-              if (seq !== connectionSeq || ws !== socket || authenticated) return;
-              clearHandshakeTimer();
-
-              if (!constantTimeHexEqual(receivedServerHmac, expectedServerHmac)) {
-                enabled = false;
-                reconnectAttempt = 0;
-                clearReconnectTimer();
-                closeSocket(MCP_CLOSE_CODE_UNAUTHORIZED, 'Untrusted server');
-                status = MCP_STATUS.DISCONNECTED;
-                error = 'Server authentication failed (untrusted local listener)';
-                emitStatus();
-                return;
-              }
-
-              authenticated = true;
-              reconnectAttempt = 0;
-              status = MCP_STATUS.CONNECTED;
-              error = null;
-              emitStatus();
-            })
-            .catch(() => {
-              if (seq !== connectionSeq || ws !== socket) return;
-              clearHandshakeTimer();
-              enabled = false;
-              closeSocket(MCP_CLOSE_CODE_UNAUTHORIZED, 'Auth verify error');
-              status = MCP_STATUS.DISCONNECTED;
-              error = 'Server authentication verification failed.';
-              emitStatus();
-            });
-          return;
-        }
-
-        if (
-          message &&
-          typeof message === 'object' &&
-          (message.type === 'auth_ok' || message.type === 'auth_challenge')
+          message.version === MCP_BRIDGE_PROTOCOL_VERSION
         ) {
           clearHandshakeTimer();
-          enabled = false;
+          handshaked = true;
           reconnectAttempt = 0;
-          clearReconnectTimer();
-          closeSocket(MCP_CLOSE_CODE_UNAUTHORIZED, 'Untrusted server');
-          status = MCP_STATUS.DISCONNECTED;
-          error = 'Server authentication failed (untrusted local listener)';
+          status = MCP_STATUS.CONNECTED;
+          error = null;
           emitStatus();
+          return;
+        }
+
+        if (message && typeof message === 'object' && message.type === 'welcome') {
+          failUnexpectedListener();
         }
         return;
       }
 
+      if (!message || typeof message !== 'object') {
+        return;
+      }
+
+      if (message.type === 'ping') {
+        sendIfOpen(ws, { type: 'pong', ts: message.ts ?? Date.now() });
+        return;
+      }
+
+      if (message.type === 'pong') {
+        return;
+      }
+
       if (
-        !message ||
-        typeof message !== 'object' ||
-        message.id === undefined ||
-        message.id === null ||
+        (typeof message.id !== 'string' && typeof message.id !== 'number') ||
+        String(message.id).length > MAX_RPC_ID_LENGTH ||
         typeof message.method !== 'string'
       ) {
         return;
       }
 
+      if (activeRpcCount >= MAX_CONCURRENT_RPC_REQUESTS) {
+        sendIfOpen(ws, {
+          id: message.id,
+          ok: false,
+          error: {
+            code: 'TOO_MANY_REQUESTS',
+            message: `Too many concurrent MCP requests in flight (max ${MAX_CONCURRENT_RPC_REQUESTS}).`,
+          },
+        });
+        return;
+      }
+
+      const safeParams = isPlainObject(message.params) ? message.params : {};
+      activeRpcCount += 1;
+
       Promise.resolve()
-        .then(() => dispatchRpcMethod(message.method, message.params || {}))
+        .then(() => dispatchRpcMethod(message.method, safeParams))
         .then((result) => {
           if (seq !== connectionSeq || ws !== socket) return;
           sendIfOpen(ws, { id: message.id, ok: true, result });
@@ -1898,6 +1938,9 @@ export function createMcpBridgeClient({
               message: err?.message || String(err),
             },
           });
+        })
+        .finally(() => {
+          activeRpcCount = Math.max(0, activeRpcCount - 1);
         });
     });
 
@@ -1910,15 +1953,16 @@ export function createMcpBridgeClient({
 
       clearHandshakeTimer();
       socket = null;
-      authenticated = false;
+      handshaked = false;
       const closeCode = typeof event?.code === 'number' ? event.code : null;
 
-      if (closeCode === MCP_CLOSE_CODE_UNAUTHORIZED) {
+      if (closeCode === MCP_CLOSE_CODE_PROTOCOL_ERROR) {
         enabled = false;
         reconnectAttempt = 0;
         clearReconnectTimer();
         status = MCP_STATUS.DISCONNECTED;
-        error = 'Invalid token (Unauthorized)';
+        error =
+          'MCP bridge protocol mismatch — update nextjs-explorer-mcp to v0.3.0+ in your IDE config.';
         emitStatus();
         return;
       }
@@ -1934,17 +1978,6 @@ export function createMcpBridgeClient({
         return;
       }
 
-      if (closeCode === MCP_CLOSE_CODE_RATE_LIMITED) {
-        status = MCP_STATUS.DISCONNECTED;
-        error = 'Rate-limited by Local MCP Bridge — backing off before retrying.';
-        emitStatus();
-        if (enabled) {
-          reconnectAttempt = Math.max(reconnectAttempt + 1, 3);
-          scheduleReconnect();
-        }
-        return;
-      }
-
       status = MCP_STATUS.DISCONNECTED;
       emitStatus();
 
@@ -1954,11 +1987,7 @@ export function createMcpBridgeClient({
     });
   }
 
-  const connect = ({
-    host = MCP_LOOPBACK_HOST,
-    port: nextPort = DEFAULT_MCP_PORT,
-    token: nextToken = '',
-  } = {}) => {
+  const connect = ({ host = MCP_LOOPBACK_HOST, port: nextPort = DEFAULT_MCP_PORT } = {}) => {
     clearReconnectTimer();
     clearHandshakeTimer();
     closeSocket(1000, 'Reconfiguring connection');
@@ -1967,28 +1996,6 @@ export function createMcpBridgeClient({
     try {
       validated = validateLoopbackEndpoint({ host, port: nextPort });
     } catch (err) {
-      enabled = false;
-      status = MCP_STATUS.DISCONNECTED;
-      error = err.message;
-      emitStatus();
-      throw err;
-    }
-
-    const trimmedToken = typeof nextToken === 'string' ? nextToken.trim() : '';
-    if (!trimmedToken) {
-      const err = createRpcError('MISSING_TOKEN', 'Session token is required.');
-      enabled = false;
-      status = MCP_STATUS.DISCONNECTED;
-      error = err.message;
-      emitStatus();
-      throw err;
-    }
-
-    if (!SAFE_TOKEN_REGEX.test(trimmedToken)) {
-      const err = createRpcError(
-        'INVALID_TOKEN',
-        'Invalid pairing token format. Expected 16-256 characters using only letters, digits, ".", "_", or "-".'
-      );
       enabled = false;
       status = MCP_STATUS.DISCONNECTED;
       error = err.message;
@@ -2010,7 +2017,6 @@ export function createMcpBridgeClient({
 
     enabled = true;
     port = validated.port;
-    token = trimmedToken;
     error = null;
     reconnectAttempt = 0;
 

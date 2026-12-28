@@ -430,9 +430,17 @@ export function searchJson(data, search, searchType = 'both', options = {}) {
     return { matchingPaths, ancestorPaths, totalResults: 0, error: null };
   }
 
-  const { useRegex = false, maxNodes = Infinity, maxValueLength = Infinity } = options || {};
+  const {
+    useRegex = false,
+    maxNodes = Infinity,
+    maxValueLength = Infinity,
+    maxDurationMs = Infinity,
+  } = options || {};
   const checkKeys = searchType === 'keys' || searchType === 'both';
   const checkValues = searchType === 'values' || searchType === 'both';
+  const deadline =
+    Number.isFinite(maxDurationMs) && maxDurationMs > 0 ? Date.now() + maxDurationMs : Infinity;
+  let timedOut = false;
   let regex = null;
   let searchLower = '';
   let pathTokens = null;
@@ -456,12 +464,16 @@ export function searchJson(data, search, searchType = 'both', options = {}) {
   let visitedNodes = 0;
 
   const traverse = (obj, parentPath = '') => {
-    if (visitedNodes >= maxNodes) return;
+    if (visitedNodes >= maxNodes || timedOut) return;
     const isArray = Array.isArray(obj);
     const entries = isArray ? obj.map((v, i) => [i, v]) : Object.entries(obj);
 
     for (let i = 0; i < entries.length; i++) {
       if (visitedNodes >= maxNodes) break;
+      if ((visitedNodes & 63) === 0 && deadline !== Infinity && Date.now() > deadline) {
+        timedOut = true;
+        break;
+      }
       visitedNodes += 1;
       const [key, value] = entries[i];
       const keyStr = String(key);
@@ -512,5 +524,13 @@ export function searchJson(data, search, searchType = 'both', options = {}) {
   };
 
   traverse(data);
+  if (timedOut) {
+    return {
+      matchingPaths: new Set(),
+      ancestorPaths: new Set(),
+      totalResults: 0,
+      error: 'Search exceeded time budget.',
+    };
+  }
   return { matchingPaths, ancestorPaths, totalResults: matchingPaths.size, error: null };
 }

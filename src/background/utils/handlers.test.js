@@ -454,7 +454,6 @@ describe('background handlers', () => {
           status: 'connected',
           enabled: true,
           port: 19372,
-          hasToken: true,
           error: null,
         }),
         getSharedTabsSummary: jest.fn().mockResolvedValue(sharedTabs),
@@ -465,7 +464,6 @@ describe('background handlers', () => {
         status: 'connected',
         enabled: true,
         port: 19372,
-        hasToken: true,
         error: null,
         sharedTabs,
       });
@@ -478,7 +476,6 @@ describe('background handlers', () => {
           status: 'disconnected',
           enabled: false,
           port: 19372,
-          hasToken: false,
           error: null,
         }),
         getSharedTabsSummary: jest.fn().mockRejectedValue(new Error('tabs unavailable')),
@@ -489,7 +486,6 @@ describe('background handlers', () => {
         status: 'disconnected',
         enabled: false,
         port: 19372,
-        hasToken: false,
         error: null,
         sharedTabs: [],
       });
@@ -499,7 +495,6 @@ describe('background handlers', () => {
           status: 'disconnected',
           enabled: false,
           port: 19372,
-          hasToken: false,
           error: null,
         }),
       };
@@ -509,7 +504,6 @@ describe('background handlers', () => {
         status: 'disconnected',
         enabled: false,
         port: 19372,
-        hasToken: false,
         error: null,
         sharedTabs: [],
       });
@@ -521,33 +515,26 @@ describe('background handlers', () => {
           status: 'connecting',
           enabled: true,
           port: 19400,
-          hasToken: true,
           error: null,
         }),
         getStatus: jest.fn(),
       };
       const setMcpConfig = jest.fn().mockResolvedValue();
 
-      const result = await handleMcpConnect(
-        { port: '19400', token: '  secret-token  ' },
-        { mcpClient, setMcpConfig }
-      );
+      const result = await handleMcpConnect({ port: '19400' }, { mcpClient, setMcpConfig });
 
       expect(mcpClient.connect).toHaveBeenCalledWith({
         port: 19400,
-        token: 'secret-token',
       });
       expect(setMcpConfig).toHaveBeenCalledWith({
         enabled: true,
         port: 19400,
-        token: 'secret-token',
       });
       expect(result).toEqual({
         ok: true,
         status: 'connecting',
         enabled: true,
         port: 19400,
-        hasToken: true,
         error: null,
       });
     });
@@ -561,14 +548,13 @@ describe('background handlers', () => {
           status: 'disconnected',
           enabled: false,
           port: 19372,
-          hasToken: false,
           error: 'Refusing non-loopback host "example.com".',
         }),
       };
       const setMcpConfig = jest.fn();
 
       const result = await handleMcpConnect(
-        { host: 'example.com', port: 19372, token: 'tok' },
+        { host: 'example.com', port: 19372 },
         { mcpClient, setMcpConfig }
       );
 
@@ -578,25 +564,22 @@ describe('background handlers', () => {
         status: 'disconnected',
         enabled: false,
         port: 19372,
-        hasToken: false,
         error: 'Refusing non-loopback host "example.com".',
       });
     });
 
-    it('handleMcpDisconnect disconnects client and persists enabled=false while preserving port/token', async () => {
+    it('handleMcpDisconnect disconnects client and persists enabled=false while preserving port', async () => {
       const mcpClient = {
         disconnect: jest.fn().mockReturnValue({
           status: 'disconnected',
           enabled: false,
           port: 19400,
-          hasToken: true,
           error: null,
         }),
       };
       const getMcpConfig = jest.fn().mockResolvedValue({
         enabled: true,
         port: 19400,
-        token: 'secret-token',
       });
       const setMcpConfig = jest.fn().mockResolvedValue();
 
@@ -606,14 +589,12 @@ describe('background handlers', () => {
       expect(setMcpConfig).toHaveBeenCalledWith({
         enabled: false,
         port: 19400,
-        token: 'secret-token',
       });
       expect(result).toEqual({
         ok: true,
         status: 'disconnected',
         enabled: false,
         port: 19400,
-        hasToken: true,
         error: null,
       });
     });
@@ -904,9 +885,21 @@ describe('background handlers', () => {
 
       // Legitimate Explorer tab sender succeeds
       listener(
-        { type: MESSAGE_TYPE.MCP_CONNECT, config: { port: 19372, token: 'tok' } },
+        { type: MESSAGE_TYPE.MCP_CONNECT, config: { port: 19372 } },
         { id: 'ext-id-123', url: 'chrome-extension://ext-id-123/index.html?id=10' }
       );
+      expect(onMcpConnect).toHaveBeenCalledTimes(1);
+
+      // Fail-closed when requireExtensionSender is enabled without runtimeId/extensionOrigin
+      const failClosedListener = createRuntimeMessageListener({
+        onMcpConnect,
+        requireExtensionSender: true,
+        runtimeId: null,
+        extensionOrigin: null,
+      });
+      expect(
+        failClosedListener({ type: MESSAGE_TYPE.MCP_CONNECT, config: {} }, {})
+      ).toBeUndefined();
       expect(onMcpConnect).toHaveBeenCalledTimes(1);
     });
 

@@ -91,6 +91,28 @@ export const clearSnapshotHistory = (tabId) => {
   previousSnapshotByTabId.delete(numericId);
 };
 
+const deriveSnapshotOrigin = (data) => {
+  const rawUrl = data?.page?.url;
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return parsed.origin && parsed.origin !== 'null' ? parsed.origin : null;
+  } catch {
+    return null;
+  }
+};
+
+const sharesSameSnapshotOrigin = (beforeData, afterData) => {
+  const beforeUrl = typeof beforeData?.page?.url === 'string' ? beforeData.page.url.trim() : '';
+  const afterUrl = typeof afterData?.page?.url === 'string' ? afterData.page.url.trim() : '';
+  if (!beforeUrl && !afterUrl) {
+    return true;
+  }
+  const beforeOrigin = deriveSnapshotOrigin(beforeData);
+  const afterOrigin = deriveSnapshotOrigin(afterData);
+  return Boolean(beforeOrigin && afterOrigin && beforeOrigin === afterOrigin);
+};
+
 const recordTabSnapshot = (
   tabId,
   data,
@@ -98,11 +120,25 @@ const recordTabSnapshot = (
 ) => {
   if (!isValidTabId(tabId) || !data?.next?.data) return;
 
+  const prior = latestSnapshotByTabId.get(tabId);
+  const existingPrevious = previousSnapshotByTabId.get(tabId);
+
+  // Never retain or promote snapshot history across different origins on the same tabId.
+  if (existingPrevious && !sharesSameSnapshotOrigin(existingPrevious.data, data)) {
+    previousSnapshotByTabId.delete(tabId);
+  }
+
   if (isRefresh) {
-    const prior = latestSnapshotByTabId.get(tabId);
     if (prior) {
-      setBoundedSnapshotEntry(previousSnapshotByTabId, tabId, prior);
-    } else if (fallbackPreviousData?.next?.data) {
+      if (sharesSameSnapshotOrigin(prior.data, data)) {
+        setBoundedSnapshotEntry(previousSnapshotByTabId, tabId, prior);
+      } else {
+        previousSnapshotByTabId.delete(tabId);
+      }
+    } else if (
+      fallbackPreviousData?.next?.data &&
+      sharesSameSnapshotOrigin(fallbackPreviousData, data)
+    ) {
       setBoundedSnapshotEntry(previousSnapshotByTabId, tabId, {
         data: fallbackPreviousData,
         recordedAt: null,
@@ -375,18 +411,15 @@ const parsePortInput = (value) => {
 
 export const handleMcpConnect = async (rawConfig, { mcpClient, setMcpConfig }) => {
   const port = rawConfig?.port !== undefined ? parsePortInput(rawConfig.port) : undefined;
-  const token = typeof rawConfig?.token === 'string' ? rawConfig.token.trim() : '';
 
   try {
     const status = mcpClient.connect({
       ...(rawConfig?.host !== undefined ? { host: rawConfig.host } : {}),
-      port,
-      token,
+      ...(port !== undefined ? { port } : {}),
     });
     await setMcpConfig({
       enabled: true,
       port: status.port,
-      token,
     });
     return {
       ok: true,
@@ -485,8 +518,13 @@ export const createRuntimeMessageListener = ({
   onE2eMessage,
   runtimeId = null,
   extensionOrigin = null,
+  requireExtensionSender = false,
 } = {}) => {
   return (message, sender) => {
+    if (requireExtensionSender && (!runtimeId || !extensionOrigin)) {
+      return undefined;
+    }
+
     if (runtimeId && sender?.id !== runtimeId) {
       return undefined;
     }

@@ -1,16 +1,97 @@
 import { DEFAULT_MCP_PORT } from '../../../helpers/constants';
 
 export const MCP_LOOPBACK_HOST = '127.0.0.1';
-export const MCP_AUTH_PROTOCOL_VERSION = 2;
+export const MCP_BRIDGE_WS_PATH = '/bridge';
+export const MCP_BRIDGE_PROTOCOL_VERSION = 3;
 export const MAX_SEARCH_QUERY_LENGTH = 256;
 
-const MAX_UNBOUNDED_QUANTIFIERS = 3;
+const MAX_UNBOUNDED_QUANTIFIERS = 2;
+const MAX_REPEAT_QUANTIFIERS = 3;
+const MAX_BRANCHING_QUANTIFIERS = 6;
+const MAX_BRACE_QUANTIFIER_BOUND = 100;
 
-// Matches delimited and camelCase/compound sensitive parameter names (e.g. accessToken, id_token, AWSAccessKeyId, sessionId).
-const SENSITIVE_QUERY_PARAM_REGEX =
-  /(?:^|[_-])(?:token|code|key|sig|signature|auth|jwt|oauth|session|secret|password|passwd|credential)(?:$|[_-])|(?:access|id|refresh|auth|reset|verify|csrf|xsrf|session|api|client|private|bearer|aws|oauth)(?:[_-]?)(?:token|key|secret|id|code|sig|signature)|(?:api[_-]?key|pass(?:word|wd)|secret|jwt|credential)/i;
+const ALWAYS_SENSITIVE_PARAM_WORDS = new Set([
+  'token',
+  'tokens',
+  'secret',
+  'secrets',
+  'password',
+  'passwords',
+  'passwd',
+  'pwd',
+  'credential',
+  'credentials',
+  'signature',
+  'sig',
+  'jwt',
+  'oauth',
+  'apikey',
+  'authorization',
+  'auth',
+  'bearer',
+  'cookie',
+  'cookies',
+  'session',
+  'sessionid',
+  'sid',
+  'jsessionid',
+  'phpsessid',
+  'otp',
+  'totp',
+  'csrf',
+  'xsrf',
+  'passcode',
+]);
 
-const textEncoder = new TextEncoder();
+const SENSITIVE_KEY_QUALIFIERS = new Set([
+  'api',
+  'access',
+  'auth',
+  'aws',
+  'bearer',
+  'client',
+  'encryption',
+  'hmac',
+  'master',
+  'oauth',
+  'private',
+  'refresh',
+  'sas',
+  'secret',
+  'session',
+  'signing',
+  'ssh',
+  'stripe',
+  'token',
+  'webhook',
+]);
+
+const SENSITIVE_CODE_QUALIFIERS = new Set([
+  'access',
+  'auth',
+  'invite',
+  'login',
+  'magic',
+  'oauth',
+  'onetime',
+  'otp',
+  'pass',
+  'pin',
+  'recovery',
+  'refresh',
+  'reset',
+  'security',
+  'session',
+  'token',
+  'totp',
+  'verification',
+  'verify',
+]);
+
+const SENSITIVE_BYPASS_QUALIFIERS = new Set(['auth', 'prerender', 'protection', 'token', 'vercel']);
+
+const REDACTABLE_URL_PROTOCOLS = new Set(['http:', 'https:', 'ws:', 'wss:']);
+const RELATIVE_URL_DUMMY_ORIGIN = 'https://nextjs-explorer.invalid';
 
 export const createRpcError = (code, message) => {
   const err = new Error(message);
@@ -18,76 +99,164 @@ export const createRpcError = (code, message) => {
   return err;
 };
 
-const bytesToHex = (bytes) =>
-  Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-
-export const constantTimeHexEqual = (a, b) => {
-  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length || a.length === 0) {
-    return false;
+const defineSafeProp = (target, key, value) => {
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  } else {
+    target[key] = value;
   }
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
 };
 
-export const generateClientNonce = () => {
-  if (typeof globalThis.crypto?.getRandomValues !== 'function') {
-    throw createRpcError('CRYPTO_UNAVAILABLE', 'Web Crypto getRandomValues is unavailable.');
-  }
-  const bytes = new Uint8Array(32);
-  globalThis.crypto.getRandomValues(bytes);
-  return bytesToHex(bytes);
+const tokenizeParamName = (rawKey) => {
+  if (typeof rawKey !== 'string' || !rawKey) return [];
+  return rawKey
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
 };
 
-export async function computeHmacSha256Hex(secret, message) {
-  const subtle = globalThis.crypto?.subtle;
-  if (!subtle || typeof subtle.importKey !== 'function' || typeof subtle.sign !== 'function') {
-    throw createRpcError('CRYPTO_UNAVAILABLE', 'Web Crypto SubtleCrypto HMAC is unavailable.');
+export const isSensitiveQueryParamName = (rawKey) => {
+  if (typeof rawKey !== 'string') return false;
+  const trimmed = rawKey.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (lower === 'key' || lower === 'code') return true;
+
+  const words = tokenizeParamName(trimmed);
+  if (words.length === 0) return false;
+
+  for (let i = 0; i < words.length; i++) {
+    if (ALWAYS_SENSITIVE_PARAM_WORDS.has(words[i])) {
+      return true;
+    }
   }
-  const key = await subtle.importKey(
-    'raw',
-    textEncoder.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-  const signature = await subtle.sign('HMAC', key, textEncoder.encode(message));
-  return bytesToHex(new Uint8Array(signature));
-}
 
-export const computeClientAuthHmac = (secret, serverNonce, clientNonce) =>
-  computeHmacSha256Hex(
-    secret,
-    `nextjs-explorer-mcp:v${MCP_AUTH_PROTOCOL_VERSION}:client:${serverNonce}:${clientNonce}`
-  );
+  if (words.includes('key') && words.some((w) => SENSITIVE_KEY_QUALIFIERS.has(w))) {
+    return true;
+  }
 
-export const computeServerAuthHmac = (secret, clientNonce, serverNonce) =>
-  computeHmacSha256Hex(
-    secret,
-    `nextjs-explorer-mcp:v${MCP_AUTH_PROTOCOL_VERSION}:server:${clientNonce}:${serverNonce}`
-  );
+  if (
+    words.includes('code') &&
+    (words.some((w) => SENSITIVE_CODE_QUALIFIERS.has(w)) ||
+      (words.includes('one') && words.includes('time')))
+  ) {
+    return true;
+  }
+
+  if (words.includes('bypass') && words.some((w) => SENSITIVE_BYPASS_QUALIFIERS.has(w))) {
+    return true;
+  }
+
+  return false;
+};
 
 // Structural linear-time regex safety analyzer (rejects nested quantifiers at any depth,
-// quantified alternations, backreferences, lookarounds, and consecutive unbounded quantifiers).
+// quantified alternations, backreferences, lookarounds, oversized brace counts, adjacent
+// multi-repeat quantifiers, and excessive branching/optional quantifier chains).
 export const isPotentiallyUnsafeRegex = (pattern) => {
   if (typeof pattern !== 'string') return false;
   if (pattern.length > MAX_SEARCH_QUERY_LENGTH) return true;
 
-  const groupStack = [];
+  const createScope = (inheritedPrevRepeat = false) => ({
+    hasQuantifier: false,
+    hasAlternation: false,
+    seenAtom: false,
+    prevAtomHadRepeat: inheritedPrevRepeat,
+    currentAtomHadRepeat: false,
+    currentAtomQuantified: true,
+  });
+
+  const scopeStack = [createScope(false)];
   let inCharClass = false;
   let totalUnboundedQuantifiers = 0;
-  let prevWasUnboundedQuantifier = false;
+  let totalRepeatQuantifiers = 0;
+  let totalBranchingQuantifiers = 0;
+
+  const startAtom = () => {
+    const top = scopeStack[scopeStack.length - 1];
+    if (!top.seenAtom) {
+      top.seenAtom = true;
+    } else {
+      top.prevAtomHadRepeat = top.currentAtomHadRepeat;
+    }
+    top.currentAtomHadRepeat = false;
+    top.currentAtomQuantified = false;
+  };
+
+  const applyQuantifier = ({ isUnbounded, isRepeat, isBranching }) => {
+    const top = scopeStack[scopeStack.length - 1];
+    if (top.currentAtomQuantified) return true;
+    top.currentAtomQuantified = true;
+
+    if (isBranching) {
+      totalBranchingQuantifiers += 1;
+      if (totalBranchingQuantifiers > MAX_BRANCHING_QUANTIFIERS) return true;
+      top.hasQuantifier = true;
+    }
+
+    if (isRepeat) {
+      if (top.prevAtomHadRepeat) return true;
+      totalRepeatQuantifiers += 1;
+      if (totalRepeatQuantifiers > MAX_REPEAT_QUANTIFIERS) return true;
+      top.currentAtomHadRepeat = true;
+    }
+
+    if (isUnbounded) {
+      totalUnboundedQuantifiers += 1;
+      if (totalUnboundedQuantifiers > MAX_UNBOUNDED_QUANTIFIERS) return true;
+    }
+
+    return false;
+  };
 
   const parseBraceQuantifier = (startIdx) => {
     const closeIdx = pattern.indexOf('}', startIdx + 1);
     if (closeIdx === -1) return null;
     const body = pattern.slice(startIdx + 1, closeIdx);
     if (!/^\d+(?:,\d*)?$/.test(body)) return null;
+    const hasComma = body.includes(',');
     const [minStr, maxStr] = body.split(',');
-    const isUnbounded = maxStr === '' || Number(maxStr) > 20 || Number(minStr) > 20;
-    return { endIdx: closeIdx, isUnbounded };
+    const minVal = Number(minStr);
+    if (!Number.isInteger(minVal) || minVal > MAX_BRACE_QUANTIFIER_BOUND) {
+      return { endIdx: closeIdx, invalidBound: true };
+    }
+    if (!hasComma) {
+      return {
+        endIdx: closeIdx,
+        invalidBound: false,
+        isUnbounded: false,
+        isRepeat: false,
+        isBranching: false,
+      };
+    }
+    if (maxStr === '') {
+      return {
+        endIdx: closeIdx,
+        invalidBound: false,
+        isUnbounded: true,
+        isRepeat: true,
+        isBranching: true,
+      };
+    }
+    const maxVal = Number(maxStr);
+    if (!Number.isInteger(maxVal) || maxVal < minVal || maxVal > MAX_BRACE_QUANTIFIER_BOUND) {
+      return { endIdx: closeIdx, invalidBound: true };
+    }
+    const span = maxVal - minVal;
+    return {
+      endIdx: closeIdx,
+      invalidBound: false,
+      isUnbounded: false,
+      isRepeat: span > 1,
+      isBranching: span > 0,
+    };
   };
 
   for (let i = 0; i < pattern.length; i++) {
@@ -99,22 +268,27 @@ export const isPotentiallyUnsafeRegex = (pattern) => {
       if (!inCharClass && ((next >= '1' && next <= '9') || next === 'k')) {
         return true;
       }
+      if (!inCharClass) {
+        if (next === 'b' || next === 'B') {
+          scopeStack[scopeStack.length - 1].currentAtomQuantified = true;
+        } else {
+          startAtom();
+        }
+      }
       i += 1;
-      prevWasUnboundedQuantifier = false;
       continue;
     }
 
     if (inCharClass) {
       if (ch === ']') {
         inCharClass = false;
-        prevWasUnboundedQuantifier = false;
       }
       continue;
     }
 
     if (ch === '[') {
+      startAtom();
       inCharClass = true;
-      prevWasUnboundedQuantifier = false;
       continue;
     }
 
@@ -127,25 +301,44 @@ export const isPotentiallyUnsafeRegex = (pattern) => {
           }
         }
       }
-      groupStack.push({ hasQuantifier: false, hasAlternation: false });
-      prevWasUnboundedQuantifier = false;
+      startAtom();
+      const parentTop = scopeStack[scopeStack.length - 1];
+      scopeStack.push(createScope(parentTop.prevAtomHadRepeat));
+      if (pattern[i + 1] === '?') {
+        if (pattern[i + 2] === ':') {
+          i += 2;
+        } else if (pattern[i + 2] === '<') {
+          const closeAngle = pattern.indexOf('>', i + 3);
+          if (closeAngle !== -1) {
+            i = closeAngle;
+          }
+        }
+      }
       continue;
     }
 
     if (ch === '|') {
-      if (groupStack.length > 0) {
-        groupStack[groupStack.length - 1].hasAlternation = true;
+      const top = scopeStack[scopeStack.length - 1];
+      if (scopeStack.length > 1) {
+        top.hasAlternation = true;
       }
-      prevWasUnboundedQuantifier = false;
+      top.seenAtom = false;
+      top.prevAtomHadRepeat = false;
+      top.currentAtomHadRepeat = false;
+      top.currentAtomQuantified = true;
       continue;
     }
 
     if (ch === ')') {
-      const closedGroup = groupStack.pop();
+      if (scopeStack.length <= 1) {
+        continue;
+      }
+      const closedGroup = scopeStack.pop();
+      const parentTop = scopeStack[scopeStack.length - 1];
       const nextCh = pattern[i + 1];
       let hasFollowingQuantifier = false;
 
-      if (nextCh === '+' || nextCh === '*') {
+      if (nextCh === '+' || nextCh === '*' || nextCh === '?') {
         hasFollowingQuantifier = true;
       } else if (nextCh === '{') {
         if (parseBraceQuantifier(i + 1)) {
@@ -153,32 +346,25 @@ export const isPotentiallyUnsafeRegex = (pattern) => {
         }
       }
 
-      if (closedGroup) {
-        if (hasFollowingQuantifier && (closedGroup.hasQuantifier || closedGroup.hasAlternation)) {
-          return true;
-        }
-        if (groupStack.length > 0) {
-          if (closedGroup.hasQuantifier || hasFollowingQuantifier) {
-            groupStack[groupStack.length - 1].hasQuantifier = true;
-          }
-          if (closedGroup.hasAlternation) {
-            groupStack[groupStack.length - 1].hasAlternation = true;
-          }
-        }
+      if (hasFollowingQuantifier && (closedGroup.hasQuantifier || closedGroup.hasAlternation)) {
+        return true;
       }
-      if (!hasFollowingQuantifier) {
-        prevWasUnboundedQuantifier = false;
+      if (closedGroup.hasQuantifier) {
+        parentTop.hasQuantifier = true;
       }
+      if (closedGroup.hasAlternation && scopeStack.length > 1) {
+        parentTop.hasAlternation = true;
+      }
+      if (!hasFollowingQuantifier && closedGroup.currentAtomHadRepeat) {
+        parentTop.currentAtomHadRepeat = true;
+      }
+      parentTop.currentAtomQuantified = false;
       continue;
     }
 
     if (ch === '+' || ch === '*') {
-      if (prevWasUnboundedQuantifier) return true;
-      totalUnboundedQuantifiers += 1;
-      if (totalUnboundedQuantifiers > MAX_UNBOUNDED_QUANTIFIERS) return true;
-      prevWasUnboundedQuantifier = true;
-      if (groupStack.length > 0) {
-        groupStack[groupStack.length - 1].hasQuantifier = true;
+      if (applyQuantifier({ isUnbounded: true, isRepeat: true, isBranching: true })) {
+        return true;
       }
       if (pattern[i + 1] === '?') i += 1;
       continue;
@@ -187,16 +373,15 @@ export const isPotentiallyUnsafeRegex = (pattern) => {
     if (ch === '{') {
       const brace = parseBraceQuantifier(i);
       if (brace) {
-        if (brace.isUnbounded) {
-          if (prevWasUnboundedQuantifier) return true;
-          totalUnboundedQuantifiers += 1;
-          if (totalUnboundedQuantifiers > MAX_UNBOUNDED_QUANTIFIERS) return true;
-          prevWasUnboundedQuantifier = true;
-        } else {
-          prevWasUnboundedQuantifier = false;
-        }
-        if (groupStack.length > 0) {
-          groupStack[groupStack.length - 1].hasQuantifier = true;
+        if (brace.invalidBound) return true;
+        if (
+          applyQuantifier({
+            isUnbounded: brace.isUnbounded,
+            isRepeat: brace.isRepeat,
+            isBranching: brace.isBranching,
+          })
+        ) {
+          return true;
         }
         i = brace.endIdx;
         if (pattern[i + 1] === '?') i += 1;
@@ -205,24 +390,19 @@ export const isPotentiallyUnsafeRegex = (pattern) => {
     }
 
     if (ch === '?') {
-      if (groupStack.length > 0 && pattern[i - 1] !== '(') {
-        groupStack[groupStack.length - 1].hasQuantifier = true;
+      if (applyQuantifier({ isUnbounded: false, isRepeat: false, isBranching: true })) {
+        return true;
       }
-      prevWasUnboundedQuantifier = false;
+      if (pattern[i + 1] === '?') i += 1;
       continue;
     }
 
-    if (
-      ch === '.' &&
-      prevWasUnboundedQuantifier &&
-      (pattern[i + 1] === '*' || pattern[i + 1] === '+')
-    ) {
-      return true;
+    if (ch === '^' || ch === '$') {
+      scopeStack[scopeStack.length - 1].currentAtomQuantified = true;
+      continue;
     }
 
-    if (pattern[i + 1] !== '*' && pattern[i + 1] !== '+') {
-      prevWasUnboundedQuantifier = false;
-    }
+    startAtom();
   }
 
   return false;
@@ -237,7 +417,7 @@ const redactParamString = (rawParams) => {
   const keys = Array.from(new Set(params.keys()));
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
-    if (SENSITIVE_QUERY_PARAM_REGEX.test(key)) {
+    if (isSensitiveQueryParamName(key)) {
       params.set(key, '[REDACTED]');
       mutated = true;
     }
@@ -251,60 +431,87 @@ export const redactSensitiveQueryObject = (query) => {
   }
   const sanitized = {};
   for (const [key, value] of Object.entries(query)) {
-    sanitized[key] = SENSITIVE_QUERY_PARAM_REGEX.test(key) ? '[REDACTED]' : value;
+    defineSafeProp(sanitized, key, isSensitiveQueryParamName(key) ? '[REDACTED]' : value);
   }
   return sanitized;
 };
 
-export const redactSensitiveUrl = (rawUrl) => {
-  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return '';
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return rawUrl;
-    }
-    let mutated = false;
+const redactParsedUrl = (parsed) => {
+  let mutated = false;
 
-    if (parsed.username) {
-      parsed.username = 'REDACTED';
+  if (parsed.username) {
+    parsed.username = 'REDACTED';
+    mutated = true;
+  }
+  if (parsed.password) {
+    parsed.password = 'REDACTED';
+    mutated = true;
+  }
+
+  const keys = Array.from(new Set(parsed.searchParams.keys()));
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (isSensitiveQueryParamName(key)) {
+      parsed.searchParams.set(key, '[REDACTED]');
       mutated = true;
     }
-    if (parsed.password) {
-      parsed.password = 'REDACTED';
-      mutated = true;
-    }
+  }
 
-    const keys = Array.from(new Set(parsed.searchParams.keys()));
-    for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
-      if (SENSITIVE_QUERY_PARAM_REGEX.test(key)) {
-        parsed.searchParams.set(key, '[REDACTED]');
+  if (parsed.hash && parsed.hash.length > 1) {
+    const hashBody = parsed.hash.slice(1);
+    const qIdx = hashBody.indexOf('?');
+    if (qIdx !== -1) {
+      const prefix = hashBody.slice(0, qIdx + 1);
+      const { value: redactedTail, mutated: tailMutated } = redactParamString(
+        hashBody.slice(qIdx + 1)
+      );
+      if (tailMutated) {
+        parsed.hash = `#${prefix}${redactedTail}`;
+        mutated = true;
+      }
+    } else {
+      const { value: redactedHash, mutated: hashMutated } = redactParamString(hashBody);
+      if (hashMutated) {
+        parsed.hash = `#${redactedHash}`;
         mutated = true;
       }
     }
+  }
 
-    if (parsed.hash && parsed.hash.length > 1) {
-      const hashBody = parsed.hash.slice(1);
-      const qIdx = hashBody.indexOf('?');
-      if (qIdx !== -1) {
-        const prefix = hashBody.slice(0, qIdx + 1);
-        const { value: redactedTail, mutated: tailMutated } = redactParamString(
-          hashBody.slice(qIdx + 1)
-        );
-        if (tailMutated) {
-          parsed.hash = `#${prefix}${redactedTail}`;
-          mutated = true;
-        }
-      } else {
-        const { value: redactedHash, mutated: hashMutated } = redactParamString(hashBody);
-        if (hashMutated) {
-          parsed.hash = `#${redactedHash}`;
-          mutated = true;
-        }
+  return mutated;
+};
+
+export const redactSensitiveUrl = (rawUrl) => {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return '';
+  const trimmed = rawUrl.trim();
+  const hasExplicitScheme = /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(trimmed);
+
+  try {
+    if (hasExplicitScheme) {
+      const parsed = new URL(trimmed);
+      if (!REDACTABLE_URL_PROTOCOLS.has(parsed.protocol)) {
+        return rawUrl;
       }
+      return redactParsedUrl(parsed) ? parsed.toString() : rawUrl;
     }
 
-    return mutated ? parsed.toString() : rawUrl;
+    if (!trimmed.includes('?') && !trimmed.includes('#')) {
+      return rawUrl;
+    }
+
+    const parsedRelative = new URL(trimmed, RELATIVE_URL_DUMMY_ORIGIN);
+    if (!redactParsedUrl(parsedRelative)) {
+      return rawUrl;
+    }
+
+    if (trimmed.startsWith('?')) {
+      return `${parsedRelative.search}${parsedRelative.hash}`;
+    }
+    if (trimmed.startsWith('#')) {
+      return parsedRelative.hash;
+    }
+    const rebuilt = `${parsedRelative.pathname}${parsedRelative.search}${parsedRelative.hash}`;
+    return trimmed.startsWith('/') ? rebuilt : rebuilt.replace(/^\//, '');
   } catch {
     return rawUrl;
   }
@@ -328,12 +535,13 @@ export function validateLoopbackEndpoint({
     );
   }
 
-  const url = `ws://${MCP_LOOPBACK_HOST}:${port}`;
+  const url = `ws://${MCP_LOOPBACK_HOST}:${port}${MCP_BRIDGE_WS_PATH}`;
   const parsed = new URL(url);
   if (
     parsed.protocol !== 'ws:' ||
     parsed.hostname !== MCP_LOOPBACK_HOST ||
-    Number(parsed.port) !== port
+    Number(parsed.port) !== port ||
+    parsed.pathname !== MCP_BRIDGE_WS_PATH
   ) {
     throw createRpcError('INVALID_ENDPOINT', `Invalid loopback WebSocket endpoint: ${url}`);
   }

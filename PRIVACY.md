@@ -27,8 +27,10 @@ _Last updated: 2026-12-20_
 - Next.js Explorer does **not** sell, rent, or share any user data with third parties, advertisers, or data brokers.
 - No remote code is fetched or executed. All extension code is bundled inside the signed extension package.
 
-## 5. Local MCP Bridge Status
-- The experimental Local MCP Bridge is **disabled by default** (`MCP_BRIDGE = false`) in this release and does not open any network or loopback connections.
+## 5. Opt-In Local MCP Bridge
+- Next.js Explorer includes an **opt-in Local MCP Bridge** (disabled by default until you explicitly toggle **Enable Local MCP Bridge** ON in the header **MCP** drawer).
+- When disabled (default), zero loopback or WebSocket connections are opened.
+- When explicitly enabled by the user, the extension connects strictly to `ws://127.0.0.1:19372/bridge` on your local machine to serve read-only Next.js inspection tools to your local AI IDE (Cursor, Claude Code, Antigravity, Windsurf, Codex, OpenCode). Incognito/private tabs are never shared, sensitive URL/query parameters are redacted, and no data is sent to any Next.js Explorer server.
 
 ## 6. Contact
 - Support & issue tracker: [github.com/alcoceba/next.js-explorer](https://github.com/alcoceba/next.js-explorer)

@@ -70,6 +70,29 @@
   background-color: var(--color-bg-secondary);
 }
 
+.trigger-connected {
+  background-color: var(--color-primary-border);
+}
+
+.trigger-connected::before {
+  background: conic-gradient(
+    from 0deg,
+    rgb(16 185 129 / 95%),
+    rgb(52 211 153 / 90%),
+    rgb(163 230 53 / 85%),
+    rgb(250 204 21 / 80%),
+    rgb(52 211 153 / 85%),
+    rgb(16 185 129 / 55%) 68%,
+    transparent 84%,
+    rgb(16 185 129 / 95%)
+  );
+  animation: mcp-border-spin 4.5s linear infinite;
+}
+
+.trigger-connected:hover {
+  box-shadow: 0 0 10px var(--color-primary-border);
+}
+
 .open {
   color: var(--color-text);
 }

@@ -148,7 +148,6 @@ export const dismissFeedbackPrompt = async () => {
 export const DEFAULT_MCP_CONFIG = Object.freeze({
   enabled: false,
   port: DEFAULT_MCP_PORT,
-  token: '',
 });
 
 export const sanitizeMcpConfig = (raw) => {
@@ -168,12 +167,9 @@ export const sanitizeMcpConfig = (raw) => {
       ? parsedPort
       : DEFAULT_MCP_PORT;
 
-  const token = typeof raw.token === 'string' ? raw.token.trim() : '';
-
   return {
     enabled: Boolean(raw.enabled),
     port,
-    token,
   };
 };
 

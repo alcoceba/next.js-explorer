@@ -233,44 +233,37 @@ describe('config utils', () => {
   });
 
   describe('MCP bridge config persistence', () => {
-    it('DEFAULT_MCP_CONFIG disables the bridge by default on port 19372', () => {
+    it('DEFAULT_MCP_CONFIG disables the bridge by default on port 19372 with zero stored tokens', () => {
       expect(config.DEFAULT_MCP_CONFIG).toEqual({
         enabled: false,
         port: 19372,
-        token: '',
       });
     });
 
-    it('sanitizeMcpConfig validates port bounds, trims token, and falls back to safe defaults', () => {
+    it('sanitizeMcpConfig validates port bounds and falls back to safe defaults', () => {
       expect(config.sanitizeMcpConfig(undefined)).toEqual({
         enabled: false,
         port: 19372,
-        token: '',
       });
       expect(config.sanitizeMcpConfig(null)).toEqual({
         enabled: false,
         port: 19372,
-        token: '',
       });
-      expect(config.sanitizeMcpConfig({ enabled: 1, port: '20400', token: '  abc123  ' })).toEqual({
+      expect(config.sanitizeMcpConfig({ enabled: 1, port: '20400' })).toEqual({
         enabled: true,
         port: 20400,
-        token: 'abc123',
       });
-      expect(config.sanitizeMcpConfig({ enabled: true, port: 0, token: 't' })).toEqual({
+      expect(config.sanitizeMcpConfig({ enabled: true, port: 0 })).toEqual({
         enabled: true,
         port: 19372,
-        token: 't',
       });
-      expect(config.sanitizeMcpConfig({ enabled: true, port: 70000, token: 't' })).toEqual({
+      expect(config.sanitizeMcpConfig({ enabled: true, port: 70000 })).toEqual({
         enabled: true,
         port: 19372,
-        token: 't',
       });
-      expect(config.sanitizeMcpConfig({ enabled: false, port: 19372.5, token: 123 })).toEqual({
+      expect(config.sanitizeMcpConfig({ enabled: false, port: 19372.5 })).toEqual({
         enabled: false,
         port: 19372,
-        token: '',
       });
     });
 
@@ -278,17 +271,15 @@ describe('config utils', () => {
       await expect(config.getMcpConfig()).resolves.toEqual({
         enabled: false,
         port: 19372,
-        token: '',
       });
       expect(browser.storage.local.get).toHaveBeenCalledWith('mcpConfig');
 
       browser.storage.local.get.mockResolvedValueOnce({
-        mcpConfig: { enabled: true, port: 19400, token: 'secret-token' },
+        mcpConfig: { enabled: true, port: 19400 },
       });
       await expect(config.getMcpConfig()).resolves.toEqual({
         enabled: true,
         port: 19400,
-        token: 'secret-token',
       });
     });
 
@@ -296,19 +287,16 @@ describe('config utils', () => {
       const saved = await config.setMcpConfig({
         enabled: true,
         port: '19500',
-        token: '  tok-123 ',
       });
 
       expect(saved).toEqual({
         enabled: true,
         port: 19500,
-        token: 'tok-123',
       });
       expect(browser.storage.local.set).toHaveBeenCalledWith({
         mcpConfig: {
           enabled: true,
           port: 19500,
-          token: 'tok-123',
         },
       });
     });
