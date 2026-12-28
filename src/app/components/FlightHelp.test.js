@@ -4,6 +4,7 @@ import FlightHelp, { CHUNK_TYPES, CHUNK_TYPE_DESCRIPTIONS } from './FlightHelp';
 
 const APP_CHIP_LABELS = [
   'Views',
+  'Chunk Map',
   'Tokens',
   'Chunks',
   'Modules',
@@ -49,6 +50,7 @@ describe('FlightHelp Component', () => {
 
     expect(container.querySelector('#guide-flight')).toBeInTheDocument();
     expect(container.querySelector('#guide-views')).toBeInTheDocument();
+    expect(container.querySelector('#guide-map')).toBeInTheDocument();
     expect(container.querySelector('#guide-tokens')).toBeInTheDocument();
     expect(container.querySelector('#guide-chunks')).toBeInTheDocument();
     expect(container.querySelector('#guide-modules')).toBeInTheDocument();
@@ -56,6 +58,10 @@ describe('FlightHelp Component', () => {
 
     expect(screen.getByText('Raw Flight')).toBeInTheDocument();
     expect(screen.getByText('Resolved')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Chunk Map' })).toBeInTheDocument();
+    expect(screen.getByText('1. Server Entry')).toBeInTheDocument();
+    expect(screen.getByText('3. Client UI')).toBeInTheDocument();
+    expect(screen.getByText('Key Flow')).toBeInTheDocument();
     expect(screen.getByText('window.__next_f')).toBeInTheDocument();
     expect(screen.getByText(/payload size & serialization auditing/i)).toBeInTheDocument();
     expect(screen.getByText(/readable nested tree of props and components/i)).toBeInTheDocument();

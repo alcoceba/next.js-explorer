@@ -370,4 +370,38 @@ describe('config utils', () => {
       expect(browser.storage.local.set).toHaveBeenCalledWith({ sidebarTabs: saved });
     });
   });
+
+  describe('view and map preferences persistence', () => {
+    it('defaults singleTabMode to true when unset and respects explicit false', async () => {
+      await expect(config.getSingleTabMode()).resolves.toBe(true);
+
+      browser.storage.local.get.mockResolvedValueOnce({ singleTabMode: false });
+      await expect(config.getSingleTabMode()).resolves.toBe(false);
+    });
+
+    it('sanitizes, reads, and persists flightViewMode', async () => {
+      expect(config.sanitizeFlightViewMode('raw')).toBe('raw');
+      expect(config.sanitizeFlightViewMode('resolved')).toBe('resolved');
+      expect(config.sanitizeFlightViewMode('map')).toBe('map');
+      expect(config.sanitizeFlightViewMode('unknown')).toBe('raw');
+
+      await expect(config.getFlightViewMode()).resolves.toBe('raw');
+
+      browser.storage.local.get.mockResolvedValueOnce({ flightViewMode: 'map' });
+      await expect(config.getFlightViewMode()).resolves.toBe('map');
+
+      await expect(config.setFlightViewMode('resolved')).resolves.toBe('resolved');
+      expect(browser.storage.local.set).toHaveBeenCalledWith({ flightViewMode: 'resolved' });
+    });
+
+    it('defaults mapShowBundles to false and persists user preference', async () => {
+      await expect(config.getMapShowBundles()).resolves.toBe(false);
+
+      browser.storage.local.get.mockResolvedValueOnce({ mapShowBundles: true });
+      await expect(config.getMapShowBundles()).resolves.toBe(true);
+
+      await expect(config.setMapShowBundles(true)).resolves.toBe(true);
+      expect(browser.storage.local.set).toHaveBeenCalledWith({ mapShowBundles: true });
+    });
+  });
 });

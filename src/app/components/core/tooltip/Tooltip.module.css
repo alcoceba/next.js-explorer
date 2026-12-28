@@ -46,6 +46,18 @@
   margin-top: 6px;
 }
 
+.tooltip.bottomstart {
+  top: 100%;
+  left: 0;
+  margin-top: 6px;
+}
+
+.tooltip.bottomend {
+  top: 100%;
+  right: 0;
+  margin-top: 6px;
+}
+
 .tooltip.left {
   right: 100%;
   top: 50%;

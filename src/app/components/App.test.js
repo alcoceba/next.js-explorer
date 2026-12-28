@@ -60,6 +60,10 @@ jest.mock('../utils/config', () => {
     }),
     saveFeedbackVote: jest.fn().mockResolvedValue(),
     dismissFeedbackPrompt: jest.fn().mockResolvedValue(),
+    getFlightViewMode: jest.fn().mockResolvedValue('raw'),
+    setFlightViewMode: jest.fn().mockResolvedValue('raw'),
+    getSingleTabMode: jest.fn().mockResolvedValue(true),
+    setSingleTabMode: jest.fn().mockResolvedValue(true),
   };
 });
 
@@ -348,8 +352,8 @@ describe('App Component', () => {
       expect(screen.getByText('Page data refreshed!')).toBeInTheDocument();
     });
 
-    // Switch to Inspector tab to verify refreshed page metadata
-    await user.click(screen.getByRole('tab', { name: /^Inspector/i }));
+    // Switch to Summary tab to verify refreshed page metadata
+    await user.click(screen.getByRole('tab', { name: /^Summary/i }));
     expect(screen.getByText('/updated')).toBeInTheDocument();
   });
 
@@ -655,8 +659,8 @@ describe('App Component', () => {
       expect(screen.getByText('"Insights Ready"')).toBeInTheDocument();
     });
 
-    expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'Inspector' }));
+    expect(screen.getByRole('complementary', { name: 'Page Summary' })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Summary' }));
     expect(screen.getByText('Build & Features')).toBeInTheDocument();
     expect(screen.getByText('Production')).toBeInTheDocument();
     expect(screen.getByText('SSR')).toBeInTheDocument();
@@ -879,5 +883,27 @@ describe('App Component', () => {
       expect(screen.getByText('Thanks for your feedback!')).toBeInTheDocument();
       expect(screen.getByRole('link', { name: /rate on/i })).toBeInTheDocument();
     });
+  });
+
+  it('restores and persists the selected Flight view mode (Raw Flight / Resolved / Chunk Map) and enables Single-Tab by default', async () => {
+    const user = userEvent.setup();
+    const appChunks = [
+      { type: 'Data', key: '0', content: ['$', 'main', null, { children: '$1' }] },
+      { type: 'Data', key: '1', content: { title: 'Saved Map View' } },
+    ];
+    helpers.getContext.mockResolvedValueOnce({
+      next: { v: '15.0.0', router: ROUTER.App, data: appChunks },
+      react: { v: '19.0.0' },
+      page: { url: 'https://acme.dev/app', title: 'App' },
+    });
+    config.getFlightViewMode.mockResolvedValueOnce('map');
+
+    render(<App />);
+
+    expect(await screen.findByTestId('chunk-map-canvas')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Single-Tab: On' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: /Resolved/i }));
+    expect(config.setFlightViewMode).toHaveBeenCalledWith('resolved');
   });
 });

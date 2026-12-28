@@ -273,8 +273,54 @@ const SHORTCUT_TIPS = [
   },
 ];
 
+const CHUNK_MAP_SECTIONS = [
+  {
+    name: '1. Server Entry',
+    label: 'Root HTML/layout chunks that kick off the RSC Flight stream',
+  },
+  {
+    name: '2. Server Data',
+    label: 'Serialized server payloads, lists, objects, and async Suspense streams ($@)',
+  },
+  {
+    name: '3. Client UI',
+    label:
+      "'use client' component boundaries crossed via $L refs, showing total serialized props sent to the browser",
+  },
+  {
+    name: '4. Browser JS',
+    label:
+      'Optional _next/static/chunks JS bundles loaded by each Client Component (toggle with JS Bundles)',
+  },
+];
+
+const CHUNK_MAP_VIEWS = [
+  {
+    name: 'Key Flow',
+    label: 'Default focused graph showing the highest-impact chunks while folding minor noise',
+  },
+  {
+    name: 'Clients',
+    label: "Only 'use client' boundaries sorted by serialized props cost",
+  },
+  {
+    name: 'Streams',
+    label: 'Highlights async Suspense boundaries and $@ streamed chunks',
+  },
+  {
+    name: 'All',
+    label: 'Every raw Flight chunk, including minor payloads and Next.js framework internals',
+  },
+  {
+    name: 'Focus path',
+    label:
+      'Shown in the top banner when a heavy bottleneck is detected — isolates the heaviest Server → Client chain',
+  },
+];
+
 const APP_GUIDE_SECTIONS = [
   { id: 'guide-views', label: 'Views' },
+  { id: 'guide-map', label: 'Chunk Map' },
   { id: 'guide-tokens', label: 'Tokens' },
   { id: 'guide-chunks', label: 'Chunks' },
   { id: 'guide-modules', label: 'Modules' },
@@ -407,6 +453,46 @@ function FlightHelp({
                   nested tree of props and components.
                 </p>
               </div>
+
+              <div className={styles.mode}>
+                <div className={styles.title}>Chunk Map</div>
+                <p className={styles.description}>
+                  Interactive pipeline graph from Server Entry to Client UI and optional Browser JS
+                  bundles — click any card to inspect props and callers, or double-click to jump to
+                  Raw Flight JSON.
+                </p>
+              </div>
+            </div>
+
+            <div id="guide-map" className={classNames(styles.legend, styles.anchor)}>
+              <h3 className={styles.heading}>Chunk Map</h3>
+              <p className={styles.description}>
+                Visualizes how App Router RSC Flight chunks flow left-to-right across the{' '}
+                <code className={styles.code}>$L</code> Server → Client boundary. Click any card to
+                open its slide-over details panel (upstream/downstream links, serialized props
+                breakdown, and loaded JS files), or double-click to jump straight to that chunk in{' '}
+                <strong>Raw Flight JSON</strong>.
+              </p>
+              <dl className={styles.chunks}>
+                {CHUNK_MAP_SECTIONS.map(({ name, label }) => (
+                  <div key={name} className={styles.chunk}>
+                    <dt className={styles.term}>
+                      <code className={styles.chunkbadge}>{name}</code>
+                    </dt>
+                    <dd className={styles.chunkdesc}>{label}</dd>
+                  </div>
+                ))}
+              </dl>
+              <dl className={styles.chunks}>
+                {CHUNK_MAP_VIEWS.map(({ name, label }) => (
+                  <div key={name} className={styles.chunk}>
+                    <dt className={styles.term}>
+                      <code className={styles.featurebadge}>{name}</code>
+                    </dt>
+                    <dd className={styles.chunkdesc}>{label}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
 
             <div id="guide-tokens" className={classNames(styles.legend, styles.anchor)}>
@@ -551,14 +637,6 @@ function FlightHelp({
       <section id="guide-network" className={styles.section}>
         <div className={styles.mode}>
           <h3 className={styles.title}>Network &amp; Resource Timing</h3>
-          <p className={styles.description}>
-            <strong>Live Server Actions &amp; RSC:</strong> uses a read-only browser{' '}
-            <code className={styles.code}>webRequest</code> observer scoped strictly to inspected
-            tabs (never monkey-patching <code className={styles.code}>window.fetch</code>) to
-            capture live <code className={styles.code}>Next-Action</code> calls and{' '}
-            <code className={styles.code}>RSC: 1</code> navigations with redacted request payloads,
-            status, latency, redirects, and cache headers.
-          </p>
           <p className={styles.description}>
             Passively reads the browser&apos;s native{' '}
             <code className={styles.code}>PerformanceResourceTiming</code> buffer (up to 250

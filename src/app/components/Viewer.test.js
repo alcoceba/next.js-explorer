@@ -28,6 +28,8 @@ jest.mock('../utils/config', () => {
       order: ['tree', 'inspector', 'audit', 'network'],
       hidden: [],
     }),
+    getMapShowBundles: jest.fn().mockResolvedValue(false),
+    setMapShowBundles: jest.fn().mockResolvedValue(false),
   };
 });
 
@@ -76,6 +78,8 @@ describe('Viewer Component', () => {
       order: ['tree', 'inspector', 'audit', 'network'],
       hidden: [],
     });
+    config.getMapShowBundles.mockResolvedValue(false);
+    config.setMapShowBundles.mockResolvedValue(false);
   });
 
   it('should render tree structure when json is provided', () => {
@@ -281,14 +285,14 @@ describe('Viewer Component', () => {
 
     expect(screen.queryByRole('button', { name: /toggle inspector/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /close inspector/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'Inspector' }));
+    expect(screen.getByRole('complementary', { name: 'Page Summary' })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Summary' }));
     expect(screen.getByText('/products')).toBeInTheDocument();
     expect(screen.getByText('{"id":"42"}')).toBeInTheDocument();
     expect(screen.getByText('/static')).toBeInTheDocument();
 
     await user.keyboard('{Escape}');
-    expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Page Summary' })).toBeInTheDocument();
   });
 
   it('should not falsely match container objects when searching for "object"', async () => {
@@ -428,7 +432,7 @@ describe('Viewer Component', () => {
       'Search keys, values, or path (e.g. "model price")...'
     );
     expect(searchInput).not.toHaveFocus();
-    expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Page Summary' })).toBeInTheDocument();
 
     await user.keyboard('/');
     expect(searchInput).toHaveFocus();
@@ -449,7 +453,7 @@ describe('Viewer Component', () => {
     // Pressing Escape clears search immediately without closing the permanent Inspector
     await user.keyboard('{Escape}');
     expect(searchInput).toHaveValue('');
-    expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Page Summary' })).toBeInTheDocument();
   });
 
   it('should show Raw Flight / Resolved toggle on App Router and hide it on Pages Router', async () => {
@@ -533,7 +537,7 @@ describe('Viewer Component', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Tree' }));
     await user.click(screen.getByRole('button', { name: /pageProps\.largePayload/i }));
-    expect(screen.getByRole('complementary', { name: 'Page Inspector' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Page Summary' })).toBeInTheDocument();
     expect(
       screen.getByPlaceholderText('Search keys, values, or path (e.g. "model price")...')
     ).toHaveValue('');
@@ -591,7 +595,7 @@ describe('Viewer Component', () => {
         <Viewer json={{ alpha: 'beta' }} onCopyJson={jest.fn()} onExport={jest.fn()} />
       );
 
-      const aside = screen.getByRole('complementary', { name: 'RSC Inspector' });
+      const aside = screen.getByRole('complementary', { name: 'RSC Summary' });
       const handle = screen.getByRole('separator', { name: 'Resize inspector panel' });
 
       await waitFor(() => {
@@ -639,7 +643,7 @@ describe('Viewer Component', () => {
       <Viewer json={{ alpha: 'beta' }} onCopyJson={jest.fn()} onExport={jest.fn()} />
     );
 
-    const aside = screen.getByRole('complementary', { name: 'RSC Inspector' });
+    const aside = screen.getByRole('complementary', { name: 'RSC Summary' });
     const handle = screen.getByRole('separator', { name: 'Resize inspector panel' });
     fireEvent.keyDown(handle, { key: 'ArrowLeft' });
     expect(aside).toHaveStyle('--drawer-width: 436px');
@@ -863,7 +867,7 @@ describe('Viewer Component', () => {
     );
 
     const tablist = screen.getByRole('tablist', { name: 'Inspector views' });
-    const inspectorTab = within(tablist).getByRole('tab', { name: 'Inspector' });
+    const summaryTab = within(tablist).getByRole('tab', { name: 'Summary' });
     const treeTab = within(tablist).getByRole('tab', { name: 'Tree' });
     const auditTab = within(tablist).getByRole('tab', { name: /^Audit$/i });
     const networkTab = within(tablist).getByRole('tab', { name: /^Network/i });
@@ -871,14 +875,14 @@ describe('Viewer Component', () => {
     expect(within(tablist).queryByRole('tab', { name: 'Guide' })).not.toBeInTheDocument();
     expect(within(tablist).queryByRole('tab', { name: 'Diff' })).not.toBeInTheDocument();
     expect(treeTab).toHaveAttribute('aria-selected', 'true');
-    expect(inspectorTab).toHaveAttribute('aria-selected', 'false');
+    expect(summaryTab).toHaveAttribute('aria-selected', 'false');
     expect(auditTab).toHaveAttribute('aria-selected', 'false');
     expect(networkTab).toHaveAttribute('aria-selected', 'false');
-    expect(inspectorTab).toHaveAttribute('title', 'Inspector & Diff');
+    expect(summaryTab).toHaveAttribute('title', 'Page Summary & Diff');
     expect(treeTab).toHaveAttribute('title', 'Tree Inspector');
     expect(auditTab).toHaveAttribute('title', 'Payload Audit');
-    expect(networkTab).toHaveAttribute('title', 'Network & Server Actions');
-    [treeTab, inspectorTab, auditTab, networkTab].forEach((tab) => {
+    expect(networkTab).toHaveAttribute('title', 'Network Resources');
+    [treeTab, summaryTab, auditTab, networkTab].forEach((tab) => {
       const icon = tab.querySelector('svg[width="13"][height="13"]');
       expect(icon).toBeInTheDocument();
       expect(icon).toHaveAttribute('aria-hidden', 'true');
@@ -886,13 +890,13 @@ describe('Viewer Component', () => {
     expect(auditTab.querySelector('[data-tone="ok"]')).toBeInTheDocument();
     expect(screen.getByRole('tabpanel', { name: 'Tree Inspector' })).toBeInTheDocument();
 
-    // Switch to Inspector and click contextual ? on Chunk Breakdown
-    await user.click(inspectorTab);
-    expect(screen.getByRole('tabpanel', { name: 'RSC Inspector' })).toBeInTheDocument();
+    // Switch to Summary and click contextual ? on Chunk Breakdown
+    await user.click(summaryTab);
+    expect(screen.getByRole('tabpanel', { name: 'RSC Summary' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Learn about Chunk Breakdown' }));
     expect(onOpenGuide).toHaveBeenCalledWith('guide-chunks');
 
-    // Keyboard End jumps to Network, ArrowLeft moves Network -> Audit -> Inspector -> Tree, Home jumps to Tree
+    // Keyboard End jumps to Network, ArrowLeft moves Network -> Audit -> Summary -> Tree, Home jumps to Tree
     treeTab.focus();
     await user.keyboard('{End}');
     expect(networkTab).toHaveAttribute('aria-selected', 'true');
@@ -904,8 +908,8 @@ describe('Viewer Component', () => {
     expect(within(auditPanel).getByText('10 / 10 checks passed')).toBeInTheDocument();
 
     await user.keyboard('{ArrowLeft}');
-    expect(inspectorTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tabpanel', { name: 'RSC Inspector' })).toBeInTheDocument();
+    expect(summaryTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: 'RSC Summary' })).toBeInTheDocument();
 
     await user.keyboard('{ArrowLeft}');
     expect(treeTab).toHaveAttribute('aria-selected', 'true');
@@ -1059,14 +1063,14 @@ describe('Viewer Component', () => {
     );
 
     const tablist = screen.getByRole('tablist', { name: 'Inspector views' });
-    const inspectorTab = within(tablist).getByRole('tab', { name: /^Inspector/i });
+    const summaryTab = within(tablist).getByRole('tab', { name: /^Summary/i });
     const networkTab = within(tablist).getByRole('tab', { name: /^Network/i });
 
-    expect(inspectorTab.querySelector('[data-tone]')).toHaveTextContent('2');
+    expect(summaryTab.querySelector('[data-tone]')).toHaveTextContent('2');
     expect(networkTab.querySelector('[data-tone="warn"]')).toHaveTextContent('1');
 
-    // Open Inspector -> Diff sub-view and click an added hotspot to jump in tree
-    await user.click(inspectorTab);
+    // Open Summary -> Diff sub-view and click an added hotspot to jump in tree
+    await user.click(summaryTab);
     await user.click(screen.getByRole('button', { name: /^Diff/i }));
     const diffPanel = screen.getByRole('tabpanel', { name: 'Diff' });
     expect(within(diffPanel).getByText('Previous refresh')).toBeInTheDocument();
@@ -1129,17 +1133,17 @@ describe('Viewer Component', () => {
     const dialog = screen.getByRole('dialog', { name: 'Customize sidebar tabs' });
     expect(dialog).toBeInTheDocument();
 
-    // Move Inspector up above Tree
-    await user.click(within(dialog).getByRole('button', { name: 'Move Inspector up' }));
+    // Move Summary up above Tree
+    await user.click(within(dialog).getByRole('button', { name: 'Move Summary up' }));
     expect(config.setSidebarTabs).toHaveBeenLastCalledWith({
       order: ['inspector', 'tree', 'audit', 'network'],
       hidden: ['network'],
     });
 
-    // Hiding the currently active tab (Audit) switches automatically to the first visible tab (Inspector)
+    // Hiding the currently active tab (Audit) switches automatically to the first visible tab (Summary)
     await user.click(within(dialog).getByRole('checkbox', { name: 'Show Audit tab' }));
     expect(within(tablist).queryByRole('tab', { name: /^Audit/i })).not.toBeInTheDocument();
-    expect(within(tablist).getByRole('tab', { name: 'Inspector' })).toHaveAttribute(
+    expect(within(tablist).getByRole('tab', { name: 'Summary' })).toHaveAttribute(
       'aria-selected',
       'true'
     );
@@ -1156,5 +1160,105 @@ describe('Viewer Component', () => {
         .getAllByRole('tab')
         .map((tab) => tab.id)
     ).toEqual(['tree-tab', 'inspector-tab', 'audit-tab', 'network-tab']);
+  });
+
+  it('should render Chunk Map view, highlight search matches, inspect clicked nodes in sidebar, and jump to Raw Flight JSON', async () => {
+    const user = userEvent.setup();
+    const chunks = [
+      { type: 'Data', key: '0', content: ['$', 'html', null, { children: '$2' }] },
+      {
+        type: 'Data',
+        key: '2',
+        content: ['$', '$L4', null, { pricingMatrix: '$6' }],
+      },
+      {
+        type: 'Instance',
+        key: '4',
+        content: [7384, ['294', 'static/chunks/294-a1b2.js'], 'ProductGallery'],
+      },
+      {
+        type: 'Object',
+        key: '6',
+        content: {
+          pricingMatrix: {
+            tiersEnterprise: 'x'.repeat(12000),
+            discounts: 'y'.repeat(1000),
+          },
+        },
+      },
+    ];
+
+    const onFlightViewModeChange = jest.fn();
+    renderWithContext(
+      <Viewer
+        json={chunks}
+        onCopyJson={jest.fn()}
+        onExport={jest.fn()}
+        flightViewMode="map"
+        onFlightViewModeChange={onFlightViewModeChange}
+      />,
+      {
+        appData: {
+          nextjsRouter: ROUTER.App,
+          nextjsPageData: chunks,
+          resources: {
+            totalCount: 1,
+            slowCount: 0,
+            entries: [
+              {
+                id: 'res-0',
+                url: 'https://acme.dev/_next/static/chunks/294-a1b2.js',
+                pathname: '/_next/static/chunks/294-a1b2.js',
+                category: 'next-chunk',
+                transferSize: 54200,
+                decodedBodySize: 150000,
+                duration: 38,
+                cacheStatus: 'network',
+                isSlow: false,
+              },
+            ],
+          },
+        },
+      }
+    );
+
+    expect(screen.getByTestId('chunk-map-canvas')).toBeInTheDocument();
+    expect(screen.getByTestId('chunk-map-insight-banner')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Chunk Map/i })).toBeChecked();
+
+    // Live search highlights matching chunks on the map
+    const searchInput = screen.getByPlaceholderText(
+      'Search keys, values, or path (e.g. "model price")...'
+    );
+    await user.type(searchInput, 'tiersEnterprise');
+    await waitFor(
+      () => {
+        expect(screen.getByText('MATCH')).toBeInTheDocument();
+      },
+      { timeout: 1500 }
+    );
+
+    // Switch sidebar to Network first, then click a node on ChunkMap:
+    // the built-in slide-over drawer opens inside ChunkMap without yanking the Network tab!
+    await user.click(screen.getByRole('tab', { name: /^Network/i }));
+    expect(screen.getByRole('tabpanel', { name: 'Network' })).toBeInTheDocument();
+
+    await user.click(
+      within(screen.getByTestId('chunk-map-canvas')).getByRole('button', {
+        name: /#4 · Client Component/i,
+      })
+    );
+    const nodeInspector = screen.getByTestId('chunk-node-inspector');
+    expect(within(nodeInspector).getByText('<ProductGallery />')).toBeInTheDocument();
+    expect(within(nodeInspector).getByText('294-a1b2.js')).toBeInTheDocument();
+    expect(screen.getByRole('tabpanel', { name: 'Network' })).toBeInTheDocument();
+
+    // Jump to JSON switches back to Raw Flight
+    await user.click(
+      within(nodeInspector).getByRole('button', {
+        name: /Jump to JSON/i,
+      })
+    );
+    expect(onFlightViewModeChange).toHaveBeenCalledWith('raw');
   });
 });

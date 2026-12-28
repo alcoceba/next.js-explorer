@@ -926,36 +926,5 @@ describe('background handlers', () => {
       expect(result.tabs[0]).toMatchObject({ tabId: 10, router: 'app', isOpen: true });
       expect(result.tabs[1]).toMatchObject({ tabId: 20, router: 'pages', isOpen: false });
     });
-
-    it('routes LIVE_ACTIONS_GET and LIVE_ACTIONS_CLEAR only from extension origin', () => {
-      const onLiveActionsGet = jest.fn(() => ({ ok: true, events: [] }));
-      const onLiveActionsClear = jest.fn(() => ({ ok: true }));
-      const listener = createRuntimeMessageListener({
-        onLiveActionsGet,
-        onLiveActionsClear,
-        runtimeId: 'ext-id-123',
-        extensionOrigin: 'chrome-extension://ext-id-123/',
-      });
-
-      expect(
-        listener(
-          { type: MESSAGE_TYPE.LIVE_ACTIONS_GET, tabId: 10 },
-          { id: 'ext-id-123', url: 'https://evil.example/' }
-        )
-      ).toBeUndefined();
-      expect(onLiveActionsGet).not.toHaveBeenCalled();
-
-      listener(
-        { type: MESSAGE_TYPE.LIVE_ACTIONS_GET, tabId: 10 },
-        { id: 'ext-id-123', url: 'chrome-extension://ext-id-123/index.html?id=10' }
-      );
-      expect(onLiveActionsGet).toHaveBeenCalledWith(10);
-
-      listener(
-        { type: MESSAGE_TYPE.LIVE_ACTIONS_CLEAR, tabId: 10 },
-        { id: 'ext-id-123', url: 'chrome-extension://ext-id-123/index.html?id=10' }
-      );
-      expect(onLiveActionsClear).toHaveBeenCalledWith(10);
-    });
   });
 });

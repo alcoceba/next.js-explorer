@@ -6,6 +6,8 @@ import * as styles from './Tooltip.module.css';
 export const Position = {
   TOP: 'top',
   BOTTOM: 'bottom',
+  BOTTOM_START: 'bottomstart',
+  BOTTOM_END: 'bottomend',
   LEFT: 'left',
   RIGHT: 'right',
 };

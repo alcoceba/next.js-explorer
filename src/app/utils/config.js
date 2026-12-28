@@ -192,13 +192,18 @@ export const setMcpConfig = async (mcpConfig) => {
   return sanitized;
 };
 
+export const DEFAULT_SINGLE_TAB_MODE = true;
+
 export const getSingleTabMode = async () => {
   const storage = browser?.storage?.local;
   if (!storage?.get) {
-    return false;
+    return DEFAULT_SINGLE_TAB_MODE;
   }
   const result = await storage.get('singleTabMode');
-  return Boolean(result?.singleTabMode);
+  if (typeof result?.singleTabMode === 'boolean') {
+    return result.singleTabMode;
+  }
+  return DEFAULT_SINGLE_TAB_MODE;
 };
 
 export const setSingleTabMode = async (enabled) => {
@@ -316,4 +321,52 @@ export const setSidebarTabs = async (sidebarTabs) => {
   }
   await storage.set({ sidebarTabs: sanitized });
   return sanitized;
+};
+
+export const DEFAULT_FLIGHT_VIEW_MODE = 'raw';
+
+export const sanitizeFlightViewMode = (value) =>
+  value === 'resolved' || value === 'map' ? value : DEFAULT_FLIGHT_VIEW_MODE;
+
+export const getFlightViewMode = async () => {
+  const storage = browser?.storage?.local;
+  if (!storage?.get) {
+    return DEFAULT_FLIGHT_VIEW_MODE;
+  }
+  const result = await storage.get('flightViewMode');
+  return sanitizeFlightViewMode(result?.flightViewMode);
+};
+
+export const setFlightViewMode = async (mode) => {
+  const sanitized = sanitizeFlightViewMode(mode);
+  const storage = browser?.storage?.local;
+  if (!storage?.set) {
+    return sanitized;
+  }
+  await storage.set({ flightViewMode: sanitized });
+  return sanitized;
+};
+
+export const DEFAULT_MAP_SHOW_BUNDLES = false;
+
+export const getMapShowBundles = async () => {
+  const storage = browser?.storage?.local;
+  if (!storage?.get) {
+    return DEFAULT_MAP_SHOW_BUNDLES;
+  }
+  const result = await storage.get('mapShowBundles');
+  if (typeof result?.mapShowBundles === 'boolean') {
+    return result.mapShowBundles;
+  }
+  return DEFAULT_MAP_SHOW_BUNDLES;
+};
+
+export const setMapShowBundles = async (show) => {
+  const value = Boolean(show);
+  const storage = browser?.storage?.local;
+  if (!storage?.set) {
+    return value;
+  }
+  await storage.set({ mapShowBundles: value });
+  return value;
 };

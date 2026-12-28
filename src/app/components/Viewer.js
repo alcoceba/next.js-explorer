@@ -1,6 +1,7 @@
 import React, { useMemo, memo, useState, useCallback, useContext, useEffect, useRef } from 'react';
 import AuditPanel from './AuditPanel';
 import Button from './core/button/Button';
+import ChunkMap from './ChunkMap';
 import DiffPanel from './DiffPanel';
 import Drawer from './core/drawer/Drawer';
 import PageInfo from './PageInfo';
@@ -41,8 +42,9 @@ import {
   setSidebarTabs,
 } from '../utils/config';
 import { buildAuditMarkdownReport, downloadMarkdownReport } from '../utils/auditReport';
+import { buildChunkGraph } from '../utils/chunkGraph';
 import { copyToClipboard } from '../utils/copy';
-import { extractServerActions, summarizeFlightData } from '../utils/flightView';
+import { summarizeFlightData } from '../utils/flightView';
 import { formatSize, getValueByteSize } from '../utils/object';
 import { auditPayload } from '../utils/payloadAudit';
 import { diffSnapshots } from '../utils/snapshotDiff';
@@ -61,6 +63,11 @@ const SEARCH_TYPE_OPTIONS = [
 const FLIGHT_VIEW_OPTIONS = [
   { value: 'raw', label: 'Raw Flight', tooltip: 'Inspect raw RSC Flight chunks' },
   { value: 'resolved', label: 'Resolved', tooltip: 'Resolve Flight $ references inline' },
+  {
+    value: 'map',
+    label: 'Chunk Map',
+    tooltip: 'Interactive RSC chunk, client boundary, and JS bundle map',
+  },
 ];
 
 const SIDEBAR_TAB_META = {
@@ -74,8 +81,8 @@ const SIDEBAR_TAB_META = {
   inspector: {
     id: 'inspector',
     domId: 'inspector-tab',
-    label: 'Inspector',
-    title: 'Inspector & Diff',
+    label: 'Summary',
+    title: 'Page Summary & Diff',
     Icon: InspectorIcon,
   },
   audit: {
@@ -89,7 +96,7 @@ const SIDEBAR_TAB_META = {
     id: 'network',
     domId: 'network-tab',
     label: 'Network',
-    title: 'Network & Server Actions',
+    title: 'Network Resources',
     Icon: NetworkIcon,
   },
 };
@@ -165,8 +172,6 @@ function Viewer({
   baselineSnapshot = null,
   snapshotHistory = [],
   currentSnapshotMeta = null,
-  liveEvents = [],
-  onClearLiveEvents,
   onPinBaseline,
   onClearBaseline,
   onSelectBaselineSnapshot,
@@ -188,7 +193,11 @@ function Viewer({
   const [valuePreview, setValuePreview] = useState(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [jumpTarget, setJumpTarget] = useState(null);
+  const [selectedMapNodeId, setSelectedMapNodeId] = useState(null);
+  const [isolatedMapNodeId, setIsolatedMapNodeId] = useState(null);
+  const [mapFocusRequest, setMapFocusRequest] = useState(null);
   const jumpNonceRef = useRef(0);
+  const mapFocusNonceRef = useRef(0);
   const searchInputRef = useRef(null);
   const tabRefs = useRef({});
   const hasUserResizedInspectorRef = useRef(false);
@@ -198,21 +207,25 @@ function Viewer({
   const [{ showSizes, appData, sortMode = SORT_MODE.ORIGINAL }, dispatch] = useContext(Context);
   const isAppRouter = appData?.nextjsRouter === ROUTER.App;
   const showFlightViewToggle = isAppRouter && Boolean(onFlightViewModeChange);
-  const inspectorTitle = isAppRouter ? 'RSC Inspector' : 'Page Inspector';
+  const isChunkMapView =
+    isAppRouter && flightViewMode === 'map' && Array.isArray(appData?.nextjsPageData);
+  const inspectorTitle = isAppRouter ? 'RSC Summary' : 'Page Summary';
 
   const flightSummary = useMemo(
     () => (isAppRouter ? summarizeFlightData(appData?.nextjsPageData) : null),
     [isAppRouter, appData?.nextjsPageData]
   );
 
-  const declaredServerActions = useMemo(
-    () =>
-      extractServerActions(
-        isAppRouter ? appData?.nextjsPageData : null,
-        appData?.insights?.domServerActions
-      ),
-    [isAppRouter, appData?.nextjsPageData, appData?.insights?.domServerActions]
+  const chunkGraph = useMemo(
+    () => (isChunkMapView ? buildChunkGraph(appData?.nextjsPageData, appData?.resources) : null),
+    [isChunkMapView, appData?.nextjsPageData, appData?.resources]
   );
+
+  useEffect(() => {
+    setSelectedMapNodeId(null);
+    setIsolatedMapNodeId(null);
+    setMapFocusRequest(null);
+  }, [appData?.nextjsPageData]);
 
   const auditResult = useMemo(
     () =>
@@ -357,17 +370,51 @@ function Viewer({
 
   const totalResults = searchResult.totalResults;
   const showFilterEmptyState = Boolean(
-    !isEmpty && filterMatches && debouncedSearchTerm && !searchResult.error && !totalResults
+    !isEmpty &&
+    !isChunkMapView &&
+    filterMatches &&
+    debouncedSearchTerm &&
+    !searchResult.error &&
+    !totalResults
   );
   const showEmptyState = Boolean(isEmpty || showFilterEmptyState);
   const safeActiveMatchIndex =
     debouncedSearchTerm && totalResults > 0 ? Math.min(activeMatchIndex, totalResults - 1) : -1;
 
+  const { matchingChunkIndices, activeMatchChunkIndex } = useMemo(() => {
+    if (!isChunkMapView || !debouncedSearchTerm || searchResult.error || !totalResults) {
+      return { matchingChunkIndices: null, activeMatchChunkIndex: null };
+    }
+
+    const indices = new Set();
+    let activeChunk = null;
+    let idx = 0;
+
+    searchResult.matchingPaths.forEach((path) => {
+      const rootSeg = String(path).split('.')[0];
+      const num = Number(rootSeg);
+      if (Number.isInteger(num) && num >= 0) {
+        indices.add(num);
+        if (idx === safeActiveMatchIndex) {
+          activeChunk = num;
+        }
+      }
+      idx++;
+    });
+
+    return {
+      matchingChunkIndices: indices.size > 0 ? indices : null,
+      activeMatchChunkIndex: activeChunk,
+    };
+  }, [isChunkMapView, debouncedSearchTerm, searchResult, totalResults, safeActiveMatchIndex]);
+
   useEffect(() => {
     if (showEmptyState) {
       onRowCountChange?.(0);
+    } else if (isChunkMapView) {
+      onRowCountChange?.(chunkGraph?.counts?.chunks || 0);
     }
-  }, [showEmptyState, onRowCountChange]);
+  }, [showEmptyState, isChunkMapView, chunkGraph, onRowCountChange]);
 
   useEffect(() => {
     setActiveMatchIndex(0);
@@ -398,12 +445,29 @@ function Viewer({
   }, []);
 
   const handleSelectHotspot = useCallback(
-    (hotspot) => {
+    (hotspot, options = {}) => {
       if (!hotspot) return;
 
       // Ensure filter-only search does not hide the destination node
       if (filterMatches) {
         setFilterMatches(false);
+      }
+
+      if (isChunkMapView && !options.forceRaw && chunkGraph) {
+        let targetNode = null;
+        if (typeof hotspot.index === 'number' && Number.isInteger(hotspot.index)) {
+          targetNode = chunkGraph.nodeById.get(`chunk-${hotspot.index}`) || null;
+        }
+        if (!targetNode && hotspot.key !== undefined && hotspot.key !== null) {
+          const keyStr = String(hotspot.key);
+          targetNode = chunkGraph.chunkNodes.find((n) => n.key === keyStr) || null;
+        }
+        if (targetNode) {
+          mapFocusNonceRef.current += 1;
+          setSelectedMapNodeId(targetNode.id);
+          setMapFocusRequest({ nodeId: targetNode.id, nonce: mapFocusNonceRef.current });
+          return;
+        }
       }
 
       const buildRawPathAndAncestors = (segments) => {
@@ -451,7 +515,7 @@ function Viewer({
           ? hotspot.relativeSegments
           : [];
 
-        if (flightViewMode === 'resolved') {
+        if (flightViewMode === 'resolved' && !options.forceRaw) {
           if (
             json &&
             !Array.isArray(json) &&
@@ -472,6 +536,10 @@ function Viewer({
             setJumpTarget({ rawPath, expandPaths, nonce });
           }
           return;
+        }
+
+        if (flightViewMode === 'map' && onFlightViewModeChange) {
+          onFlightViewModeChange('raw');
         }
 
         if (rawSegments.length > 0) {
@@ -500,7 +568,22 @@ function Viewer({
         setJumpTarget({ path: hotspot.path, rawPath, expandPaths, nonce });
       }
     },
-    [filterMatches, isAppRouter, flightViewMode, json, onFlightViewModeChange]
+    [
+      filterMatches,
+      isChunkMapView,
+      chunkGraph,
+      isAppRouter,
+      flightViewMode,
+      json,
+      onFlightViewModeChange,
+    ]
+  );
+
+  const handleJumpFromMapToJson = useCallback(
+    (hotspot) => {
+      handleSelectHotspot(hotspot, { forceRaw: true });
+    },
+    [handleSelectHotspot]
   );
 
   const handleInspectorWidthChange = useCallback((nextWidth) => {
@@ -564,6 +647,10 @@ function Viewer({
     hasUserSelectedTabRef.current = true;
     setInspectorTabState(sanitized);
     Promise.resolve(setInspectorTab(sanitized)).catch(() => {});
+  }, []);
+
+  const handleSelectMapNode = useCallback((nodeId) => {
+    setSelectedMapNodeId(nodeId);
   }, []);
 
   const updateSidebarTabsConfig = useCallback(
@@ -754,6 +841,20 @@ function Viewer({
 
           {isEmpty ? (
             <div className={styles.loading}>No data was found</div>
+          ) : isChunkMapView ? (
+            <div className={styles.mapwrapper}>
+              <ChunkMap
+                graph={chunkGraph}
+                selectedNodeId={selectedMapNodeId}
+                onSelectNode={handleSelectMapNode}
+                onJumpToJson={handleJumpFromMapToJson}
+                isolatedNodeId={isolatedMapNodeId}
+                onToggleIsolateNode={setIsolatedMapNodeId}
+                matchingChunkIndices={matchingChunkIndices}
+                activeMatchChunkIndex={activeMatchChunkIndex}
+                focusRequest={mapFocusRequest}
+              />
+            </div>
           ) : showFilterEmptyState ? (
             <div className={styles.empty}>
               <p className={styles.message}>No matches in current filter</p>
@@ -998,17 +1099,10 @@ function Viewer({
                   onExportReport={handleExportAuditReport}
                 />
               ) : activeInspectorTab === 'network' ? (
-                <ResourcesPanel
-                  resources={resources}
-                  liveEvents={liveEvents}
-                  declaredServerActions={declaredServerActions}
-                  onClearLiveEvents={onClearLiveEvents}
-                  onSelectHotspot={handleSelectHotspot}
-                  onOpenGuide={onOpenGuide}
-                />
+                <ResourcesPanel resources={resources} onOpenGuide={onOpenGuide} />
               ) : (
                 <div className={styles.inspectorsplit}>
-                  <div className={styles.subtabs} role="group" aria-label="Inspector views">
+                  <div className={styles.subtabs} role="group" aria-label="Summary views">
                     <button
                       type="button"
                       className={classNames(

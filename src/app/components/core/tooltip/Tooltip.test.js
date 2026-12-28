@@ -56,13 +56,27 @@ describe('Tooltip Component', () => {
     expect(screen.getByRole('button', { name: 'Hover me' })).toBeInTheDocument();
   });
 
-  it('should support BOTTOM position', () => {
-    render(
+  it('should support BOTTOM, BOTTOM_START, and BOTTOM_END positions', () => {
+    const { rerender } = render(
       <Tooltip content={mockContent} position={Position.BOTTOM}>
         <button>Hover me</button>
       </Tooltip>
     );
-    expect(screen.getByRole('button', { name: 'Hover me' })).toBeInTheDocument();
+    expect(screen.getByText(mockContent)).toBeInTheDocument();
+
+    rerender(
+      <Tooltip content={mockContent} position={Position.BOTTOM_START}>
+        <button>Hover me</button>
+      </Tooltip>
+    );
+    expect(screen.getByText(mockContent)).toBeInTheDocument();
+
+    rerender(
+      <Tooltip content={mockContent} position={Position.BOTTOM_END}>
+        <button>Hover me</button>
+      </Tooltip>
+    );
+    expect(screen.getByText(mockContent)).toBeInTheDocument();
   });
 
   it('should support LEFT position', () => {

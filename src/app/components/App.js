@@ -3,9 +3,14 @@ import browser from 'webextension-polyfill';
 import { FEEDBACK_TRIGGER_OPEN_COUNT, MESSAGE_TYPE, ROUTER } from '../../helpers/constants';
 import { computeDataFingerprint } from '../../helpers/fingerprint';
 import {
+  DEFAULT_FLIGHT_VIEW_MODE,
+  DEFAULT_SINGLE_TAB_MODE,
+  getFlightViewMode,
   getSingleTabBannerDismissed,
   getSingleTabMode,
   incrementOpenCount,
+  sanitizeFlightViewMode,
+  setFlightViewMode as persistFlightViewMode,
   setSingleTabBannerDismissed,
   setSingleTabMode,
 } from '../utils/config';
@@ -122,13 +127,13 @@ const replaceLocationTabId = (tabId) => {
 function AppContent() {
   const [{ appData, expandedPaths }, dispatch] = React.useContext(Context);
   const [activeTabId, setActiveTabId] = React.useState(() => getSourceTabId());
-  const [singleTabMode, setSingleTabModeState] = React.useState(false);
+  const [singleTabMode, setSingleTabModeState] = React.useState(DEFAULT_SINGLE_TAB_MODE);
   const [singleTabBannerDismissed, setSingleTabBannerDismissedState] = React.useState(true);
   const [workspaceTabs, setWorkspaceTabs] = React.useState([]);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
   const [hasNewData, setHasNewData] = React.useState(false);
   const [lineCount, setLineCount] = React.useState(0);
-  const [flightViewMode, setFlightViewMode] = React.useState('raw');
+  const [flightViewMode, setFlightViewMode] = React.useState(DEFAULT_FLIGHT_VIEW_MODE);
   const [feedbackState, setFeedbackState] = React.useState({
     openCount: 0,
     submitted: false,
@@ -138,7 +143,6 @@ function AppContent() {
   const [autoOpenFeedback, setAutoOpenFeedback] = React.useState(false);
   const [baselineSnapshot, setBaselineSnapshot] = React.useState(null);
   const [snapshotHistory, setSnapshotHistory] = React.useState([]);
-  const [liveEvents, setLiveEvents] = React.useState([]);
   const [currentSnapshotMeta, setCurrentSnapshotMeta] = React.useState(null);
   const [guideOpen, setGuideOpen] = React.useState(false);
   const [guideSection, setGuideSection] = React.useState(null);
@@ -148,7 +152,8 @@ function AppContent() {
   const baselineSnapshotRef = React.useRef(null);
   const currentSnapshotMetaRef = React.useRef(null);
   const hasNewDataRef = React.useRef(false);
-  const flightViewModeRef = React.useRef('raw');
+  const flightViewModeRef = React.useRef(DEFAULT_FLIGHT_VIEW_MODE);
+  const hasUserChangedFlightViewRef = React.useRef(false);
   const resolvedCacheRef = React.useRef({ source: null, resolved: null });
   const currentSnapshotRef = React.useRef(null);
   const isPinnedBaselineRef = React.useRef(false);
@@ -264,11 +269,14 @@ function AppContent() {
 
   const handleFlightViewModeChange = React.useCallback(
     (mode) => {
-      if (mode === flightViewModeRef.current) return;
-      flightViewModeRef.current = mode;
-      setFlightViewMode(mode);
-      if (isAppRouterWithChunks) {
-        const nextData = mode === 'resolved' ? getCachedResolved(rawJson) : rawJson;
+      const sanitized = sanitizeFlightViewMode(mode);
+      hasUserChangedFlightViewRef.current = true;
+      if (sanitized === flightViewModeRef.current) return;
+      flightViewModeRef.current = sanitized;
+      setFlightViewMode(sanitized);
+      Promise.resolve(persistFlightViewMode(sanitized)).catch(() => {});
+      if (isAppRouterWithChunks && sanitized !== 'map') {
+        const nextData = sanitized === 'resolved' ? getCachedResolved(rawJson) : rawJson;
         dispatch(SetExpandedPaths(getInitialExpandedPaths(nextData)));
       }
     },
@@ -290,42 +298,6 @@ function AppContent() {
     toastRef.current?.show('JSON copied to clipboard!');
     await copyToClipboard(JSON.stringify(json));
   }, [json]);
-
-  const loadLiveEventsForTab = React.useCallback(async (tabId) => {
-    const sendMessage = browser?.runtime?.sendMessage;
-    if (!tabId || typeof sendMessage !== 'function') {
-      setLiveEvents([]);
-      return;
-    }
-    try {
-      const response = await sendMessage({
-        type: MESSAGE_TYPE.LIVE_ACTIONS_GET,
-        tabId: Number(tabId),
-      });
-      if (response?.ok && Array.isArray(response.events)) {
-        setLiveEvents(response.events);
-      } else {
-        setLiveEvents([]);
-      }
-    } catch {
-      setLiveEvents([]);
-    }
-  }, []);
-
-  const handleClearLiveEvents = React.useCallback(async () => {
-    const targetTabId = activeTabIdRef.current || getSourceTabId();
-    setLiveEvents([]);
-    const sendMessage = browser?.runtime?.sendMessage;
-    if (!targetTabId || typeof sendMessage !== 'function') return;
-    try {
-      await sendMessage({
-        type: MESSAGE_TYPE.LIVE_ACTIONS_CLEAR,
-        tabId: Number(targetTabId),
-      });
-    } catch {
-      // Ignore transient runtime messaging failures
-    }
-  }, []);
 
   const handleExport = React.useCallback((space) => exportJson(json, space), [json]);
 
@@ -416,7 +388,6 @@ function AppContent() {
       activeTabIdRef.current = nextKey;
       setActiveTabId(nextKey);
       replaceLocationTabId(nextKey);
-      loadLiveEventsForTab(nextKey);
 
       isPinnedBaselineRef.current = nextIsPinned;
       setBaselineSnapshot(nextBaseline);
@@ -439,7 +410,7 @@ function AppContent() {
         });
       }
     },
-    [applyRawAppData, loadLiveEventsForTab, persistCurrentTabState, upsertWorkspaceTab]
+    [applyRawAppData, persistCurrentTabState, upsertWorkspaceTab]
   );
 
   const handleSelectWorkspaceTab = React.useCallback(
@@ -660,19 +631,23 @@ function AppContent() {
       activeTabIdRef.current = initialTabId;
       setActiveTabId(initialTabId);
 
-      const [rawAppData, savedSingleTabMode, savedBannerDismissed] = await Promise.all([
-        getContext(initialTabId),
-        getSingleTabMode().catch(() => false),
-        getSingleTabBannerDismissed().catch(() => false),
-      ]);
+      const [rawAppData, savedSingleTabMode, savedBannerDismissed, savedFlightViewMode] =
+        await Promise.all([
+          getContext(initialTabId),
+          getSingleTabMode().catch(() => DEFAULT_SINGLE_TAB_MODE),
+          getSingleTabBannerDismissed().catch(() => false),
+          getFlightViewMode().catch(() => DEFAULT_FLIGHT_VIEW_MODE),
+        ]);
 
       if (!mounted) return;
+      if (!hasUserChangedFlightViewRef.current) {
+        const nextViewMode = sanitizeFlightViewMode(savedFlightViewMode);
+        flightViewModeRef.current = nextViewMode;
+        setFlightViewMode(nextViewMode);
+      }
       applyRawAppData(rawAppData);
       if (initialTabId && rawAppData) {
         upsertWorkspaceTab(initialTabId, rawAppData, { hasNewData: false });
-      }
-      if (initialTabId) {
-        loadLiveEventsForTab(initialTabId);
       }
       setSingleTabModeState(Boolean(savedSingleTabMode));
       setSingleTabBannerDismissedState(Boolean(savedBannerDismissed));
@@ -687,13 +662,7 @@ function AppContent() {
     return () => {
       mounted = false;
     };
-  }, [
-    applyRawAppData,
-    dispatch,
-    loadLiveEventsForTab,
-    syncWorkspaceTabsFromBackground,
-    upsertWorkspaceTab,
-  ]);
+  }, [applyRawAppData, dispatch, syncWorkspaceTabsFromBackground, upsertWorkspaceTab]);
 
   React.useEffect(() => {
     const onMessage = browser?.runtime?.onMessage;
@@ -702,23 +671,6 @@ function AppContent() {
     const handleRuntimeMessage = (message) => {
       if (message?.type === MESSAGE_TYPE.WORKSPACE_ACTIVATE_TAB && message.tabId) {
         activateWorkspaceTabInApp(message.tabId, message.data || null);
-        return;
-      }
-
-      if (message?.type === MESSAGE_TYPE.LIVE_ACTION_CAPTURED && message.event) {
-        const incomingId = message.tabId ? String(message.tabId) : null;
-        const currentActiveId = activeTabIdRef.current || getSourceTabId();
-        if (incomingId && currentActiveId && incomingId === String(currentActiveId)) {
-          setLiveEvents((prev) => {
-            const idx = prev.findIndex((item) => item.id === message.event.id);
-            if (idx !== -1) {
-              const next = [...prev];
-              next[idx] = message.event;
-              return next;
-            }
-            return [message.event, ...prev].slice(0, 50);
-          });
-        }
         return;
       }
 
@@ -886,8 +838,6 @@ function AppContent() {
               baselineSnapshot={baselineSnapshot}
               snapshotHistory={snapshotHistory}
               currentSnapshotMeta={currentSnapshotMeta}
-              liveEvents={liveEvents}
-              onClearLiveEvents={handleClearLiveEvents}
               onPinBaseline={handlePinBaseline}
               onClearBaseline={handleClearBaseline}
               onSelectBaselineSnapshot={handleSelectBaselineSnapshot}
