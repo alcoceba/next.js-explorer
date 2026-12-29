@@ -43,6 +43,7 @@ function Footer({
   singleTabMode = false,
   onToggleSingleTabMode,
   onStartTour,
+  onOpenCommandPalette,
 } = {}) {
   const contextValue = React.useContext(Context);
   const state = Array.isArray(contextValue) ? contextValue[0] : undefined;
@@ -69,7 +70,9 @@ function Footer({
   const sortLabel = SORT_LABELS[sortMode] || SORT_LABELS[SORT_MODE.ORIGINAL];
   const hasStats = lineCount > 0 || totalBytes > 0;
   const extensionVersion = getExtensionVersion();
-  const searchShortcut = isMacPlatform() ? '⌘K Search' : 'Ctrl+K Search';
+  const isMac = isMacPlatform();
+  const searchShortcut = isMac ? '⌘K Search' : 'Ctrl+K Search';
+  const paletteShortcut = isMac ? '⌘⇧P Commands' : 'Ctrl+Shift+P Commands';
 
   return (
     <footer className={styles.footer} role="contentinfo">
@@ -132,6 +135,22 @@ function Footer({
           </>
         )}
         <span className={styles.shortcut}>{searchShortcut}</span>
+        <span className={styles.divider} aria-hidden="true">
+          ·
+        </span>
+        {onOpenCommandPalette ? (
+          <button
+            type="button"
+            className={styles['shortcut-btn']}
+            onClick={onOpenCommandPalette}
+            title="Open Command Palette"
+            aria-label="Open Command Palette"
+          >
+            {paletteShortcut}
+          </button>
+        ) : (
+          <span className={styles.shortcut}>{paletteShortcut}</span>
+        )}
         <span className={styles.divider} aria-hidden="true">
           ·
         </span>

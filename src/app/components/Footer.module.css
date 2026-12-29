@@ -36,6 +36,27 @@
   color: var(--color-text-muted);
 }
 
+.shortcut-btn {
+  padding: 0 0.2rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.shortcut-btn:hover {
+  color: var(--color-text);
+}
+
+.shortcut-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
 .version {
   font-family: var(--font-mono);
   font-size: 11px;

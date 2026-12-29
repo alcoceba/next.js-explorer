@@ -76,14 +76,26 @@ describe('Footer Component (Status Bar)', () => {
     setNavigatorPlatform('MacIntel', 'macOS');
     const { rerender } = render(<Footer />);
     expect(screen.getByText('⌘K Search')).toBeInTheDocument();
+    expect(screen.getByText('⌘⇧P Commands')).toBeInTheDocument();
 
     setNavigatorPlatform('Win32', 'Windows');
     rerender(<Footer />);
     expect(screen.getByText('Ctrl+K Search')).toBeInTheDocument();
+    expect(screen.getByText('Ctrl+Shift+P Commands')).toBeInTheDocument();
 
     setNavigatorPlatform('Linux x86_64', undefined);
     rerender(<Footer />);
     expect(screen.getByText('Ctrl+K Search')).toBeInTheDocument();
+    expect(screen.getByText('Ctrl+Shift+P Commands')).toBeInTheDocument();
+  });
+
+  it('should trigger onOpenCommandPalette when clicking the command palette footer shortcut', async () => {
+    const user = userEvent.setup();
+    const onOpenCommandPalette = jest.fn();
+    render(<Footer onOpenCommandPalette={onOpenCommandPalette} />);
+
+    await user.click(screen.getByRole('button', { name: 'Open Command Palette' }));
+    expect(onOpenCommandPalette).toHaveBeenCalledTimes(1);
   });
 
   it('should omit the version segment gracefully when runtime manifest version is unavailable', () => {

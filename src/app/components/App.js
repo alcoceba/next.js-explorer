@@ -1177,6 +1177,7 @@ function AppContent() {
         singleTabMode={singleTabMode}
         onToggleSingleTabMode={isSidePanel ? undefined : handleToggleSingleTabMode}
         onStartTour={handleStartTour}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
     </div>
   );
