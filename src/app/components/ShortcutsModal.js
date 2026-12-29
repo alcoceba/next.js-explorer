@@ -4,6 +4,10 @@ import * as styles from './ShortcutsModal.module.css';
 
 const SHORTCUT_ITEMS = [
   { keys: 'Alt + Shift + N', description: 'Open Next.js Explorer on the active browser tab' },
+  {
+    keys: 'Ctrl + Shift + P / ⌘ + Shift + P',
+    description: 'Open Command Palette (views, actions, themes)',
+  },
   { keys: 'Ctrl + K / ⌘ + K', description: 'Focus JSON search input' },
   { keys: '/', description: 'Quick-focus search input' },
   { keys: 'Esc', description: 'Clear active search or close open modal/drawer' },

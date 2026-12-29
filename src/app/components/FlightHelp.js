@@ -248,6 +248,10 @@ const SHORTCUT_TIPS = [
     label: 'Global browser shortcut to open Next.js Explorer on the active tab',
   },
   {
+    key: '⌘⇧P / Ctrl+Shift+P',
+    label: 'Open Command Palette to switch views, run actions, or change theme from the keyboard',
+  },
+  {
     key: 'Ctrl+K / ⌘K',
     label: 'Focus search input (Esc clears active search)',
   },

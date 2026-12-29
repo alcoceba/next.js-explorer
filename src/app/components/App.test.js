@@ -951,4 +951,25 @@ describe('App Component', () => {
       window.history.pushState({}, '', '/index.html?id=123');
     });
   });
+
+  describe('command palette (Cmd+Shift+P / Ctrl+Shift+P)', () => {
+    it('opens on Ctrl+Shift+P, filters commands, and executes the selected action', async () => {
+      const user = userEvent.setup();
+      render(<App />);
+
+      await waitFor(() => {
+        expect(screen.getByText('"Test Page"')).toBeInTheDocument();
+      });
+
+      await user.keyboard('{Control>}{Shift>}P{/Shift}{/Control}');
+      expect(screen.getByRole('dialog', { name: 'Command Palette' })).toBeInTheDocument();
+
+      const input = screen.getByRole('combobox', { name: 'Filter commands' });
+      await user.type(input, 'Open Guide');
+      await user.keyboard('{Enter}');
+
+      expect(screen.queryByRole('dialog', { name: 'Command Palette' })).not.toBeInTheDocument();
+      expect(screen.getByRole('navigation', { name: 'Guide sections' })).toBeInTheDocument();
+    });
+  });
 });

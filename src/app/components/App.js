@@ -1,6 +1,11 @@
 import React from 'react';
 import browser from 'webextension-polyfill';
-import { FEEDBACK_TRIGGER_OPEN_COUNT, MESSAGE_TYPE, ROUTER } from '../../helpers/constants';
+import {
+  FEEDBACK_TRIGGER_OPEN_COUNT,
+  MESSAGE_TYPE,
+  ROUTER,
+  THEME_OPTIONS,
+} from '../../helpers/constants';
 import { computeDataFingerprint } from '../../helpers/fingerprint';
 import {
   DEFAULT_FLIGHT_VIEW_MODE,
@@ -13,8 +18,10 @@ import {
   sanitizeFlightViewMode,
   setFlightViewMode as persistFlightViewMode,
   setOnboardingCompleted,
+  setShowSizes as persistShowSizes,
   setSingleTabBannerDismissed,
   setSingleTabMode,
+  setTheme as persistTheme,
 } from '../utils/config';
 import {
   checkTabContextUpdates,
@@ -27,7 +34,15 @@ import { resolveFlightData } from '../utils/flightView';
 import { exportJson, getObjKeysCount, getObjSize } from '../utils/object';
 import { getAllPaths, getInitialExpandedPaths } from './core/flat-tree';
 import ContextProvider, { Context } from '../context/context';
-import { SetAppData, ToggleExpandedPath, SetExpandedPaths, SetIsInit } from '../context/actions';
+import {
+  SetAppData,
+  ToggleExpandedPath,
+  SetExpandedPaths,
+  SetIsInit,
+  SetShowSizes,
+  SetTheme,
+} from '../context/actions';
+import CommandPalette from './CommandPalette';
 import Footer from './Footer';
 import GuideDrawer from './GuideDrawer';
 import Header from './Header';
@@ -135,9 +150,10 @@ const replaceLocationTabId = (tabId) => {
 };
 
 function AppContent() {
-  const [{ appData, expandedPaths }, dispatch] = React.useContext(Context);
+  const [{ appData, expandedPaths, showSizes }, dispatch] = React.useContext(Context);
   const isSidePanel = React.useMemo(() => getIsSidePanelMode(), []);
   const [sidePanelNonNextJs, setSidePanelNonNextJs] = React.useState(null);
+  const [commandPaletteOpen, setCommandPaletteOpen] = React.useState(false);
   const [activeTabId, setActiveTabId] = React.useState(() => getSourceTabId());
   const [singleTabMode, setSingleTabModeState] = React.useState(DEFAULT_SINGLE_TAB_MODE);
   const [singleTabBannerDismissed, setSingleTabBannerDismissedState] = React.useState(true);
@@ -863,6 +879,184 @@ function AppContent() {
     return () => clearTimeout(timer);
   }, [onboardingLoaded, onboardingCompleted, isAppUnpackError, json]);
 
+  React.useEffect(() => {
+    const handleGlobalPaletteShortcut = (event) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.shiftKey &&
+        !event.altKey &&
+        event.key?.toLowerCase() === 'p'
+      ) {
+        event.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalPaletteShortcut);
+    return () => window.removeEventListener('keydown', handleGlobalPaletteShortcut);
+  }, []);
+
+  const handleToggleShowSizesFromPalette = React.useCallback(() => {
+    const next = !showSizes;
+    dispatch(SetShowSizes(next));
+    Promise.resolve(persistShowSizes(next)).catch(() => {});
+  }, [showSizes, dispatch]);
+
+  const handleSelectThemeFromPalette = React.useCallback(
+    (themeId) => {
+      dispatch(SetTheme(themeId));
+      Promise.resolve(persistTheme(themeId)).catch(() => {});
+    },
+    [dispatch]
+  );
+
+  const paletteCommands = React.useMemo(() => {
+    const cmds = [];
+
+    if (isAppRouterWithChunks) {
+      cmds.push(
+        {
+          id: 'view-map',
+          group: 'Views',
+          label: 'Switch to Chunk Map',
+          keywords: 'rsc graph map boundaries client',
+          shortcut: 'Map',
+          onSelect: () => handleFlightViewModeChange('map'),
+        },
+        {
+          id: 'view-resolved',
+          group: 'Views',
+          label: 'Switch to Resolved Flight View',
+          keywords: 'resolved tree json',
+          onSelect: () => handleFlightViewModeChange('resolved'),
+        },
+        {
+          id: 'view-raw',
+          group: 'Views',
+          label: 'Switch to Raw Flight Chunks',
+          keywords: 'raw flight json chunks',
+          onSelect: () => handleFlightViewModeChange('raw'),
+        }
+      );
+    }
+
+    cmds.push(
+      {
+        id: 'action-refresh',
+        group: 'Actions',
+        label: 'Refresh page snapshot',
+        keywords: 'reload data network',
+        onSelect: handleRefresh,
+      },
+      {
+        id: 'action-copy-json',
+        group: 'Actions',
+        label: 'Copy full JSON to clipboard',
+        keywords: 'clipboard payload',
+        onSelect: handleOnCopyJson,
+      },
+      {
+        id: 'action-export-raw',
+        group: 'Actions',
+        label: 'Export raw JSON (.json)',
+        keywords: 'download minified',
+        onSelect: () => handleExport(false),
+      },
+      {
+        id: 'action-export-formatted',
+        group: 'Actions',
+        label: 'Export formatted JSON (.json)',
+        keywords: 'download pretty',
+        onSelect: () => handleExport(true),
+      },
+      {
+        id: 'action-expand-all',
+        group: 'Actions',
+        label: 'Expand all tree nodes',
+        keywords: 'open unfold',
+        onSelect: handleExpandAll,
+      },
+      {
+        id: 'action-collapse-all',
+        group: 'Actions',
+        label: 'Collapse all tree nodes',
+        keywords: 'close fold',
+        onSelect: handleCollapseAll,
+      },
+      {
+        id: 'action-toggle-sizes',
+        group: 'Actions',
+        label: showSizes ? 'Hide byte sizes' : 'Show byte sizes',
+        keywords: 'weight kb bytes',
+        onSelect: handleToggleShowSizesFromPalette,
+      },
+      {
+        id: 'action-pin-baseline',
+        group: 'Actions',
+        label: 'Pin current snapshot as Diff baseline',
+        keywords: 'snapshot compare diff',
+        onSelect: handlePinBaseline,
+      }
+    );
+
+    cmds.push(
+      {
+        id: 'ui-guide',
+        group: 'Workspace & Help',
+        label: guideOpen ? 'Close Guide' : 'Open Guide',
+        keywords: 'docs help reference flight',
+        onSelect: handleToggleGuide,
+      },
+      {
+        id: 'ui-tour',
+        group: 'Workspace & Help',
+        label: 'Replay Feature Tour',
+        keywords: 'onboarding walkthrough',
+        onSelect: handleStartTour,
+      }
+    );
+
+    if (!isSidePanel) {
+      cmds.push({
+        id: 'ui-single-tab',
+        group: 'Workspace & Help',
+        label: singleTabMode ? 'Disable Single-Tab Mode' : 'Enable Single-Tab Mode',
+        keywords: 'workspace tabs',
+        onSelect: handleToggleSingleTabMode,
+      });
+    }
+
+    THEME_OPTIONS.forEach((opt) => {
+      cmds.push({
+        id: `theme-${opt.id}`,
+        group: 'Theme',
+        label: `Theme: ${opt.label}`,
+        keywords: `color appearance ${opt.group}`,
+        onSelect: () => handleSelectThemeFromPalette(opt.id),
+      });
+    });
+
+    return cmds;
+  }, [
+    isAppRouterWithChunks,
+    handleFlightViewModeChange,
+    handleRefresh,
+    handleOnCopyJson,
+    handleExport,
+    handleExpandAll,
+    handleCollapseAll,
+    showSizes,
+    handleToggleShowSizesFromPalette,
+    handlePinBaseline,
+    guideOpen,
+    handleToggleGuide,
+    handleStartTour,
+    isSidePanel,
+    singleTabMode,
+    handleToggleSingleTabMode,
+    handleSelectThemeFromPalette,
+  ]);
+
   return (
     <div className={isSidePanel ? `${styles.shell} ${styles.sidepanel}` : styles.shell}>
       <div className={styles.header}>
@@ -944,6 +1138,12 @@ function AppContent() {
       />
 
       <OnboardingTour open={tourOpen} onClose={handleCloseTour} />
+
+      <CommandPalette
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        commands={paletteCommands}
+      />
 
       <Footer
         lineCount={isAppUnpackError ? 0 : lineCount}
