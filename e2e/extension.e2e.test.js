@@ -280,7 +280,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       expect(inspector.drawerText).toContain('Largest Chunks');
 
       // Client Modules sub-view inside Tree tab
-      await clickByText(explorerPage, 'button', 'Client Modules');
+      await explorerPage.click('[data-tour="tree-subtabs"] button:nth-child(2)');
       await waitForText(explorerPage, './components/Header.js');
 
       // Switch to Summary tab for Payload Size, Build & Features, and Chunk Breakdown
