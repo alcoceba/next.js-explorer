@@ -1157,3 +1157,110 @@
   background-color: var(--color-accent-soft);
   color: var(--color-accent);
 }
+
+.duphintpill {
+  padding: 0.14rem 0.5rem;
+  border: 1px solid var(--color-warn-border);
+  border-radius: 9999px;
+  background-color: var(--color-warn-soft);
+  color: var(--color-warn);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.duphintpill:hover {
+  border-color: var(--color-warn);
+}
+
+.duppill {
+  padding: 0.08rem 0.36rem;
+  border: 1px solid var(--color-warn-border);
+  border-radius: 9999px;
+  background-color: var(--color-warn-soft);
+  color: var(--color-warn);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.exportbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.22rem 0.55rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-secondary);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.exportbtn:hover,
+.exportbtnopen {
+  border-color: var(--color-accent-border);
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.exportbtn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.exportcaret {
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+.exportmenu {
+  display: flex;
+  flex-direction: column;
+  min-width: 176px;
+  padding: 0.25rem;
+  gap: 0.12rem;
+}
+
+.exportitem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.exportitem:hover,
+.exportitem:focus-visible {
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-accent);
+  outline: none;
+}
+
+.exportitemtitle {
+  font-weight: 500;
+}
+
+.exportitemmeta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--color-text-muted);
+}

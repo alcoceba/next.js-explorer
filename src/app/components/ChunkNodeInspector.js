@@ -258,6 +258,43 @@ function ChunkNodeInspector({
         </section>
       )}
 
+      {isClient && node.duplicateProps?.length > 0 && (
+        <section className={styles.section}>
+          <h4 className={styles.sectiontitle}>Duplicated Props</h4>
+          <ul className={styles.duplist}>
+            {node.duplicateProps.map((dup) => {
+              const siblings = dup.clients.filter((c) => c.nodeId !== node.id);
+              return (
+                <li key={dup.id} className={styles.dupcard}>
+                  <div className={styles.duptop}>
+                    <span className={styles.dupkey}>{dup.propKey}</span>
+                    <span className={styles.dupwaste}>~{formatSize(dup.wastedBytes)} wasted</span>
+                  </div>
+                  <div className={styles.dupmeta}>
+                    {formatSize(dup.bytes)} × {dup.count} serializations
+                  </div>
+                  {siblings.length > 0 && (
+                    <div className={styles.dupsiblings}>
+                      <span className={styles.dupsiblinglabel}>Also in:</span>
+                      {siblings.map((client) => (
+                        <button
+                          key={client.nodeId}
+                          type="button"
+                          className={styles.dupsiblingbtn}
+                          onClick={() => onSelectNode?.(client.nodeId)}
+                        >
+                          {client.title}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {breakdownList.length > 0 && (
         <section className={styles.section}>
           <h4 className={styles.sectiontitle}>

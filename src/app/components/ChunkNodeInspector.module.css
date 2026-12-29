@@ -503,3 +503,87 @@
 .barcritical {
   background-color: var(--color-critical);
 }
+
+.duplist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.dupcard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.48rem 0.55rem;
+  border: 1px solid var(--color-warn-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-warn-soft);
+}
+
+.duptop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.dupkey {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dupwaste {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--color-warn);
+  white-space: nowrap;
+}
+
+.dupmeta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--color-text-muted);
+}
+
+.dupsiblings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.15rem;
+}
+
+.dupsiblinglabel {
+  font-size: 10.5px;
+  color: var(--color-text-muted);
+}
+
+.dupsiblingbtn {
+  padding: 0.12rem 0.42rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-secondary);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.dupsiblingbtn:hover {
+  border-color: var(--color-accent-border);
+  color: var(--color-accent);
+}
+
+.dupsiblingbtn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}

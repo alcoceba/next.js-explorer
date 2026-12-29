@@ -1,9 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ChunkNodeInspector from './ChunkNodeInspector';
+import Popover from './core/popover/Popover';
 import Tooltip, { Position } from './core/tooltip/Tooltip';
 import { classNames } from '../utils/classNames';
 import { DEFAULT_MAP_SHOW_BUNDLES, getMapShowBundles, setMapShowBundles } from '../utils/config';
-import { HEAVY_CHUNK_BYTES, getConnectedSubgraph, layoutChunkGraph } from '../utils/chunkGraph';
+import {
+  DUPLICATE_BANNER_MIN_BYTES,
+  HEAVY_CHUNK_BYTES,
+  getConnectedSubgraph,
+  layoutChunkGraph,
+} from '../utils/chunkGraph';
+import {
+  downloadPngFromSvg,
+  downloadSvgFile,
+  exportChunkMapToMermaid,
+  exportChunkMapToSvg,
+  resolveExportThemeColors,
+} from '../utils/chunkMapExport';
+import { copyToClipboard } from '../utils/copy';
 import { formatSize } from '../utils/object';
 import * as styles from './ChunkMap.module.css';
 
@@ -64,11 +78,33 @@ function ChunkMap({
   const [transform, setTransform] = useState({ x: 24, y: 16, scale: 1 });
   const [viewportSize, setViewportSize] = useState({ width: 960, height: 520 });
   const [isPanning, setIsPanning] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportFeedback, setExportFeedback] = useState('');
 
   const canvasRef = useRef(null);
   const dragRef = useRef({ active: false, startX: 0, startY: 0, originX: 0, originY: 0 });
   const hasMeasuredViewportRef = useRef(false);
   const hasUserToggledBundlesRef = useRef(false);
+  const exportFeedbackTimerRef = useRef(null);
+
+  useEffect(
+    () => () => {
+      if (exportFeedbackTimerRef.current) {
+        clearTimeout(exportFeedbackTimerRef.current);
+      }
+    },
+    []
+  );
+
+  const flashExportFeedback = useCallback((label) => {
+    setExportFeedback(label);
+    if (exportFeedbackTimerRef.current) {
+      clearTimeout(exportFeedbackTimerRef.current);
+    }
+    exportFeedbackTimerRef.current = setTimeout(() => {
+      setExportFeedback('');
+    }, 1800);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -431,7 +467,37 @@ function ChunkMap({
   };
 
   const headline = graph?.insights?.headline || null;
+  const duplicateSummary = graph?.duplicateSummary || null;
+  const showDuplicateBannerHint = Boolean(
+    duplicateSummary && duplicateSummary.totalWastedBytes >= DUPLICATE_BANNER_MIN_BYTES
+  );
+  const topDuplicateNodeId = graph?.duplicateProps?.[0]?.clients?.[0]?.nodeId || null;
   const canFocusHeadlinePath = Boolean(headline?.focusNodeId && headline?.tone !== 'ok');
+
+  const handleCopyMermaid = useCallback(async () => {
+    const mermaid = exportChunkMapToMermaid(layout, graph);
+    await copyToClipboard(mermaid);
+    setExportMenuOpen(false);
+    flashExportFeedback('Copied');
+  }, [layout, graph, flashExportFeedback]);
+
+  const handleDownloadSvg = useCallback(() => {
+    const colors = resolveExportThemeColors(canvasRef.current);
+    const svg = exportChunkMapToSvg(layout, graph, colors);
+    downloadSvgFile(svg);
+    setExportMenuOpen(false);
+    flashExportFeedback('SVG saved');
+  }, [layout, graph, flashExportFeedback]);
+
+  const handleDownloadPng = useCallback(async () => {
+    const colors = resolveExportThemeColors(canvasRef.current);
+    const svg = exportChunkMapToSvg(layout, graph, colors);
+    setExportMenuOpen(false);
+    const ok = await downloadPngFromSvg(svg, layout.width, layout.height);
+    if (ok) {
+      flashExportFeedback('PNG saved');
+    }
+  }, [layout, graph, flashExportFeedback]);
   const isFocusingHeadlinePath = filterMode === 'heaviest';
   const isolatedNode = isolatedNodeId ? graph?.nodeById?.get(isolatedNodeId) || null : null;
   const hasActiveFocus = Boolean(activeFocusId && connectedSubgraph?.nodeIds?.size > 0);
@@ -500,6 +566,22 @@ function ChunkMap({
               {headline.badge}
             </span>
             <span className={styles.insighttext}>{headline.message}</span>
+            {showDuplicateBannerHint && (
+              <button
+                type="button"
+                className={styles.duphintpill}
+                data-testid="chunk-map-duplicate-hint"
+                onClick={() => {
+                  if (topDuplicateNodeId) {
+                    onSelectNode?.(topDuplicateNodeId);
+                  }
+                }}
+                title="Jump to top duplicated client component"
+              >
+                ~{formatSize(duplicateSummary.totalWastedBytes)} duplicate props (
+                {duplicateSummary.groupCount})
+              </button>
+            )}
           </div>
           {canFocusHeadlinePath && (
             <button
@@ -703,6 +785,56 @@ function ChunkMap({
             {formatSize(graph.totalPayloadBytes)} RSC
             {graph.totalBundleBytes > 0 ? ` · ${formatSize(graph.totalBundleBytes)} JS` : ''}
           </span>
+          <Popover
+            open={exportMenuOpen}
+            onClose={() => setExportMenuOpen(false)}
+            align="right"
+            ariaLabel="Export chunk map"
+            trigger={
+              <button
+                type="button"
+                className={classNames(styles.exportbtn, exportMenuOpen && styles.exportbtnopen)}
+                aria-expanded={exportMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setExportMenuOpen((prev) => !prev)}
+              >
+                <span>{exportFeedback || 'Export'}</span>
+                <span className={styles.exportcaret} aria-hidden="true">
+                  ▾
+                </span>
+              </button>
+            }
+          >
+            <div className={styles.exportmenu}>
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.exportitem}
+                onClick={handleCopyMermaid}
+              >
+                <span className={styles.exportitemtitle}>Copy Mermaid</span>
+                <span className={styles.exportitemmeta}>flowchart LR</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.exportitem}
+                onClick={handleDownloadSvg}
+              >
+                <span className={styles.exportitemtitle}>Download SVG</span>
+                <span className={styles.exportitemmeta}>Vector</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.exportitem}
+                onClick={handleDownloadPng}
+              >
+                <span className={styles.exportitemtitle}>Download PNG</span>
+                <span className={styles.exportitemmeta}>2× Retina</span>
+              </button>
+            </div>
+          </Popover>
         </div>
       </div>
 
@@ -920,6 +1052,9 @@ function ChunkMap({
                 const isDimmed = hasActiveFocus ? !isConnected : isSearchFiltered && !isSearchMatch;
                 const isActiveMatch =
                   node.nodeType === 'chunk' && activeMatchChunkIndex === node.index;
+                const maxDupCount = Array.isArray(node.duplicateProps)
+                  ? node.duplicateProps.reduce((max, item) => Math.max(max, item.count || 0), 0)
+                  : 0;
                 const heatPercent =
                   node.nodeType === 'chunk'
                     ? Math.max(8, Math.min(100, Math.round(node.percentage * 2.2)))
@@ -1008,6 +1143,14 @@ function ChunkMap({
                       </span>
                       <span className={styles.nodebadges}>
                         {isSearchMatch && <span className={styles.matchpill}>MATCH</span>}
+                        {maxDupCount >= 2 && (
+                          <span
+                            className={styles.duppill}
+                            title={`Duplicated prop serialized ${maxDupCount}× (~${formatSize(node.duplicateWastedBytes)} wasted)`}
+                          >
+                            DUP ×{maxDupCount}
+                          </span>
+                        )}
                         {node.severity === 'critical' && (
                           <span className={styles.criticalpill}>HEAVY</span>
                         )}

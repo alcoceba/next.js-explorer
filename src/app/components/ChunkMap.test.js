@@ -4,6 +4,11 @@ import ChunkMap from './ChunkMap';
 import ChunkNodeInspector from './ChunkNodeInspector';
 import { buildChunkGraph } from '../utils/chunkGraph';
 import * as config from '../utils/config';
+import { copyToClipboard } from '../utils/copy';
+
+jest.mock('../utils/copy', () => ({
+  copyToClipboard: jest.fn().mockResolvedValue(true),
+}));
 
 jest.mock('../utils/config', () => {
   const actual = jest.requireActual('../utils/config');
@@ -303,5 +308,72 @@ describe('ChunkMap and ChunkNodeInspector', () => {
       'data-dimmed',
       'true'
     );
+  });
+
+  it('shows DUP ×N badge, banner duplicate waste hint, and clickable Duplicated Props sibling links in ChunkNodeInspector', async () => {
+    const user = userEvent.setup();
+    const sharedConfig = { theme: 'dark', catalog: 'A'.repeat(4500) };
+    const dupChunks = [
+      {
+        type: 'Instance',
+        key: '1',
+        content: ['components/Header.tsx', ['static/chunks/header.js'], 'Header'],
+      },
+      {
+        type: 'Instance',
+        key: '2',
+        content: ['components/Footer.tsx', ['static/chunks/footer.js'], 'Footer'],
+      },
+      {
+        type: 'Data',
+        key: '0',
+        content: [
+          '$',
+          'div',
+          null,
+          {
+            children: [
+              ['$', '$L1', null, { config: sharedConfig }],
+              ['$', '$L2', null, { config: sharedConfig }],
+            ],
+          },
+        ],
+      },
+    ];
+
+    const graph = buildChunkGraph(dupChunks);
+    const onSelectNode = jest.fn();
+
+    render(<ChunkMap graph={graph} selectedNodeId="chunk-0" onSelectNode={onSelectNode} />);
+
+    // Both client cards show DUP ×2 badge
+    expect(screen.getAllByText('DUP ×2').length).toBeGreaterThanOrEqual(2);
+
+    // Banner shows secondary duplicate-serialization hint when wasted >= 4 KB
+    expect(screen.getByTestId('chunk-map-duplicate-hint')).toHaveTextContent(/duplicate prop/i);
+
+    // Inspector shows Duplicated Props section with clickable sibling client button
+    const inspector = screen.getByTestId('chunk-node-inspector');
+    expect(within(inspector).getByText('Duplicated Props')).toBeInTheDocument();
+    expect(within(inspector).getAllByText('config').length).toBeGreaterThanOrEqual(1);
+
+    const siblingBtn = within(inspector).getByRole('button', { name: /<Footer \/>/i });
+    await user.click(siblingBtn);
+    expect(onSelectNode).toHaveBeenCalledWith('chunk-1');
+  });
+
+  it('opens Export menu with Copy Mermaid, Download SVG, and Download PNG and copies Mermaid flowchart', async () => {
+    const user = userEvent.setup();
+    const graph = buildChunkGraph(sampleChunks, sampleResources);
+    render(<ChunkMap graph={graph} />);
+
+    await user.click(screen.getByRole('button', { name: /Export/i }));
+
+    expect(screen.getByRole('menuitem', { name: /Copy Mermaid/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Download SVG/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Download PNG/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('menuitem', { name: /Copy Mermaid/i }));
+    expect(copyToClipboard).toHaveBeenCalledWith(expect.stringMatching(/^flowchart LR\n/));
   });
 });
