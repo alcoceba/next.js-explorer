@@ -109,7 +109,7 @@ describe('createMcpServer v2 end-to-end with zero-token loopback WebSocket bridg
     assert.equal(SERVER_VERSION, PKG_JSON.version);
   });
 
-  it('registers all 7 unified nextjs_explorer_* read-only tools with outputSchema, structuredContent, and pagination', async () => {
+  it('registers all 8 unified nextjs_explorer_* read-only tools with outputSchema, structuredContent, and pagination', async () => {
     const bridge = createBridgeServer({ port: 0, heartbeatIntervalMs: 0 });
     const { port } = await bridge.start();
 
@@ -225,6 +225,26 @@ describe('createMcpServer v2 end-to-end with zero-token loopback WebSocket bridg
               },
             ],
           };
+        case TOOL_NAMES.GET_CHUNK_GRAPH:
+          return {
+            available: true,
+            tabId: params.tabId ?? 12,
+            router: 'app',
+            view: params.view,
+            truncated: false,
+            totalVisibleNodes: 2,
+            summary: {
+              totalPayloadBytes: 54200,
+              totalBundleBytes: 12000,
+              counts: { chunks: 2, client: 1 },
+              headline: null,
+            },
+            nodes: [{ id: 'chunk-0', nodeType: 'chunk', key: '0', kind: 'root', title: 'Root' }],
+            edges: [],
+            duplicateProps: [],
+            duplicateSummary: { groupCount: 0, totalWastedBytes: 0, crossComponentCount: 0 },
+            ...(params.includeMermaid ? { mermaid: 'flowchart LR\n  chunk_0["#0 Root"]\n' } : {}),
+          };
         default:
           throw new Error(`Unexpected method ${method}`);
       }
@@ -240,6 +260,7 @@ describe('createMcpServer v2 end-to-end with zero-token loopback WebSocket bridg
       const { tools } = await client.listTools();
       const toolNames = tools.map((t) => t.name).sort();
       assert.deepEqual(toolNames, [
+        'nextjs_explorer_get_chunk_graph',
         'nextjs_explorer_get_page_summary',
         'nextjs_explorer_get_payload_hotspots',
         'nextjs_explorer_get_resource_timings',
@@ -265,7 +286,7 @@ describe('createMcpServer v2 end-to-end with zero-token loopback WebSocket bridg
 
       const summaryRes = await client.callTool({
         name: TOOL_NAMES.GET_PAGE_SUMMARY,
-        arguments: { tabId: 12 },
+        arguments: { tabId: 12, browser: 'chrome' },
       });
       assert.notEqual(summaryRes.isError, true);
       assert.equal(summaryRes.structuredContent.router, 'app');
@@ -307,7 +328,15 @@ describe('createMcpServer v2 end-to-end with zero-token loopback WebSocket bridg
       assert.notEqual(diffRes.isError, true);
       assert.equal(diffRes.structuredContent.hasChanges, true);
 
-      assert.equal(receivedCalls.length, 7);
+      const graphRes = await client.callTool({
+        name: TOOL_NAMES.GET_CHUNK_GRAPH,
+        arguments: { tabId: 12, browser: 'chrome', view: 'focus', limit: 25, includeMermaid: true },
+      });
+      assert.notEqual(graphRes.isError, true);
+      assert.equal(graphRes.structuredContent.available, true);
+      assert.match(graphRes.structuredContent.mermaid, /^flowchart LR\n/);
+
+      assert.equal(receivedCalls.length, 8);
     } finally {
       await client.close();
       await mcpServer.close();
@@ -367,7 +396,7 @@ describe('createMcpServer v2 end-to-end with zero-token loopback WebSocket bridg
     try {
       await client.connect(transport);
       const { tools } = await client.listTools();
-      assert.equal(tools.length, 7);
+      assert.equal(tools.length, 8);
 
       const disconnectedRes = await client.callTool({ name: TOOL_NAMES.LIST_TABS, arguments: {} });
       assert.equal(disconnectedRes.isError, true);

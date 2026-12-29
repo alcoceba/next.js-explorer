@@ -152,7 +152,7 @@ function sendJsonResponse(res, statusCode, payload) {
 export function createBridgeServer({
   port = DEFAULT_PORT,
   allowedOrigins = null,
-  packageVersion = '0.3.0',
+  packageVersion = '0.4.0',
   helloTimeoutMs = HELLO_TIMEOUT_MS,
   requestTimeoutMs = REQUEST_TIMEOUT_MS,
   heartbeatIntervalMs = HEARTBEAT_INTERVAL_MS,
@@ -1038,7 +1038,7 @@ async function probeLeaderHealth(port) {
 export function createAutoBridge({
   port = DEFAULT_PORT,
   allowedOrigins = null,
-  packageVersion = '0.3.0',
+  packageVersion = '0.4.0',
   requestTimeoutMs = REQUEST_TIMEOUT_MS,
   failoverWaitMs = FAILOVER_WAIT_MS,
   onLog = () => {},

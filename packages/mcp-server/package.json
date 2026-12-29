@@ -1,6 +1,6 @@
 {
   "name": "nextjs-explorer-mcp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Local read-only MCP server bridging AI agents to the Next.js Explorer browser extension",
   "type": "module",
   "license": "CC-BY-NC-4.0",

@@ -13,7 +13,7 @@ It lets AI coding assistants (Cursor, Claude Code, Antigravity, Windsurf, Codex,
 
 1. **Add to your AI IDE / agent once** (zero credentials, zero terminal daemons — see [MCP Client Configuration](#mcp-client-configuration)).
 2. **Toggle on in Next.js Explorer:** open any Next.js tab in Next.js Explorer, click **MCP** in the header, and flip **Enable Local MCP Bridge** ON.
-3. **Works across multiple IDE windows:** if you open Cursor + Claude Code (or multiple project windows) at the same time, the first process acts as the loopback Leader on `127.0.0.1:19372` and additional windows seamlessly proxy through it as Followers (automatically promoting if the Leader closes).
+3. **Works across multiple IDE windows & browsers:** if you open Cursor + Claude Code (or multiple project windows) at the same time, the first process acts as the loopback Leader on `127.0.0.1:19372` and additional windows seamlessly proxy through it as Followers (automatically promoting if the Leader closes). Chrome and Firefox extensions can also stay connected simultaneously — `nextjs_explorer_list_tabs` merges tabs from all connected browsers and tags each with `browser`.
 
 ### CLI Options & Environment Variables
 
@@ -27,12 +27,12 @@ It lets AI coding assistants (Cursor, Claude Code, Antigravity, Windsurf, Codex,
 
 ## MCP Client Configuration
 
-All snippets below pin the exact reviewed version (`nextjs-explorer-mcp@0.3.0`) and require **zero secrets or tokens**.
+All snippets below pin the exact reviewed version (`nextjs-explorer-mcp@0.4.0`) and require **zero secrets or tokens**.
 
 ### Claude Code
 
 ```bash
-claude mcp add nextjs-explorer -- npx -y nextjs-explorer-mcp@0.3.0
+claude mcp add nextjs-explorer -- npx -y nextjs-explorer-mcp@0.4.0
 ```
 
 Or add to `.mcp.json`:
@@ -42,7 +42,7 @@ Or add to `.mcp.json`:
   "mcpServers": {
     "nextjs-explorer": {
       "command": "npx",
-      "args": ["-y", "nextjs-explorer-mcp@0.3.0"]
+      "args": ["-y", "nextjs-explorer-mcp@0.4.0"]
     }
   }
 }
@@ -51,13 +51,13 @@ Or add to `.mcp.json`:
 ### Codex (OpenAI)
 
 ```bash
-codex mcp add nextjs-explorer -- npx -y nextjs-explorer-mcp@0.3.0
+codex mcp add nextjs-explorer -- npx -y nextjs-explorer-mcp@0.4.0
 ```
 
 ### OpenCode
 
 ```bash
-opencode mcp add nextjs-explorer --global -- npx -y nextjs-explorer-mcp@0.3.0
+opencode mcp add nextjs-explorer --global -- npx -y nextjs-explorer-mcp@0.4.0
 ```
 
 ### Cursor
@@ -69,7 +69,7 @@ Add to `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global):
   "mcpServers": {
     "nextjs-explorer": {
       "command": "npx",
-      "args": ["-y", "nextjs-explorer-mcp@0.3.0"]
+      "args": ["-y", "nextjs-explorer-mcp@0.4.0"]
     }
   }
 }
@@ -84,7 +84,7 @@ Add to `~/.gemini/config/mcp_config.json`:
   "mcpServers": {
     "nextjs-explorer": {
       "command": "npx",
-      "args": ["-y", "nextjs-explorer-mcp@0.3.0"]
+      "args": ["-y", "nextjs-explorer-mcp@0.4.0"]
     }
   }
 }
@@ -99,7 +99,7 @@ Add to `~/.codeium/windsurf/mcp_config.json`:
   "mcpServers": {
     "nextjs-explorer": {
       "command": "npx",
-      "args": ["-y", "nextjs-explorer-mcp@0.3.0"]
+      "args": ["-y", "nextjs-explorer-mcp@0.4.0"]
     }
   }
 }
@@ -111,17 +111,18 @@ Add to `~/.codeium/windsurf/mcp_config.json`:
 
 ## Available Read-Only Tools
 
-All 7 tools use the `nextjs_explorer_*` prefix, return both `content` (JSON text) and `structuredContent` (with `outputSchema`), include OWASP ASI-02 untrusted-data framing (`_trustNotice`), and redact sensitive query parameters in returned URLs and `__NEXT_DATA__.query`.
+All 8 tools use the `nextjs_explorer_*` prefix, accept an optional `browser` (`"chrome" | "firefox" | "safari"`) parameter when multiple browsers are connected, return both `content` (JSON text) and `structuredContent` (with `outputSchema`), include OWASP ASI-02 untrusted-data framing (`_trustNotice`), and redact sensitive query parameters in returned URLs and `__NEXT_DATA__.query`.
 
 | Tool | Parameters | Description |
 | --- | --- | --- |
-| `nextjs_explorer_list_tabs` | `{}` | Lists shared non-incognito Next.js tabs with `tabId`, title, redacted URL, router type, Next.js/React versions, and payload size. |
-| `nextjs_explorer_get_page_summary` | `{ tabId }` | Returns a structured summary (router, versions, build features, server timing, client modules, and Payload Audit findings). |
-| `nextjs_explorer_get_payload_hotspots` | `{ tabId, limit? }` | Returns top largest root props (Pages Router) or RSC Flight chunks (App Router) (`limit`: 1–50, default `10`). |
-| `nextjs_explorer_query_page_data` | `{ tabId, path, viewMode?, maxDepth?, maxBytes? }` | Reads a bounded JSON slice at `path` (`viewMode`: `'resolved' \| 'raw'`, `maxDepth`: 1–12 default `4`, `maxBytes`: 256–65536 default `16384`). |
-| `nextjs_explorer_search_page_data` | `{ tabId, query, scope?, useRegex?, viewMode?, limit?, offset? }` | Searches keys, values, or multi-token paths (e.g. `"model price"`), with ReDoS-guarded regex and pagination (`limit`: 1–100 default `25`, `offset`: default `0`). |
-| `nextjs_explorer_get_resource_timings` | `{ tabId?, category?, limit?, offset? }` | Returns passive `PerformanceResourceTiming` transfer/cache summary and paginated filtered entries (`category`: `'all' \| 'next' \| 'fetch' \| 'slow' \| 'cached'`, `limit`: 1–100 default `30`). |
-| `nextjs_explorer_get_snapshot_diff` | `{ tabId?, limit?, offset? }` | Compares the current tab snapshot against the previous same-origin snapshot captured on refresh, returning size deltas and paginated changed props/chunks (`limit`: 1–100 default `50`). |
+| `nextjs_explorer_list_tabs` | `{ browser? }` | Lists shared non-incognito Next.js tabs across all connected browsers with `tabId`, `browser`, title, redacted URL, router type, Next.js/React versions, and payload size. |
+| `nextjs_explorer_get_page_summary` | `{ tabId, browser? }` | Returns a structured summary (router, versions, build features, server timing, client modules, and Payload Audit findings). |
+| `nextjs_explorer_get_payload_hotspots` | `{ tabId, browser?, limit? }` | Returns top largest root props (Pages Router) or RSC Flight chunks (App Router) (`limit`: 1–50, default `10`). |
+| `nextjs_explorer_query_page_data` | `{ tabId, browser?, path, viewMode?, maxDepth?, maxBytes? }` | Reads a bounded JSON slice at `path` (`viewMode`: `'resolved' \| 'raw'`, `maxDepth`: 1–12 default `4`, `maxBytes`: 256–65536 default `16384`). |
+| `nextjs_explorer_search_page_data` | `{ tabId, browser?, query, scope?, useRegex?, viewMode?, limit?, offset? }` | Searches keys, values, or multi-token paths (e.g. `"model price"`), with ReDoS-guarded regex and pagination (`limit`: 1–100 default `25`, `offset`: default `0`). |
+| `nextjs_explorer_get_resource_timings` | `{ tabId?, browser?, category?, limit?, offset? }` | Returns passive `PerformanceResourceTiming` transfer/cache summary and paginated filtered entries (`category`: `'all' \| 'next' \| 'fetch' \| 'slow' \| 'cached'`, `limit`: 1–100 default `30`). |
+| `nextjs_explorer_get_snapshot_diff` | `{ tabId?, browser?, limit?, offset? }` | Compares the current tab snapshot against the previous same-origin snapshot captured on refresh, returning size deltas and paginated changed props/chunks (`limit`: 1–100 default `50`). |
+| `nextjs_explorer_get_chunk_graph` | `{ tabId?, browser?, view?, limit?, includeMermaid? }` | Returns the App Router RSC Flight chunk topology graph, client-boundary prop costs, double-serialization findings (`duplicateProps`), and an optional Mermaid `flowchart LR` diagram (`view`: `'focus' \| 'client' \| 'heavy' \| 'stream' \| 'all'`, `limit`: 1–100 default `40`). |
 
 ---
 
