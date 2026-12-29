@@ -376,4 +376,16 @@ describe('ChunkMap and ChunkNodeInspector', () => {
     await user.click(screen.getByRole('menuitem', { name: /Copy Mermaid/i }));
     expect(copyToClipboard).toHaveBeenCalledWith(expect.stringMatching(/^flowchart LR\n/));
   });
+
+  it('shows failure feedback when Copy Mermaid clipboard write returns false', async () => {
+    const user = userEvent.setup();
+    copyToClipboard.mockResolvedValueOnce(false);
+    const graph = buildChunkGraph(sampleChunks, sampleResources);
+    render(<ChunkMap graph={graph} />);
+
+    await user.click(screen.getByRole('button', { name: /Export/i }));
+    await user.click(screen.getByRole('menuitem', { name: /Copy Mermaid/i }));
+
+    expect(screen.getByRole('button', { name: /Copy failed/i })).toBeInTheDocument();
+  });
 });

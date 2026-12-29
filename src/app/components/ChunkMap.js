@@ -476,9 +476,9 @@ function ChunkMap({
 
   const handleCopyMermaid = useCallback(async () => {
     const mermaid = exportChunkMapToMermaid(layout, graph);
-    await copyToClipboard(mermaid);
+    const copied = await copyToClipboard(mermaid);
     setExportMenuOpen(false);
-    flashExportFeedback('Copied');
+    flashExportFeedback(copied ? 'Copied' : 'Copy failed');
   }, [layout, graph, flashExportFeedback]);
 
   const handleDownloadSvg = useCallback(() => {
@@ -494,9 +494,7 @@ function ChunkMap({
     const svg = exportChunkMapToSvg(layout, graph, colors);
     setExportMenuOpen(false);
     const ok = await downloadPngFromSvg(svg, layout.width, layout.height);
-    if (ok) {
-      flashExportFeedback('PNG saved');
-    }
+    flashExportFeedback(ok ? 'PNG saved' : 'PNG failed');
   }, [layout, graph, flashExportFeedback]);
   const isFocusingHeadlinePath = filterMode === 'heaviest';
   const isolatedNode = isolatedNodeId ? graph?.nodeById?.get(isolatedNodeId) || null : null;

@@ -59,6 +59,44 @@ describe('chunkMapExport', () => {
     expect(mermaid).toContain('#2');
   });
 
+  it('normalizes <Component /> labels without stray slashes and strips ASCII control chars in Mermaid', () => {
+    const chunks = [
+      {
+        type: 'Instance',
+        key: '1',
+        content: ['components/Header.tsx', ['static/chunks/header.js'], 'Header'],
+      },
+      {
+        type: 'Data',
+        key: '0',
+        content: ['$', 'div', null, { children: ['$', '$L1', null, { title: 'Hi\x00\x07' }] }],
+      },
+    ];
+    const graph = buildChunkGraph(chunks);
+    const layout = layoutChunkGraph(graph, { filterMode: 'all', showBundles: false });
+    const mermaid = exportChunkMapToMermaid(layout, graph);
+
+    expect(mermaid).toContain('#1 Header (');
+    expect(mermaid).not.toContain('Header /');
+  });
+
+  it('resolves --color-critical and --color-warn from getComputedStyle', () => {
+    const spy = jest.spyOn(window, 'getComputedStyle').mockReturnValue({
+      getPropertyValue: (prop) => {
+        if (prop === '--color-critical') return ' #dc2626 ';
+        if (prop === '--color-warn') return ' #d97706 ';
+        if (prop === '--color-bg-editor') return ' #ffffff ';
+        return '';
+      },
+    });
+
+    const colors = resolveExportThemeColors(document.documentElement);
+    expect(colors.danger).toBe('#dc2626');
+    expect(colors.warn).toBe('#d97706');
+    expect(colors.bg).toBe('#ffffff');
+    spy.mockRestore();
+  });
+
   it('exports standalone SVG with lane headers, edge paths, node cards, XML-escaped text, and zero var(-- tokens', () => {
     const { graph, layout } = createFixture();
     const svg = exportChunkMapToSvg(layout, graph);

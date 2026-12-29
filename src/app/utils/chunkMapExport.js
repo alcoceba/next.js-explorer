@@ -26,8 +26,8 @@ const CSS_VAR_MAP = {
   accent: '--color-accent',
   info: '--color-info',
   primary: '--color-primary',
-  danger: '--color-danger',
-  warn: '--color-warning',
+  danger: '--color-critical',
+  warn: '--color-warn',
 };
 
 const FONT_SANS = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
@@ -43,7 +43,10 @@ export const escapeXml = (value) =>
 
 export const sanitizeMermaidLabel = (value) =>
   String(value ?? '')
-    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/<([^<>]+?)\s*\/>/g, '$1')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ') // eslint-disable-line no-control-regex
+    .replace(/%%/g, '%')
+    .replace(/\|/g, '/')
     .replace(/"/g, "'")
     .replace(/[[\]<>]/g, '')
     .replace(/\s{2,}/g, ' ')

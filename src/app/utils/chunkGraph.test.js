@@ -460,6 +460,45 @@ describe('chunkGraph', () => {
         crossComponentCount: 0,
       });
     });
+
+    it('does not collide raw JSON strings with equivalent objects and handles cyclic prop objects safely', () => {
+      const objVal = { data: 'Z'.repeat(1200) };
+      const strVal = JSON.stringify(objVal);
+      const cyclic = { label: 'C'.repeat(1200) };
+      cyclic.self = cyclic;
+
+      const chunks = [
+        {
+          type: 'Instance',
+          key: '1',
+          content: ['components/Alpha.tsx', ['static/chunks/a.js'], 'Alpha'],
+        },
+        {
+          type: 'Instance',
+          key: '2',
+          content: ['components/Beta.tsx', ['static/chunks/b.js'], 'Beta'],
+        },
+        {
+          type: 'Data',
+          key: '0',
+          content: [
+            '$',
+            'div',
+            null,
+            {
+              children: [
+                ['$', '$L1', null, { payload: objVal, cyclic }],
+                ['$', '$L2', null, { payload: strVal, cyclic }],
+              ],
+            },
+          ],
+        },
+      ];
+
+      const graph = buildChunkGraph(chunks);
+      expect(graph.duplicateProps).toEqual([]);
+      expect(graph.duplicateSummary.totalWastedBytes).toBe(0);
+    });
   });
 
   describe('search filter mode in layoutChunkGraph', () => {

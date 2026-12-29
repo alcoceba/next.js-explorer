@@ -518,9 +518,9 @@
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.48rem 0.55rem;
-  border: 1px solid var(--color-warn-border);
+  border: 1px solid color-mix(in srgb, var(--color-warn) 42%, transparent);
   border-radius: var(--radius-md);
-  background-color: var(--color-warn-soft);
+  background-color: color-mix(in srgb, var(--color-warn) 12%, transparent);
 }
 
 .duptop {

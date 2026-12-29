@@ -1160,9 +1160,9 @@
 
 .duphintpill {
   padding: 0.14rem 0.5rem;
-  border: 1px solid var(--color-warn-border);
+  border: 1px solid color-mix(in srgb, var(--color-warn) 42%, transparent);
   border-radius: 9999px;
-  background-color: var(--color-warn-soft);
+  background-color: color-mix(in srgb, var(--color-warn) 14%, transparent);
   color: var(--color-warn);
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -1177,9 +1177,9 @@
 
 .duppill {
   padding: 0.08rem 0.36rem;
-  border: 1px solid var(--color-warn-border);
+  border: 1px solid color-mix(in srgb, var(--color-warn) 42%, transparent);
   border-radius: 9999px;
-  background-color: var(--color-warn-soft);
+  background-color: color-mix(in srgb, var(--color-warn) 14%, transparent);
   color: var(--color-warn);
   font-family: var(--font-mono);
   font-size: 9px;

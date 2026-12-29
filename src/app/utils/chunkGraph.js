@@ -779,18 +779,20 @@ const fnv1a32 = (str, seed = 2166136261) => {
 };
 
 const fingerprintPropValue = (value) => {
-  if (value === null || value === undefined || typeof value !== 'object') {
-    if (typeof value !== 'string' || value.length < DUPLICATE_PROP_MIN_BYTES) {
-      return null;
-    }
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const bytes = getValueByteSize(value);
+  if (bytes < DUPLICATE_PROP_MIN_BYTES) {
+    return null;
   }
   let serialized;
   try {
-    serialized = typeof value === 'string' ? value : JSON.stringify(value);
+    serialized = JSON.stringify(value);
   } catch {
     return null;
   }
-  if (typeof serialized !== 'string' || serialized.length < DUPLICATE_PROP_MIN_BYTES) {
+  if (typeof serialized !== 'string') {
     return null;
   }
   const capped =
@@ -801,8 +803,8 @@ const fingerprintPropValue = (value) => {
   const h2 = fnv1a32(capped, 0x9e3779b9);
   const prefix = capped.slice(0, 64);
   return {
-    hash: `${serialized.length}:${h1}:${h2}:${prefix}`,
-    bytes: serialized.length,
+    hash: `${typeof value}:${bytes}:${h1}:${h2}:${prefix}`,
+    bytes,
   };
 };
 
