@@ -1518,4 +1518,94 @@ describe('createMcpBridgeClient', () => {
     expect(rtTrunc.result.title.length).toBeLessThanOrEqual(256);
     expect(rtTrunc.result.url).not.toContain('SECRET_QUERY_TOKEN');
   });
+
+  it('serves compact RSC chunk graph with duplicateProps and optional Mermaid for App Router, and available: false for Pages Router', async () => {
+    const sharedPayload = { catalog: 'A'.repeat(1400) };
+    const appGraphModel = {
+      data: {
+        page: {
+          url: 'https://shop.example.com/products?token=secret123',
+          title: 'Products',
+        },
+        next: {
+          router: ROUTER.App,
+          isAppRouter: true,
+          data: [
+            {
+              type: 'Instance',
+              key: '1',
+              content: ['components/Header.tsx', ['static/chunks/header.js'], 'Header'],
+            },
+            {
+              type: 'Instance',
+              key: '2',
+              content: ['components/Footer.tsx', ['static/chunks/footer.js'], 'Footer'],
+            },
+            {
+              type: 'Data',
+              key: '0',
+              content: [
+                '$',
+                'main',
+                null,
+                {
+                  children: [
+                    ['$', '$L1', null, { config: sharedPayload }],
+                    ['$', '$L2', null, { config: sharedPayload }],
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    };
+
+    const { client } = createTestClient({
+      inspectTab: jest.fn(async (tabId) => {
+        if (tabId === 10) return { tabId: 10, model: appGraphModel, icon: 'ok' };
+        if (tabId === 20) return { tabId: 20, model: pagesRouterModel, icon: 'ok' };
+        return { tabId, model: null, icon: null };
+      }),
+    });
+
+    client.connect({ port: 19372 });
+    const ws = FakeWebSocket.instances[0];
+    await completeHandshake(ws);
+
+    ws.emitMessage({
+      id: 'cg-app',
+      method: 'nextjs_explorer_get_chunk_graph',
+      params: { tabId: 10, view: 'focus', limit: 20, includeMermaid: true },
+    });
+    ws.emitMessage({
+      id: 'cg-pages',
+      method: 'nextjs_explorer_get_chunk_graph',
+      params: { tabId: 20 },
+    });
+    await flushMicrotasks();
+
+    const appRes = ws.sent.find((m) => m.id === 'cg-app');
+    expect(appRes.ok).toBe(true);
+    expect(appRes.result.available).toBe(true);
+    expect(appRes.result.tabId).toBe(10);
+    expect(appRes.result.router).toBe(ROUTER.App);
+    expect(appRes.result.url).not.toContain('secret123');
+    expect(appRes.result.summary.totalPayloadBytes).toBeGreaterThan(0);
+    expect(appRes.result.nodes.length).toBeGreaterThan(0);
+    appRes.result.nodes.forEach((n) => {
+      expect(n.payload).toBeUndefined();
+      expect(n.content).toBeUndefined();
+    });
+    expect(appRes.result.duplicateProps).toHaveLength(1);
+    expect(appRes.result.duplicateProps[0].crossComponent).toBe(true);
+    expect(appRes.result.duplicateSummary.groupCount).toBe(1);
+    expect(appRes.result.mermaid).toMatch(/^flowchart LR\n/);
+
+    const pagesRes = ws.sent.find((m) => m.id === 'cg-pages');
+    expect(pagesRes.ok).toBe(true);
+    expect(pagesRes.result.available).toBe(false);
+    expect(pagesRes.result.tabId).toBe(20);
+    expect(pagesRes.result.router).toBe(ROUTER.Pages);
+  });
 });

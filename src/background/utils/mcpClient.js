@@ -1,5 +1,7 @@
 import { DEFAULT_MCP_PORT, ROUTER } from '../../helpers/constants';
 import { compileSearchRegex, searchJson } from '../../app/components/core/flat-tree/utils';
+import { buildChunkGraph, layoutChunkGraph } from '../../app/utils/chunkGraph';
+import { exportChunkMapToMermaid } from '../../app/utils/chunkMapExport';
 import {
   extractRscBoundaries,
   extractServerActions,
@@ -77,6 +79,8 @@ const MAX_CONCURRENT_RPC_REQUESTS = 16;
 const WS_OPEN_READY_STATE = 1;
 
 const RESOURCE_TIMING_CATEGORIES = new Set(['all', 'next', 'fetch', 'slow', 'cached']);
+const CHUNK_GRAPH_VIEWS = new Set(['focus', 'client', 'heavy', 'stream', 'all']);
+const MAX_CHUNK_GRAPH_MERMAID_CHARS = 32768;
 const PAGES_META_DIFF_KEYS = ['page', 'query', 'buildId', 'isFallback', 'gssp', 'gsp', 'locale'];
 const NO_PREVIOUS_SNAPSHOT_REASON =
   'No previous snapshot recorded yet. Refresh the page in Next.js Explorer to capture a diff.';
@@ -1719,6 +1723,158 @@ export function createMcpBridgeClient({
     };
   };
 
+  const handleGetChunkGraph = async (params = {}) => {
+    const { tabId, view = 'focus', limit = 40, includeMermaid = false } = params;
+    const normalizedView = CHUNK_GRAPH_VIEWS.has(view) ? view : 'focus';
+    const normalizedLimit =
+      typeof limit === 'number' && Number.isInteger(limit) ? Math.min(100, Math.max(1, limit)) : 40;
+    const normalizedIncludeMermaid = Boolean(includeMermaid);
+
+    const resolvedTabId = await resolveSharedTabId(tabId);
+    const { sourceTab, model, router, isAppRouter, pageData } =
+      await inspectSharedTab(resolvedTabId);
+
+    const url = truncateText(
+      redactSensitiveUrl(model.data?.page?.url || sourceTab.url || ''),
+      MAX_RESOURCE_URL_LENGTH
+    );
+    const title = truncateText(
+      model.data?.page?.title || sourceTab.title || '',
+      MAX_METADATA_TITLE_LENGTH
+    );
+
+    if (!isAppRouter || !Array.isArray(pageData)) {
+      return {
+        available: false,
+        tabId: resolvedTabId,
+        router,
+        url,
+        title,
+        reason: 'Chunk Graph is only available for Next.js App Router (RSC Flight) pages.',
+      };
+    }
+
+    const resources = model?.data?.resources || model?.data?.next?.resources || null;
+    const graph = buildChunkGraph(pageData, resources);
+    const layout = layoutChunkGraph(graph, {
+      filterMode: normalizedView,
+      showBundles: true,
+      showInternals: normalizedView === 'all',
+      showNoise: normalizedView === 'all',
+    });
+
+    const slicedNodes = layout.nodes.slice(0, normalizedLimit);
+    const includedIds = new Set(slicedNodes.map((n) => n.id));
+
+    const nodes = slicedNodes.map((node) => {
+      if (node.nodeType === 'bundle') {
+        return {
+          id: node.id,
+          nodeType: 'bundle',
+          title: truncateText(node.shortName || node.pathname || '', 160),
+          ownBytes: toSafeNonNegativeNumber(node.ownBytes),
+          duration: toSafeNonNegativeNumber(node.duration),
+        };
+      }
+
+      const rawBreakdown = node.kind === 'client' ? node.propsBreakdown : node.breakdown;
+      const topProps = Array.isArray(rawBreakdown)
+        ? rawBreakdown.slice(0, 4).map((item) => ({
+            key: truncateText(item.key || item.label || '', 120),
+            bytes: toSafeNonNegativeNumber(item.bytes),
+            percentage: toSafeNonNegativeNumber(item.percentage),
+          }))
+        : [];
+
+      return {
+        id: node.id,
+        nodeType: 'chunk',
+        key: String(node.key),
+        kind: node.kind,
+        title: truncateText(node.title || '', 160),
+        ownBytes: toSafeNonNegativeNumber(node.ownBytes),
+        propsBytes: toSafeNonNegativeNumber(node.propsBytes),
+        bundleBytes: toSafeNonNegativeNumber(node.bundleBytes),
+        percentage: toSafeNonNegativeNumber(node.percentage),
+        severity: node.severity || 'normal',
+        crossesClientBoundary: Boolean(node.crossesClientBoundary),
+        isNextInternal: Boolean(node.isNextInternal),
+        duplicateWastedBytes: toSafeNonNegativeNumber(node.duplicateWastedBytes),
+        topProps,
+      };
+    });
+
+    const edges = layout.edges
+      .filter((e) => includedIds.has(e.source) && includedIds.has(e.target))
+      .map((e) => ({
+        source: e.source,
+        target: e.target,
+        refType: e.refType,
+        refLabel: truncateText(e.refLabel || '', 64),
+        propsBytes: toSafeNonNegativeNumber(e.propsBytes),
+        ...(e.propName ? { propName: truncateText(e.propName, 120) } : {}),
+      }));
+
+    const duplicateProps = (graph.duplicateProps || []).map((dup) => ({
+      id: dup.id,
+      propKey: truncateText(dup.propKey || '', 120),
+      bytes: toSafeNonNegativeNumber(dup.bytes),
+      count: toSafeNonNegativeNumber(dup.count),
+      wastedBytes: toSafeNonNegativeNumber(dup.wastedBytes),
+      distinctClients: toSafeNonNegativeNumber(dup.distinctClients),
+      crossComponent: Boolean(dup.crossComponent),
+      clients: (dup.clients || []).slice(0, 10).map((c) => ({
+        nodeId: c.nodeId,
+        title: truncateText(c.title || '', 160),
+        propKey: truncateText(c.propKey || '', 120),
+        count: toSafeNonNegativeNumber(c.count),
+      })),
+    }));
+
+    const headline = graph.insights?.headline
+      ? {
+          tone: graph.insights.headline.tone,
+          badge: truncateText(graph.insights.headline.badge || '', 64),
+          message: truncateText(graph.insights.headline.message || '', 300),
+          focusNodeId: graph.insights.headline.focusNodeId || null,
+        }
+      : null;
+
+    const result = {
+      available: true,
+      tabId: resolvedTabId,
+      router,
+      url,
+      title,
+      view: normalizedView,
+      truncated: layout.nodes.length > normalizedLimit,
+      totalVisibleNodes: layout.nodes.length,
+      summary: {
+        totalPayloadBytes: toSafeNonNegativeNumber(graph.totalPayloadBytes),
+        totalBundleBytes: toSafeNonNegativeNumber(graph.totalBundleBytes),
+        counts: graph.counts,
+        headline,
+      },
+      nodes,
+      edges,
+      duplicateProps,
+      duplicateSummary: graph.duplicateSummary || {
+        groupCount: 0,
+        totalWastedBytes: 0,
+        crossComponentCount: 0,
+      },
+    };
+
+    if (normalizedIncludeMermaid) {
+      result.mermaid = truncateText(
+        exportChunkMapToMermaid(layout, graph),
+        MAX_CHUNK_GRAPH_MERMAID_CHARS
+      );
+    }
+
+    return result;
+  };
+
   const dispatchRpcMethod = async (method, params) => {
     switch (method) {
       case 'nextjs_explorer_list_tabs':
@@ -1735,6 +1891,8 @@ export function createMcpBridgeClient({
         return handleGetResourceTimings(params);
       case 'nextjs_explorer_get_snapshot_diff':
         return handleGetSnapshotDiff(params);
+      case 'nextjs_explorer_get_chunk_graph':
+        return handleGetChunkGraph(params);
       default:
         throw createRpcError('METHOD_NOT_FOUND', `Unsupported MCP bridge method: ${method}`);
     }
