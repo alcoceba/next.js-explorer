@@ -505,6 +505,68 @@ describe('createBridgeServer (zero-token v3)', () => {
       const partialTabs = await bridge.request('nextjs_explorer_list_tabs', {});
       assert.equal(partialTabs.length, 2);
       assert.equal(partialTabs[0].browser, 'chrome');
+
+      // Reconnecting Chrome from the same origin closes old Chrome with 4409 while Firefox stays open & routable
+      const oldChromeClosed = waitForClose(chromeWs);
+      const chromeWs2 = await connectExtensionClient(port, {
+        browser: 'chrome',
+        origin: OFFICIAL_CHROME_EXTENSION_ORIGIN,
+      });
+      assert.equal((await oldChromeClosed).code, CLOSE_CODE_REPLACED);
+      assert.equal(bridge.getConnectedClients().length, 2);
+      const ffStillAlive = await bridge.request('nextjs_explorer_get_page_summary', {
+        tabId: 20,
+        browser: 'firefox',
+      });
+      assert.deepEqual(ffStillAlive, { from: 'firefox', tabId: 20 });
+
+      // Requesting an unconnected browser rejects with BROWSER_NOT_CONNECTED
+      await assert.rejects(
+        () => bridge.request('nextjs_explorer_get_page_summary', { tabId: 10, browser: 'safari' }),
+        (err) => {
+          assert.equal(err.code, 'BROWSER_NOT_CONNECTED');
+          return true;
+        }
+      );
+
+      // Two same-family ('chrome') origins route by tabOwnership even when browser='chrome' is passed
+      const secondChromeOrigin = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+      const chromeWs3 = await connectExtensionClient(port, {
+        browser: 'chrome',
+        origin: secondChromeOrigin,
+      });
+      chromeWs2.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString('utf8'));
+        if (!msg.id) return;
+        if (msg.method === 'nextjs_explorer_list_tabs') {
+          chromeWs2.send(JSON.stringify({ id: msg.id, ok: true, result: [{ tabId: 101 }] }));
+          return;
+        }
+        chromeWs2.send(
+          JSON.stringify({ id: msg.id, ok: true, result: { from: 'chrome-1', tabId: msg.params.tabId } })
+        );
+      });
+      chromeWs3.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString('utf8'));
+        if (!msg.id) return;
+        if (msg.method === 'nextjs_explorer_list_tabs') {
+          chromeWs3.send(JSON.stringify({ id: msg.id, ok: true, result: [{ tabId: 202 }] }));
+          return;
+        }
+        chromeWs3.send(
+          JSON.stringify({ id: msg.id, ok: true, result: { from: 'chrome-2', tabId: msg.params.tabId } })
+        );
+      });
+
+      await bridge.request('nextjs_explorer_list_tabs', { browser: 'chrome' });
+      const secondChromeRes = await bridge.request('nextjs_explorer_get_page_summary', {
+        tabId: 202,
+        browser: 'chrome',
+      });
+      assert.deepEqual(secondChromeRes, { from: 'chrome-2', tabId: 202 });
+
+      chromeWs2.terminate();
+      chromeWs3.terminate();
     } finally {
       chromeWs?.terminate();
       firefoxWs?.terminate();

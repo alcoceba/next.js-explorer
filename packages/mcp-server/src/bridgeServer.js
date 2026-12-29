@@ -860,26 +860,26 @@ export function createBridgeServer({
       return merged;
     }
 
-    if (requestedBrowser) {
-      const target = openSessions.find((s) => s.browser === requestedBrowser);
-      if (!target) {
-        const err = new Error(
-          `No connected Next.js Explorer extension for browser "${requestedBrowser}".`
-        );
-        err.code = 'BROWSER_NOT_CONNECTED';
-        throw err;
-      }
-      return sendToSession(target, method, forwardParams);
+    const candidates = requestedBrowser
+      ? openSessions.filter((s) => s.browser === requestedBrowser)
+      : openSessions;
+
+    if (candidates.length === 0) {
+      const err = new Error(
+        `No connected Next.js Explorer extension for browser "${requestedBrowser}".`
+      );
+      err.code = 'BROWSER_NOT_CONNECTED';
+      throw err;
     }
 
-    if (openSessions.length === 1) {
-      return sendToSession(openSessions[0], method, forwardParams);
+    if (candidates.length === 1) {
+      return sendToSession(candidates[0], method, forwardParams);
     }
 
     if (typeof forwardParams.tabId === 'number' && Number.isInteger(forwardParams.tabId)) {
       const ownerOrigins = tabOwnership.get(forwardParams.tabId);
       const ownerSessions = ownerOrigins
-        ? openSessions.filter((s) => ownerOrigins.has(s.origin))
+        ? candidates.filter((s) => ownerOrigins.has(s.origin))
         : [];
 
       if (ownerSessions.length === 1) {
@@ -898,9 +898,7 @@ export function createBridgeServer({
 
     const latest = latestOrigin ? sessions.get(latestOrigin) : null;
     const fallbackSession =
-      latest && latest.socket.readyState === WebSocket.OPEN
-        ? latest
-        : openSessions[openSessions.length - 1];
+      latest && candidates.includes(latest) ? latest : candidates[candidates.length - 1];
     return sendToSession(fallbackSession, method, forwardParams);
   }
 

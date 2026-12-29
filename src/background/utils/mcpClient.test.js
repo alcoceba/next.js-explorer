@@ -1607,5 +1607,40 @@ describe('createMcpBridgeClient', () => {
     expect(pagesRes.result.available).toBe(false);
     expect(pagesRes.result.tabId).toBe(20);
     expect(pagesRes.result.router).toBe(ROUTER.Pages);
+
+    // Sliced limit applies to Mermaid output and oversized chunk keys are bounded
+    const longKey = 'K'.repeat(400);
+    const boundedModel = {
+      data: {
+        page: { url: 'https://shop.example.com/bounded', title: 'Bounded' },
+        next: {
+          router: ROUTER.App,
+          isAppRouter: true,
+          data: [
+            { type: 'Data', key: longKey, content: ['$', 'main', null, { children: '$2' }] },
+            { type: 'Data', key: '2', content: { label: 'SecondNode' } },
+          ],
+        },
+      },
+    };
+    const { client: boundedClient } = createTestClient({
+      inspectTab: jest.fn(async () => ({ tabId: 10, model: boundedModel, icon: 'ok' })),
+    });
+    boundedClient.connect({ port: 19372 });
+    const boundedWs = FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
+    await completeHandshake(boundedWs);
+
+    boundedWs.emitMessage({
+      id: 'cg-bounded',
+      method: 'nextjs_explorer_get_chunk_graph',
+      params: { tabId: 10, view: 'all', limit: 1, includeMermaid: true },
+    });
+    await flushMicrotasks();
+
+    const boundedRes = boundedWs.sent.find((m) => m.id === 'cg-bounded');
+    expect(boundedRes.ok).toBe(true);
+    expect(boundedRes.result.nodes).toHaveLength(1);
+    expect(boundedRes.result.nodes[0].key.length).toBeLessThanOrEqual(256);
+    expect(boundedRes.result.mermaid).not.toContain('SecondNode');
   });
 });

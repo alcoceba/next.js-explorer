@@ -1789,7 +1789,7 @@ export function createMcpBridgeClient({
       return {
         id: node.id,
         nodeType: 'chunk',
-        key: String(node.key),
+        key: truncateText(String(node.key ?? ''), MAX_HOTSPOT_KEY_LENGTH),
         kind: node.kind,
         title: truncateText(node.title || '', 160),
         ownBytes: toSafeNonNegativeNumber(node.ownBytes),
@@ -1804,16 +1804,17 @@ export function createMcpBridgeClient({
       };
     });
 
-    const edges = layout.edges
-      .filter((e) => includedIds.has(e.source) && includedIds.has(e.target))
-      .map((e) => ({
-        source: e.source,
-        target: e.target,
-        refType: e.refType,
-        refLabel: truncateText(e.refLabel || '', 64),
-        propsBytes: toSafeNonNegativeNumber(e.propsBytes),
-        ...(e.propName ? { propName: truncateText(e.propName, 120) } : {}),
-      }));
+    const filteredLayoutEdges = layout.edges.filter(
+      (e) => includedIds.has(e.source) && includedIds.has(e.target)
+    );
+    const edges = filteredLayoutEdges.map((e) => ({
+      source: e.source,
+      target: e.target,
+      refType: e.refType,
+      refLabel: truncateText(e.refLabel || '', 64),
+      propsBytes: toSafeNonNegativeNumber(e.propsBytes),
+      ...(e.propName ? { propName: truncateText(e.propName, 120) } : {}),
+    }));
 
     const duplicateProps = (graph.duplicateProps || []).map((dup) => ({
       id: dup.id,
@@ -1866,10 +1867,18 @@ export function createMcpBridgeClient({
     };
 
     if (normalizedIncludeMermaid) {
-      result.mermaid = truncateText(
-        exportChunkMapToMermaid(layout, graph),
-        MAX_CHUNK_GRAPH_MERMAID_CHARS
-      );
+      const slicedLayout = {
+        ...layout,
+        nodes: slicedNodes,
+        edges: filteredLayoutEdges,
+      };
+      const rawMermaid = exportChunkMapToMermaid(slicedLayout, graph);
+      if (rawMermaid.length > MAX_CHUNK_GRAPH_MERMAID_CHARS) {
+        result.mermaid = truncateText(rawMermaid, MAX_CHUNK_GRAPH_MERMAID_CHARS);
+        result.mermaidTruncated = true;
+      } else {
+        result.mermaid = rawMermaid;
+      }
     }
 
     return result;
