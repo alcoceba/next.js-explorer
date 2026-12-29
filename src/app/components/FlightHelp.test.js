@@ -306,7 +306,7 @@ describe('FlightHelp Component', () => {
       within(mcpSection).getByRole('heading', { name: 'Local MCP Bridge' })
     ).toBeInTheDocument();
     expect(within(mcpSection).getByText('127.0.0.1')).toBeInTheDocument();
-    expect(within(mcpSection).getByText('npx -y nextjs-explorer-mcp@0.3.0')).toBeInTheDocument();
+    expect(within(mcpSection).getByText('npx -y nextjs-explorer-mcp@0.4.0')).toBeInTheDocument();
     for (const toolName of MCP_TOOL_NAMES) {
       expect(within(mcpSection).getByText(toolName)).toBeInTheDocument();
     }

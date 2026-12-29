@@ -235,6 +235,11 @@ const MCP_TOOLS = [
     name: 'nextjs_explorer_get_snapshot_diff',
     label: 'Compare the current payload against the previous refresh snapshot in session memory',
   },
+  {
+    name: 'nextjs_explorer_get_chunk_graph',
+    label:
+      'Inspect App Router RSC chunk topology, duplicated client props, and optional Mermaid diagram',
+  },
 ];
 
 const SHORTCUT_TIPS = [
@@ -741,7 +746,7 @@ function FlightHelp({
           <p className={styles.description}>
             Add the snippet from the header <strong>MCP</strong> button to Cursor, Claude Code,
             Antigravity, or Windsurf once, then toggle the bridge on: your IDE spawns{' '}
-            <code className={styles.code}>npx -y nextjs-explorer-mcp@0.3.0</code> automatically and
+            <code className={styles.code}>npx -y nextjs-explorer-mcp@0.4.0</code> automatically and
             shares it across multiple IDE windows.
           </p>
           <dl className={styles.mcptools}>

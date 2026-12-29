@@ -16,7 +16,7 @@ import Portal from './core/portal/Portal';
 
 import * as styles from './McpPopover.module.css';
 
-export const MCP_SERVER_VERSION = '0.3.0';
+export const MCP_SERVER_VERSION = '0.4.0';
 export const MCP_PACKAGE_SPEC = `nextjs-explorer-mcp@${MCP_SERVER_VERSION}`;
 
 const DRAWER_CLOSE_DURATION_MS = 250;
@@ -117,6 +117,10 @@ const MCP_TOOLS = [
   {
     name: 'nextjs_explorer_get_snapshot_diff',
     description: 'Compare current payload against the previous refresh snapshot',
+  },
+  {
+    name: 'nextjs_explorer_get_chunk_graph',
+    description: 'Inspect RSC chunk topology, duplicate client props, and Mermaid graph',
   },
 ];
 
