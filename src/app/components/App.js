@@ -119,6 +119,7 @@ const MAX_SNAPSHOT_HISTORY = 10;
 
 const getSourceTabId = () => new URLSearchParams(window.location.search).get('id');
 const getIsSidePanelMode = () =>
+  window.location.pathname.endsWith('/sidepanel.html') ||
   new URLSearchParams(window.location.search).get('mode') === 'sidepanel';
 
 const buildTabSummary = (tabId, rawAppData, { hasNewData = false } = {}) => {
@@ -193,6 +194,7 @@ function AppContent() {
   const lastUpdateCheckAtRef = React.useRef(0);
   const isCheckingUpdatesRef = React.useRef(false);
   const hasTrackedOpenRef = React.useRef(false);
+  const hasReceivedLiveTabUpdateRef = React.useRef(false);
   const toastRef = React.useRef(null);
 
   React.useEffect(() => {
@@ -684,14 +686,21 @@ function AppContent() {
       }
 
       if (isSidePanel && !initialTabId) {
-        if (initialPayload?.isNextJs && initialPayload.data) {
-          const spTabId = initialPayload.tabId ? String(initialPayload.tabId) : null;
-          activeTabIdRef.current = spTabId;
-          setActiveTabId(spTabId);
-          setSidePanelNonNextJs(null);
-          applyRawAppData(initialPayload.data);
-        } else {
-          setSidePanelNonNextJs({ url: initialPayload?.url || '' });
+        if (!hasReceivedLiveTabUpdateRef.current) {
+          if (initialPayload?.isNextJs && initialPayload.data) {
+            const spTabId = initialPayload.tabId ? String(initialPayload.tabId) : null;
+            activeTabIdRef.current = spTabId;
+            setActiveTabId(spTabId);
+            setSidePanelNonNextJs(null);
+            applyRawAppData(initialPayload.data);
+          } else {
+            activeTabIdRef.current = null;
+            setActiveTabId(null);
+            currentFingerprintRef.current = null;
+            setLineCount(0);
+            setHasNewData(false);
+            setSidePanelNonNextJs({ url: initialPayload?.url || '' });
+          }
         }
       } else {
         setSidePanelNonNextJs(null);
@@ -724,6 +733,7 @@ function AppContent() {
 
     const handleRuntimeMessage = (message) => {
       if (isSidePanel && message?.type === MESSAGE_TYPE.ACTIVE_TAB_UPDATED) {
+        hasReceivedLiveTabUpdateRef.current = true;
         if (message.isNextJs && message.data) {
           const spTabId = message.tabId ? String(message.tabId) : null;
           activeTabIdRef.current = spTabId;
@@ -732,10 +742,18 @@ function AppContent() {
           setHasNewData(false);
           applyRawAppData(message.data);
         } else {
+          activeTabIdRef.current = null;
+          setActiveTabId(null);
+          currentFingerprintRef.current = null;
+          setHasNewData(false);
+          setLineCount(0);
+          dispatch(SetAppData({}));
           setSidePanelNonNextJs({ url: message.url || '' });
         }
         return;
       }
+
+      if (isSidePanel) return;
 
       if (message?.type === MESSAGE_TYPE.WORKSPACE_ACTIVATE_TAB && message.tabId) {
         activateWorkspaceTabInApp(message.tabId, message.data || null);
@@ -779,7 +797,7 @@ function AppContent() {
     return () => {
       onMessage.removeListener?.(handleRuntimeMessage);
     };
-  }, [activateWorkspaceTabInApp, applyRawAppData, isSidePanel]);
+  }, [activateWorkspaceTabInApp, applyRawAppData, dispatch, isSidePanel]);
 
   React.useEffect(() => {
     let mounted = true;
@@ -912,15 +930,15 @@ function AppContent() {
 
   const paletteCommands = React.useMemo(() => {
     const cmds = [];
+    const hasInspectableData = Boolean(json && !(isSidePanel && sidePanelNonNextJs));
 
-    if (isAppRouterWithChunks) {
+    if (hasInspectableData && isAppRouterWithChunks) {
       cmds.push(
         {
           id: 'view-map',
           group: 'Views',
           label: 'Switch to Chunk Map',
           keywords: 'rsc graph map boundaries client',
-          shortcut: 'Map',
           onSelect: () => handleFlightViewModeChange('map'),
         },
         {
@@ -940,64 +958,66 @@ function AppContent() {
       );
     }
 
-    cmds.push(
-      {
-        id: 'action-refresh',
-        group: 'Actions',
-        label: 'Refresh page snapshot',
-        keywords: 'reload data network',
-        onSelect: handleRefresh,
-      },
-      {
-        id: 'action-copy-json',
-        group: 'Actions',
-        label: 'Copy full JSON to clipboard',
-        keywords: 'clipboard payload',
-        onSelect: handleOnCopyJson,
-      },
-      {
-        id: 'action-export-raw',
-        group: 'Actions',
-        label: 'Export raw JSON (.json)',
-        keywords: 'download minified',
-        onSelect: () => handleExport(false),
-      },
-      {
-        id: 'action-export-formatted',
-        group: 'Actions',
-        label: 'Export formatted JSON (.json)',
-        keywords: 'download pretty',
-        onSelect: () => handleExport(true),
-      },
-      {
-        id: 'action-expand-all',
-        group: 'Actions',
-        label: 'Expand all tree nodes',
-        keywords: 'open unfold',
-        onSelect: handleExpandAll,
-      },
-      {
-        id: 'action-collapse-all',
-        group: 'Actions',
-        label: 'Collapse all tree nodes',
-        keywords: 'close fold',
-        onSelect: handleCollapseAll,
-      },
-      {
-        id: 'action-toggle-sizes',
-        group: 'Actions',
-        label: showSizes ? 'Hide byte sizes' : 'Show byte sizes',
-        keywords: 'weight kb bytes',
-        onSelect: handleToggleShowSizesFromPalette,
-      },
-      {
-        id: 'action-pin-baseline',
-        group: 'Actions',
-        label: 'Pin current snapshot as Diff baseline',
-        keywords: 'snapshot compare diff',
-        onSelect: handlePinBaseline,
-      }
-    );
+    if (hasInspectableData) {
+      cmds.push(
+        {
+          id: 'action-refresh',
+          group: 'Actions',
+          label: 'Refresh page snapshot',
+          keywords: 'reload data network',
+          onSelect: handleRefresh,
+        },
+        {
+          id: 'action-copy-json',
+          group: 'Actions',
+          label: 'Copy full JSON to clipboard',
+          keywords: 'clipboard payload',
+          onSelect: handleOnCopyJson,
+        },
+        {
+          id: 'action-export-raw',
+          group: 'Actions',
+          label: 'Export raw JSON (.json)',
+          keywords: 'download minified',
+          onSelect: () => handleExport(0),
+        },
+        {
+          id: 'action-export-formatted',
+          group: 'Actions',
+          label: 'Export formatted JSON (.json)',
+          keywords: 'download pretty',
+          onSelect: () => handleExport(2),
+        },
+        {
+          id: 'action-expand-all',
+          group: 'Actions',
+          label: 'Expand all tree nodes',
+          keywords: 'open unfold',
+          onSelect: handleExpandAll,
+        },
+        {
+          id: 'action-collapse-all',
+          group: 'Actions',
+          label: 'Collapse all tree nodes',
+          keywords: 'close fold',
+          onSelect: handleCollapseAll,
+        },
+        {
+          id: 'action-toggle-sizes',
+          group: 'Actions',
+          label: showSizes ? 'Hide byte sizes' : 'Show byte sizes',
+          keywords: 'weight kb bytes',
+          onSelect: handleToggleShowSizesFromPalette,
+        },
+        {
+          id: 'action-pin-baseline',
+          group: 'Actions',
+          label: 'Pin current snapshot as Diff baseline',
+          keywords: 'snapshot compare diff',
+          onSelect: handlePinBaseline,
+        }
+      );
+    }
 
     cmds.push(
       {
@@ -1038,6 +1058,8 @@ function AppContent() {
 
     return cmds;
   }, [
+    json,
+    sidePanelNonNextJs,
     isAppRouterWithChunks,
     handleFlightViewModeChange,
     handleRefresh,
@@ -1146,14 +1168,14 @@ function AppContent() {
       />
 
       <Footer
-        lineCount={isAppUnpackError ? 0 : lineCount}
+        lineCount={isAppUnpackError || (isSidePanel && sidePanelNonNextJs) ? 0 : lineCount}
         autoOpenFeedback={autoOpenFeedback && !tourOpen}
         feedbackSubmitted={feedbackState.submitted}
         feedbackRating={feedbackState.rating}
         onFeedbackVote={handleFeedbackVote}
         onFeedbackDismiss={handleFeedbackDismiss}
         singleTabMode={singleTabMode}
-        onToggleSingleTabMode={handleToggleSingleTabMode}
+        onToggleSingleTabMode={isSidePanel ? undefined : handleToggleSingleTabMode}
         onStartTour={handleStartTour}
       />
     </div>

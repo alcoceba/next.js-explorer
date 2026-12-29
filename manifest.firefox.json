@@ -35,7 +35,7 @@
     }
   },
   "sidebar_action": {
-    "default_panel": "index.html?mode=sidepanel",
+    "default_panel": "sidepanel.html",
     "default_title": "Next.js Explorer",
     "default_icon": {
       "16": "public/images/icon-16.png",

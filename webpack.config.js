@@ -74,6 +74,13 @@ module.exports = {
       chunks: ["app"],
       inject: "body",
     }),
+    new HTMLPlugin({
+      title: "Next.js Explorer",
+      favicon: "./public/icons/favicon.ico",
+      filename: "sidepanel.html",
+      chunks: ["app"],
+      inject: "body",
+    }),
   ],
   resolve: {
     extensions: [".tsx", ".ts", ".js"],

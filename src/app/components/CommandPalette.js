@@ -58,6 +58,19 @@ function CommandPalette({ open, onClose, commands = [] }) {
     return undefined;
   }, [open]);
 
+  React.useEffect(() => {
+    if (!open) return undefined;
+    const handleCaptureKeyDown = (event) => {
+      if (event.key === 'Escape' && !event.isComposing) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleCaptureKeyDown, true);
+    return () => window.removeEventListener('keydown', handleCaptureKeyDown, true);
+  }, [open, onClose]);
+
   const filteredCommands = React.useMemo(() => {
     const trimmed = query.trim();
     if (!trimmed) return commands;
@@ -67,7 +80,9 @@ function CommandPalette({ open, onClose, commands = [] }) {
         const labelScore = fuzzyMatchScore(cmd.label, trimmed);
         const keywordScore = cmd.keywords ? fuzzyMatchScore(cmd.keywords, trimmed) : -1;
         const groupScore = cmd.group ? fuzzyMatchScore(cmd.group, trimmed) : -1;
-        const best = Math.max(labelScore, keywordScore - 50, groupScore - 80);
+        const weightedKeyword = keywordScore > 0 ? Math.max(1, keywordScore - 50) : -1;
+        const weightedGroup = groupScore > 0 ? Math.max(1, groupScore - 80) : -1;
+        const best = Math.max(labelScore, weightedKeyword, weightedGroup);
         return { cmd, score: best, index };
       })
       .filter((item) => item.score > 0)
@@ -181,7 +196,7 @@ function CommandPalette({ open, onClose, commands = [] }) {
               aria-controls="command-palette-listbox"
               aria-activedescendant={activeCommandId}
               className={styles.input}
-              placeholder="Type a command, view, theme, or component…"
+              placeholder="Type a command, view, or theme…"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />

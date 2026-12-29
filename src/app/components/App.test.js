@@ -933,9 +933,13 @@ describe('App Component', () => {
     });
   });
 
-  describe('side panel mode (?mode=sidepanel)', () => {
-    it('loads active tab context on mount and renders clean non-Next.js state when active tab is not Next.js', async () => {
-      window.history.pushState({}, '', '/index.html?mode=sidepanel');
+  describe('side panel mode (sidepanel.html / ?mode=sidepanel)', () => {
+    afterEach(() => {
+      window.history.pushState({}, '', '/index.html?id=123');
+    });
+
+    it('loads active tab context on sidepanel.html, renders clean non-Next.js state, and recovers on ACTIVE_TAB_UPDATED', async () => {
+      window.history.pushState({}, '', '/sidepanel.html');
       helpers.getActiveTabContext.mockResolvedValueOnce({
         ok: true,
         isNextJs: false,
@@ -948,12 +952,33 @@ describe('App Component', () => {
       expect(await screen.findByTestId('sidepanel-non-nextjs')).toBeInTheDocument();
       expect(screen.getByText(/Not a Next\.js page/i)).toBeInTheDocument();
 
-      window.history.pushState({}, '', '/index.html?id=123');
+      // Simulate user switching to a Next.js tab -> Side Panel recovers live
+      const listener = browser.runtime.onMessage.addListener.mock.calls.at(-1)?.[0];
+      act(() => {
+        listener?.({
+          type: MESSAGE_TYPE.ACTIVE_TAB_UPDATED,
+          tabId: 77,
+          isNextJs: true,
+          url: 'https://acme.dev/live',
+          data: {
+            next: {
+              v: '15.0.0',
+              router: ROUTER.Pages,
+              data: { props: { pageProps: { liveTitle: 'Live Side Panel' } } },
+            },
+            react: { v: '19.0.0' },
+            page: { url: 'https://acme.dev/live', title: 'Live' },
+          },
+        });
+      });
+
+      expect(await screen.findByText('"Live Side Panel"')).toBeInTheDocument();
+      expect(screen.queryByTestId('sidepanel-non-nextjs')).not.toBeInTheDocument();
     });
   });
 
   describe('command palette (Cmd+Shift+P / Ctrl+Shift+P)', () => {
-    it('opens on Ctrl+Shift+P, filters commands, and executes the selected action', async () => {
+    it('opens on Ctrl+Shift+P, filters commands, exports formatted JSON with 2-space indent, and executes actions', async () => {
       const user = userEvent.setup();
       render(<App />);
 
@@ -965,7 +990,12 @@ describe('App Component', () => {
       expect(screen.getByRole('dialog', { name: 'Command Palette' })).toBeInTheDocument();
 
       const input = screen.getByRole('combobox', { name: 'Filter commands' });
-      await user.type(input, 'Open Guide');
+      await user.type(input, 'Export formatted');
+      await user.keyboard('{Enter}');
+      expect(objectHelpers.exportJson).toHaveBeenCalledWith(expect.anything(), 2);
+
+      await user.keyboard('{Control>}{Shift>}P{/Shift}{/Control}');
+      await user.type(screen.getByRole('combobox', { name: 'Filter commands' }), 'Open Guide');
       await user.keyboard('{Enter}');
 
       expect(screen.queryByRole('dialog', { name: 'Command Palette' })).not.toBeInTheDocument();

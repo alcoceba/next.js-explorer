@@ -16,7 +16,7 @@
     "storage"
   ],
   "side_panel": {
-    "default_path": "index.html?mode=sidepanel"
+    "default_path": "sidepanel.html"
   },
   "host_permissions": [
     "*://*/*"

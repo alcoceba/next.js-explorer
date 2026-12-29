@@ -75,8 +75,17 @@ describe('CommandPalette', () => {
     await user.type(input, 'not-a-command-[[*(');
     expect(screen.getByText(/No matching commands/i)).toBeInTheDocument();
 
-    // Escape closes the palette
+    // Valid fuzzy match on keywords/group must not be dropped by tier penalty
+    await user.clear(input);
+    await user.type(input, 'vs');
+    expect(screen.getByText('Switch to Chunk Map')).toBeInTheDocument();
+
+    // Escape closes the palette even in capture phase (preventing underlying capture listeners)
+    const underlyingEscapeSpy = jest.fn();
+    window.addEventListener('keydown', underlyingEscapeSpy, false);
     await user.keyboard('{Escape}');
+    window.removeEventListener('keydown', underlyingEscapeSpy, false);
     expect(onClose).toHaveBeenCalledTimes(3);
+    expect(underlyingEscapeSpy).not.toHaveBeenCalled();
   });
 });
