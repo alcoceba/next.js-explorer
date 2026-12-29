@@ -854,6 +854,7 @@ function Viewer({
                 onToggleIsolateNode={setIsolatedMapNodeId}
                 matchingChunkIndices={matchingChunkIndices}
                 activeMatchChunkIndex={activeMatchChunkIndex}
+                filterMatches={filterMatches}
                 focusRequest={mapFocusRequest}
               />
             </div>

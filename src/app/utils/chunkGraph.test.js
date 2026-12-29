@@ -461,4 +461,29 @@ describe('chunkGraph', () => {
       });
     });
   });
+
+  describe('search filter mode in layoutChunkGraph', () => {
+    it('promotes matching folded noise/internal chunks when filterMatches is true', () => {
+      const chunks = [
+        { type: 'Data', key: '0', content: ['$', 'main', null, { children: '$2' }] },
+        { type: 'Hints', key: '1', content: ['/_next/static/css/app.css', 'style'] },
+        { type: 'Data', key: '2', content: { heading: 'Hello' } },
+      ];
+      const graph = buildChunkGraph(chunks);
+
+      const withoutFilter = layoutChunkGraph(graph, {
+        filterMode: 'focus',
+        showNoise: false,
+      });
+      expect(withoutFilter.nodes.some((n) => n.key === '1')).toBe(false);
+
+      const withFilter = layoutChunkGraph(graph, {
+        filterMode: 'focus',
+        showNoise: false,
+        matchingChunkIndices: new Set([1]),
+        filterMatches: true,
+      });
+      expect(withFilter.nodes.some((n) => n.key === '1')).toBe(true);
+    });
+  });
 });

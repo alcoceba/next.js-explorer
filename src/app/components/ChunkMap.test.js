@@ -283,4 +283,25 @@ describe('ChunkMap and ChunkNodeInspector', () => {
     expect(banner).toHaveTextContent(/Healthy RSC payload/i);
     expect(within(banner).queryByRole('button', { name: /Focus path/i })).not.toBeInTheDocument();
   });
+
+  it('dims non-matching nodes and shows Filtered pill when filterMatches is true with matches, and does not dim when matches are null', () => {
+    const graph = buildChunkGraph(sampleChunks, sampleResources);
+    const { rerender } = render(
+      <ChunkMap graph={graph} matchingChunkIndices={new Set([4])} filterMatches />
+    );
+
+    expect(screen.getByTestId('chunk-map-match-count')).toHaveTextContent('Filtered: 1 match');
+
+    const matchingBtn = screen.getByRole('button', { name: /#6 ·/i });
+    const nonMatchingBtn = screen.getByRole('button', { name: /#4 · Client Component/i });
+    expect(matchingBtn).not.toHaveAttribute('data-dimmed', 'true');
+    expect(nonMatchingBtn).toHaveAttribute('data-dimmed', 'true');
+
+    rerender(<ChunkMap graph={graph} matchingChunkIndices={null} filterMatches />);
+    expect(screen.queryByTestId('chunk-map-match-count')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /#4 · Client Component/i })).not.toHaveAttribute(
+      'data-dimmed',
+      'true'
+    );
+  });
 });

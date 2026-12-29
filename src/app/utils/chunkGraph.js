@@ -1599,6 +1599,8 @@ export function layoutChunkGraph(graph, options = {}) {
     showInternals = false,
     isolatedNodeId = null,
     heavyThresholdBytes = HEAVY_CHUNK_BYTES,
+    matchingChunkIndices = null,
+    filterMatches = false,
   } = options;
 
   if (!graph || !Array.isArray(graph.nodes) || graph.nodes.length === 0) {
@@ -1619,6 +1621,11 @@ export function layoutChunkGraph(graph, options = {}) {
   const isFullRaw = filterMode === 'all';
   const effectiveShowNoise = showNoise || !hasAppChunks;
   const effectiveShowInternals = showInternals || isFullRaw || !hasAppChunks;
+  const isSearchFiltered = Boolean(
+    filterMatches && matchingChunkIndices && matchingChunkIndices.size > 0
+  );
+  const isSearchMatchedChunk = (node) =>
+    isSearchFiltered && node.nodeType === 'chunk' && matchingChunkIndices.has(node.index);
 
   // Step 1: determine visible node IDs based on isolation & goal mode.
   let candidateIds = null;
@@ -1658,6 +1665,7 @@ export function layoutChunkGraph(graph, options = {}) {
 
   // First select eligible chunk nodes
   let visibleChunkNodes = graph.chunkNodes.filter((node) => {
+    if (isSearchMatchedChunk(node)) return true;
     if (candidateIds && !candidateIds.has(node.id)) return false;
     if (!effectiveShowInternals && node.isNextInternal && node.id !== isolatedNodeId) {
       hiddenInternalsCount++;
@@ -1714,6 +1722,14 @@ export function layoutChunkGraph(graph, options = {}) {
       for (let i = 0; i < rankedClients.length && addedClients < MAX_FOCUS_CLIENT_NODES; i++) {
         keptIds.add(rankedClients[i].id);
         addedClients++;
+      }
+
+      if (isSearchFiltered) {
+        for (let i = 0; i < visibleChunkNodes.length; i++) {
+          if (isSearchMatchedChunk(visibleChunkNodes[i])) {
+            keptIds.add(visibleChunkNodes[i].id);
+          }
+        }
       }
 
       foldedMinorCount = visibleChunkNodes.length - keptIds.size;

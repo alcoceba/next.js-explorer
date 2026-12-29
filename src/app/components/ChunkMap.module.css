@@ -347,6 +347,11 @@
   font-weight: 600;
 }
 
+.matchsummaryfiltered {
+  border-color: var(--color-accent);
+  background-color: color-mix(in srgb, var(--color-accent) 18%, var(--color-bg-secondary));
+}
+
 .totalmeta {
   font-family: var(--font-mono);
   font-size: 10.5px;

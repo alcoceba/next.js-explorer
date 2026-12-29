@@ -53,6 +53,7 @@ function ChunkMap({
   onToggleIsolateNode,
   matchingChunkIndices = null,
   activeMatchChunkIndex = null,
+  filterMatches = false,
   focusRequest = null,
 }) {
   const [filterMode, setFilterMode] = useState('focus');
@@ -105,8 +106,19 @@ function ChunkMap({
         showInternals: filterMode === 'all' ? true : showInternals,
         isolatedNodeId,
         heavyThresholdBytes: HEAVY_CHUNK_BYTES,
+        matchingChunkIndices,
+        filterMatches,
       }),
-    [graph, filterMode, showBundles, showNoise, showInternals, isolatedNodeId]
+    [
+      graph,
+      filterMode,
+      showBundles,
+      showNoise,
+      showInternals,
+      isolatedNodeId,
+      matchingChunkIndices,
+      filterMatches,
+    ]
   );
 
   const activeFocusId = selectedNodeId || hoveredNodeId;
@@ -424,6 +436,13 @@ function ChunkMap({
   const isolatedNode = isolatedNodeId ? graph?.nodeById?.get(isolatedNodeId) || null : null;
   const hasActiveFocus = Boolean(activeFocusId && connectedSubgraph?.nodeIds?.size > 0);
   const totalMatchesOnMap = matchingChunkIndices ? matchingChunkIndices.size : 0;
+  const isSearchFiltered = Boolean(filterMatches && totalMatchesOnMap > 0);
+  const matchingNodeIdSet = useMemo(() => {
+    if (!isSearchFiltered) return null;
+    const set = new Set();
+    matchingChunkIndices.forEach((idx) => set.add(`chunk-${idx}`));
+    return set;
+  }, [isSearchFiltered, matchingChunkIndices]);
   const visibleChunkCount = useMemo(
     () => layout.nodes.filter((n) => n.nodeType === 'chunk').length,
     [layout.nodes]
@@ -665,8 +684,16 @@ function ChunkMap({
 
         <div className={styles.summarymeta}>
           {totalMatchesOnMap > 0 && (
-            <span className={styles.matchsummary} data-testid="chunk-map-match-count">
-              {totalMatchesOnMap} {totalMatchesOnMap === 1 ? 'chunk match' : 'chunk matches'}
+            <span
+              className={classNames(
+                styles.matchsummary,
+                isSearchFiltered && styles.matchsummaryfiltered
+              )}
+              data-testid="chunk-map-match-count"
+            >
+              {isSearchFiltered
+                ? `Filtered: ${totalMatchesOnMap} ${totalMatchesOnMap === 1 ? 'match' : 'matches'}`
+                : `${totalMatchesOnMap} ${totalMatchesOnMap === 1 ? 'chunk match' : 'chunk matches'}`}
             </span>
           )}
           <span className={styles.totalmeta} data-testid="chunk-map-visible-summary">
@@ -849,7 +876,11 @@ function ChunkMap({
 
               {layout.edges.map((edge) => {
                 const isHighlighted = hasActiveFocus && connectedSubgraph.edgeIds.has(edge.id);
-                const isDimmed = hasActiveFocus && !isHighlighted;
+                const isSearchUnrelatedEdge =
+                  isSearchFiltered &&
+                  !matchingNodeIdSet.has(edge.source) &&
+                  !matchingNodeIdSet.has(edge.target);
+                const isDimmed = hasActiveFocus ? !isHighlighted : isSearchUnrelatedEdge;
                 const markerId =
                   edge.refType === 'client'
                     ? 'url(#cm-arrow-client)'
@@ -884,9 +915,9 @@ function ChunkMap({
               {layout.nodes.map((node) => {
                 const isSelected = node.id === selectedNodeId;
                 const isConnected = hasActiveFocus && connectedSubgraph.nodeIds.has(node.id);
-                const isDimmed = hasActiveFocus && !isConnected;
                 const isSearchMatch =
                   node.nodeType === 'chunk' && Boolean(matchingChunkIndices?.has(node.index));
+                const isDimmed = hasActiveFocus ? !isConnected : isSearchFiltered && !isSearchMatch;
                 const isActiveMatch =
                   node.nodeType === 'chunk' && activeMatchChunkIndex === node.index;
                 const heatPercent =
@@ -903,6 +934,7 @@ function ChunkMap({
                       type="button"
                       data-node-id={node.id}
                       data-node-kind="bundle"
+                      data-dimmed={isDimmed ? 'true' : undefined}
                       aria-pressed={isSelected}
                       className={classNames(
                         styles.node,
@@ -943,6 +975,7 @@ function ChunkMap({
                     data-node-id={node.id}
                     data-node-kind={node.kind}
                     data-chunk-key={node.key}
+                    data-dimmed={isDimmed ? 'true' : undefined}
                     aria-pressed={isSelected}
                     className={classNames(
                       styles.node,
