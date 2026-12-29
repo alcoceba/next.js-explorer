@@ -35,7 +35,7 @@ Next.js Explorer is a fast, privacy-first developer tool for inspecting Next.js 
 
 INTERACTIVE RSC CHUNK MAP (APP ROUTER)
 • Visualize how App Router React Server Component (RSC) Flight chunks flow across 4 stages: Server Entry → Server Data → Client UI ('use client' boundaries) → optional Browser JS bundles.
-• Spot the heaviest Client Component boundary automatically with one-click Focus Path isolation, switch between Key Flow, Clients, Streams, and All views, and click any card to inspect serialized props, upstream callers, and loaded JS files.
+• Spot the heaviest Client Component boundary automatically with one-click Focus Path isolation, switch between focused flow, client, and stream views, and click any card to inspect serialized props, upstream callers, and loaded JS files.
 • Switch seamlessly between Raw Flight, Resolved (inline $ references), and Chunk Map views (preference persisted automatically).
 
 TREE INSPECTOR & CLICKABLE CLIENT MODULES
@@ -43,7 +43,7 @@ TREE INSPECTOR & CLICKABLE CLIENT MODULES
 • Dedicated Client Modules view lists every 'use client' boundary with serialized prop weights—click any module card to jump straight to it in the JSON tree or Chunk Map.
 
 OPT-IN LOCAL MCP BRIDGE FOR AI AGENTS
-• Connect Claude Code, Cursor, Codex, OpenCode, Antigravity, or Windsurf directly to your open Next.js tabs over loopback 127.0.0.1 with a 1-click toggle.
+• Connect any MCP-compatible AI IDE or local coding agent directly to your open Next.js tabs over loopback 127.0.0.1 with a 1-click toggle.
 • Strictly read-only, multi-IDE (Leader/Follower), excludes incognito/private tabs, and exposes 7 structured MCP tools (page summary, payload hotspots, bounded JSON query, regex search, resource timings, and snapshot diff).
 
 AUTOMATED PAYLOAD AUDIT (10 CHECKS)
@@ -51,15 +51,15 @@ AUTOMATED PAYLOAD AUDIT (10 CHECKS)
 • Click any finding to jump directly to the offending path in the JSON tree, or copy/export a Markdown audit report.
 
 SUMMARY, SNAPSHOT DIFF & NETWORK WATERFALL
-• Unified Summary sidebar combines Page Info (Build & Features, Turbopack/Webpack, PPR, React Compiler, Server Timing, Chunk Breakdown) with Snapshot Diff (pin baselines, compare refreshes, or import JSON snapshots).
+• Unified Summary sidebar combines Page Info (build metadata, Server Timing, and chunk breakdowns) with Snapshot Diff (pin baselines, compare refreshes, or import JSON snapshots).
 • Passive Network & Resource Timing waterfall inspects Next.js static chunks, images, CSS, and fetch/XHR calls with transfer vs. decoded size, CACHE / CDN HIT / HTTP/2 & HTTP/3 badges, and slow request warnings—with zero extra permissions.
 
 SINGLE-TAB WORKSPACE MODE (DEFAULT)
 • Manage all your inspected Next.js tabs from a single Explorer window using the header switcher dropdown, complete with router badges, payload sizes, quick search, and one-click return to any browser tab (toggleable anytime from the footer).
 
-FAST VIRTUALIZED TREE, GUIDE, ONBOARDING TOUR & 7 THEMES
-• Smooth virtualized rendering handles massive payloads with sticky JSONPath breadcrumbs, inline byte sizes, non-mutating sorting (Original, Largest, A-Z), clickable URLs, multi-token Path Search (e.g. "product price"), Regex (.*) search, Match Filter, and Copy/Export actions.
-• Card-based slide-over Guide drawer, quick first-run Onboarding Tour (replayable from the footer), and 7 built-in themes (System, Dark, Light, Midnight, Dracula, Gruvbox, and Warm Light).
+FAST VIRTUALIZED TREE, GUIDE, ONBOARDING TOUR & THEMES
+• Smooth virtualized rendering handles massive payloads with sticky JSONPath breadcrumbs, inline byte sizes, non-mutating sorting, clickable URLs, multi-token Path Search (e.g. "product price"), Regex (.*) search, Match Filter, and Copy/Export actions.
+• Card-based slide-over Guide drawer, quick first-run Onboarding Tour (replayable from the footer), and 7 built-in light and dark themes.
 
 100% PRIVATE & LOCAL
 • All page inspection runs completely locally inside your browser—zero analytics, zero background tracking, and zero page data ever leaves your device.
@@ -71,7 +71,7 @@ FAST VIRTUALIZED TREE, GUIDE, ONBOARDING TOUR & 7 THEMES
 ```text
 What's New in v2.2.0:
 • Interactive RSC Chunk Map: visualize Server Entry → Server Data → Client UI → Browser JS flow, isolate heavy client bottlenecks (Focus path), and inspect serialized props & callers in a slide-over node inspector.
-• Opt-in Local MCP Bridge: connect Claude Code, Cursor, Codex, OpenCode, Antigravity, or Windsurf over 127.0.0.1 (read-only, multi-IDE) with 7 structured MCP tools and copy-ready IDE setup snippets.
+• Opt-in Local MCP Bridge: connect any MCP-compatible AI IDE or local coding agent over 127.0.0.1 (read-only, multi-IDE) with 7 structured MCP tools and copy-ready setup snippets.
 • 100% Clickable Client Modules in the Tree sidebar—click any 'use client' module card to jump straight to its props or chunk in the JSON tree or Chunk Map.
 • Streamlined 4-tab sidebar (Tree, Summary [Page Info + Diff], Audit, Network) and Single-Tab Workspace enabled by default.
 • Upgraded card-based Explorer Guide with section icons and a quick 4-step Onboarding Tour (replayable anytime from the footer).
@@ -159,7 +159,7 @@ Key Features:
 • Interactive RSC Chunk Map (App Router): Visualize how Server Entry, Server Data, Client UI ('use client' boundaries), and optional Browser JS bundles connect across the RSC Flight stream. Isolate heavy client bottlenecks with Focus Path and click any card to inspect serialized props and callers.
 • App Router (RSC Flight) & Pages Router (__NEXT_DATA__): Switch seamlessly between Raw Flight, Resolved, and Chunk Map views (App Router), or inspect routes, query params, buildId, rendering strategy (SSR/SSG/ISR/CSR), and pageProps (Pages Router).
 • Tree Inspector & Clickable Client Modules: Drill down recursively into the heaviest RSC chunks or __NEXT_DATA__ properties with proportional treemap bars, or switch to Client Modules and click any 'use client' card to jump straight to its props in the JSON tree or Chunk Map.
-• Opt-in Local MCP Bridge: Connect Claude Code, Cursor, Codex, OpenCode, Antigravity, or Windsurf over loopback 127.0.0.1 (read-only, multi-IDE, never incognito) with 7 structured MCP tools.
+• Opt-in Local MCP Bridge: Connect any MCP-compatible AI IDE or local coding agent over loopback 127.0.0.1 (read-only, multi-IDE, never incognito) with 7 structured MCP tools.
 • Automated 10-Check Payload Audit: Flags >128 KB payloads, inline Base64/SVG blobs, duplicate payloads, large unpaginated arrays, deep nesting, high client-module counts, excessive RSC chunks, and development mode running on non-local hosts, with Markdown report export.
 • Summary (Page Info + Snapshot Diff) & Passive Network Waterfall: Compare snapshots with byte deltas, inspect Build & Features and Server Timing, and review Next.js static chunks and fetch/XHR timings with CACHE / CDN HIT / HTTP/2 & HTTP/3 badges—with zero extra permissions.
 • Single-Tab Workspace (Default), Upgraded Guide & Onboarding Tour: Manage all inspected Next.js tabs from one Explorer window, browse the card-based Guide drawer, replay the quick 4-step Onboarding Tour from the footer, and pick from 7 built-in themes.
@@ -173,7 +173,7 @@ Key Features:
 v2.2.0 — Interactive RSC Chunk Map, Local MCP Bridge, Clickable Client Modules & Onboarding Tour
 
 • Added an interactive RSC Chunk Map view (Server Entry → Server Data → Client UI → Browser JS) with Key Flow / Clients / Streams / All filters, Focus Path bottleneck isolation, and a slide-over node inspector.
-• Added an opt-in Local MCP Bridge (127.0.0.1 loopback, read-only, multi-IDE, never incognito) with 7 read-only MCP tools and copy-ready setup snippets for Claude Code, Cursor, Codex, OpenCode, Antigravity, and Windsurf.
+• Added an opt-in Local MCP Bridge (127.0.0.1 loopback, read-only, multi-IDE, never incognito) with 7 read-only MCP tools and copy-ready setup snippets for MCP-compatible IDEs and CLIs.
 • Made all Client Modules in the Tree sidebar 100% clickable to jump directly to their props or chunk in the JSON tree or Chunk Map.
 • Consolidated the sidebar into 4 tabs (Tree, Summary [Page Info + Diff], Audit, Network), enabled Single-Tab Mode by default, and persisted the selected Flight view mode.
 • Upgraded the Explorer Guide UI with icon-badged section cards and added a quick 4-step Onboarding Tour (replayable from the footer).
@@ -224,7 +224,7 @@ Upload the following refreshed `v2.2.0` assets to the Chrome Web Store Developer
 | :--- | :---: | :--- | :--- |
 | `store-assets/screenshots/01-rsc-chunk-map.png` | 1280×800 | Screenshot 1 (CWS + AMO) | Interactive RSC Chunk Map visualizes Server Entry → Server Data → Client UI flow with Focus Path bottleneck detection, slide-over Client Component inspector, and Largest Chunks treemap. |
 | `store-assets/screenshots/02-tree-and-client-modules.png` | 1280×800 | Screenshot 2 (CWS + AMO) | Resolved RSC view paired with the Tree Inspector's clickable Client Modules panel showing every 'use client' boundary and serialized prop weight. |
-| `store-assets/screenshots/03-local-mcp-bridge.png` | 1280×800 | Screenshot 3 (CWS + AMO) | Opt-in Local MCP Bridge connects Claude Code, Cursor, Codex, and Windsurf over loopback 127.0.0.1 with shared tabs, 7 read-only tools, and starter AI prompts. |
+| `store-assets/screenshots/03-local-mcp-bridge.png` | 1280×800 | Screenshot 3 (CWS + AMO) | Opt-in Local MCP Bridge connects MCP-compatible AI IDEs and local coding agents over loopback 127.0.0.1 with shared tabs, 7 read-only tools, and starter AI prompts. |
 | `store-assets/screenshots/04-payload-audit.png` | 1280×800 | Screenshot 4 (CWS + AMO) | Automated 10-check Payload Audit flags >128 KB payloads, inline Base64 blobs, duplicate data, large unpaginated arrays, and dev-mode leaks with click-to-jump and Markdown export. |
 | `store-assets/screenshots/05-single-tab-guide-and-themes.png` | 1280×800 | Screenshot 5 (CWS + AMO) | Single-Tab Workspace (enabled by default), upgraded card-based Explorer Guide with Flight/Chunk Map/MCP docs, and 7 built-in themes. |
 | `store-assets/promo/small-promo-440x280.png` | 440×280 | Small Promo Tile (CWS) | Next.js Explorer v2.2 — App Router (RSC) & Pages Router Inspector (Chunk Map, Tree & Audit, Local MCP). |
