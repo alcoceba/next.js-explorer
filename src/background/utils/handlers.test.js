@@ -10,6 +10,7 @@ import {
   handleMcpDisconnect,
   handleMcpGetStatus,
   handleTabRemoved,
+  handleGetActiveTabContext,
   isValidTabId,
   listWorkspaceTabs,
   previousSnapshotByTabId,
@@ -925,6 +926,44 @@ describe('background handlers', () => {
       expect(result.tabs).toHaveLength(2);
       expect(result.tabs[0]).toMatchObject({ tabId: 10, router: 'app', isOpen: true });
       expect(result.tabs[1]).toMatchObject({ tabId: 20, router: 'pages', isOpen: false });
+    });
+
+    it('handleGetActiveTabContext inspects active Next.js tab and returns isNextJs: false for non-Next.js or chrome:// tabs', async () => {
+      const nextModel = {
+        data: {
+          page: { url: 'https://acme.dev/shop', title: 'Shop' },
+          next: { router: 'app', data: [{ type: 'Data', key: '0', content: { ok: true } }] },
+        },
+      };
+      const saveContext = jest.fn().mockResolvedValue();
+
+      const nextRes = await handleGetActiveTabContext({
+        getActiveTab: jest
+          .fn()
+          .mockResolvedValue({ id: 33, url: 'https://acme.dev/shop', incognito: false }),
+        inspectTab: jest.fn().mockResolvedValue({ tabId: 33, model: nextModel, icon: 'ok' }),
+        saveContext,
+      });
+      expect(nextRes).toMatchObject({ ok: true, isNextJs: true, tabId: 33, data: nextModel.data });
+      expect(saveContext).toHaveBeenCalledWith(33, nextModel.data, { incognito: false });
+
+      const nonNextRes = await handleGetActiveTabContext({
+        getActiveTab: jest
+          .fn()
+          .mockResolvedValue({ id: 34, url: 'https://example.com', incognito: false }),
+        inspectTab: jest.fn().mockResolvedValue({ tabId: 34, model: null, icon: null }),
+        saveContext,
+      });
+      expect(nonNextRes).toMatchObject({ ok: true, isNextJs: false, tabId: 34 });
+
+      const chromeRes = await handleGetActiveTabContext({
+        getActiveTab: jest
+          .fn()
+          .mockResolvedValue({ id: 35, url: 'chrome://extensions/', incognito: false }),
+        inspectTab: jest.fn(),
+        saveContext,
+      });
+      expect(chromeRes).toMatchObject({ ok: true, isNextJs: false, tabId: 35 });
     });
   });
 });

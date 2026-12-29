@@ -12,8 +12,12 @@
   "permissions": [
     "activeTab",
     "scripting",
+    "sidePanel",
     "storage"
   ],
+  "side_panel": {
+    "default_path": "index.html?mode=sidepanel"
+  },
   "host_permissions": [
     "*://*/*"
   ],

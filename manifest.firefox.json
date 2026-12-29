@@ -34,6 +34,14 @@
       "128": "public/images/icon-128.png"
     }
   },
+  "sidebar_action": {
+    "default_panel": "index.html?mode=sidepanel",
+    "default_title": "Next.js Explorer",
+    "default_icon": {
+      "16": "public/images/icon-16.png",
+      "32": "public/images/icon-32.png"
+    }
+  },
   "commands": {
     "_execute_action": {
       "suggested_key": {

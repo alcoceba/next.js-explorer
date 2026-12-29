@@ -32,3 +32,33 @@
   background: var(--color-bg-secondary);
   color: var(--color-text);
 }
+
+.sidepanel {
+  min-width: 0;
+}
+
+.sidepanelempty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  flex: 1;
+  padding: 2rem 1.25rem;
+  text-align: center;
+}
+
+.sidepanelemptytitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.sidepanelemptysub {
+  margin: 0;
+  max-width: 280px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}

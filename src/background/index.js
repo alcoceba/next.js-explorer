@@ -7,6 +7,7 @@ import { injectToast } from './utils/showToast';
 import {
   checkTabUpdates,
   createRuntimeMessageListener,
+  handleGetActiveTabContext,
   handleIconClick,
   handleMcpConnect,
   handleMcpDisconnect,
@@ -573,7 +574,31 @@ const handleCheckTabUpdates = (tabId, currentFingerprint) =>
     inspectTab,
   });
 
-const queueTabInspection = (tabId, { notify = false } = {}) => {
+const handleGetActiveTab = () =>
+  handleGetActiveTabContext({
+    getActiveTab: getCurrentTab,
+    inspectTab,
+    saveContext: setContext,
+  });
+
+const notifySidePanelActiveTab = (tabId, model, url = '') => {
+  try {
+    const isNextJs = Boolean(model?.data?.next?.data);
+    Promise.resolve(
+      browser.runtime.sendMessage({
+        type: MESSAGE_TYPE.ACTIVE_TAB_UPDATED,
+        tabId,
+        isNextJs,
+        url,
+        ...(isNextJs ? { data: model.data } : {}),
+      })
+    ).catch(() => {});
+  } catch {
+    // Best-effort broadcast when no Side Panel is open.
+  }
+};
+
+const queueTabInspection = (tabId, { notify = false, notifySidePanel = false } = {}) => {
   updateQueue = updateQueue
     .catch(() => {})
     .then(async () => {
@@ -581,17 +606,23 @@ const queueTabInspection = (tabId, { notify = false } = {}) => {
       if (notify) {
         notifySourceTabUpdated(tabId, model);
       }
+      if (notifySidePanel) {
+        const activeTab = await getCurrentTab().catch(() => null);
+        if (activeTab?.id === tabId) {
+          notifySidePanelActiveTab(tabId, model, activeTab.url || '');
+        }
+      }
     });
   return updateQueue;
 };
 
 const onTabUpdated = (tabId, changeInfo, tab) => {
   if (!shouldInspectTabUpdate(changeInfo, tab)) return;
-  queueTabInspection(tabId, { notify: true });
+  queueTabInspection(tabId, { notify: true, notifySidePanel: Boolean(tab?.active) });
 };
 
 const onTabActivated = (activeInfo) => {
-  queueTabInspection(activeInfo?.tabId);
+  queueTabInspection(activeInfo?.tabId, { notifySidePanel: true });
 };
 
 const onTabRemoved = (removedTabId) => {
@@ -730,6 +761,7 @@ const init = () => {
         onMcpConnect: handleConnectMcpBridge,
         onMcpDisconnect: handleDisconnectMcpBridge,
         onWorkspaceGetTabs: handleWorkspaceGetTabs,
+        onGetActiveTabContext: handleGetActiveTab,
         onE2eMessage: handleE2eMessage,
         runtimeId: browser.runtime?.id || null,
         extensionOrigin: browser.runtime?.getURL?.('') || null,

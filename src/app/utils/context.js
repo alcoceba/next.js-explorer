@@ -203,3 +203,14 @@ export const checkTabContextUpdates = async (tabId, currentFingerprint) => {
     return { ok: false, hasChanges: false };
   }
 };
+
+export const getActiveTabContext = async () => {
+  try {
+    const response = await browser.runtime.sendMessage({
+      type: MESSAGE_TYPE.GET_ACTIVE_TAB_CONTEXT,
+    });
+    return response || { ok: false, isNextJs: false, tabId: null, url: '' };
+  } catch {
+    return { ok: false, isNextJs: false, tabId: null, url: '' };
+  }
+};

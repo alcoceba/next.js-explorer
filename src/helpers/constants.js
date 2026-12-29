@@ -76,6 +76,8 @@ export const MESSAGE_TYPE = {
   MCP_STATUS_CHANGED: 'mcp-status-changed',
   WORKSPACE_ACTIVATE_TAB: 'workspace-activate-tab',
   WORKSPACE_GET_TABS: 'workspace-get-tabs',
+  GET_ACTIVE_TAB_CONTEXT: 'get-active-tab-context',
+  ACTIVE_TAB_UPDATED: 'active-tab-updated',
 };
 
 export const DEFAULT_MCP_PORT = 19372;

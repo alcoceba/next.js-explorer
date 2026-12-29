@@ -932,4 +932,23 @@ describe('App Component', () => {
       expect(screen.getByText('Local MCP Bridge')).toBeInTheDocument();
     });
   });
+
+  describe('side panel mode (?mode=sidepanel)', () => {
+    it('loads active tab context on mount and renders clean non-Next.js state when active tab is not Next.js', async () => {
+      window.history.pushState({}, '', '/index.html?mode=sidepanel');
+      helpers.getActiveTabContext.mockResolvedValueOnce({
+        ok: true,
+        isNextJs: false,
+        tabId: 55,
+        url: 'https://example.com',
+      });
+
+      render(<App />);
+
+      expect(await screen.findByTestId('sidepanel-non-nextjs')).toBeInTheDocument();
+      expect(screen.getByText(/Not a Next\.js page/i)).toBeInTheDocument();
+
+      window.history.pushState({}, '', '/index.html?id=123');
+    });
+  });
 });

@@ -497,6 +497,52 @@ export const listWorkspaceTabs = async ({ queryTabs, getStoredContextIds, getCon
   }
 };
 
+const isInspectableWebUrl = (url) =>
+  typeof url === 'string' && (url.startsWith('http://') || url.startsWith('https://'));
+
+export const handleGetActiveTabContext = async ({ getActiveTab, inspectTab, saveContext }) => {
+  try {
+    const tab = typeof getActiveTab === 'function' ? await getActiveTab() : null;
+    if (!tab || !isValidTabId(tab.id) || !isInspectableWebUrl(tab.url)) {
+      return {
+        ok: true,
+        isNextJs: false,
+        tabId: isValidTabId(tab?.id) ? tab.id : null,
+        url: tab?.url || '',
+      };
+    }
+
+    const { model } = await inspectTab(tab.id);
+    if (!model?.data?.next?.data) {
+      return {
+        ok: true,
+        isNextJs: false,
+        tabId: tab.id,
+        url: tab.url || '',
+      };
+    }
+
+    if (typeof saveContext === 'function') {
+      await saveContext(tab.id, model.data, { incognito: Boolean(tab.incognito) });
+    }
+
+    return {
+      ok: true,
+      isNextJs: true,
+      tabId: tab.id,
+      url: tab.url || '',
+      data: model.data,
+    };
+  } catch {
+    return {
+      ok: true,
+      isNextJs: false,
+      tabId: null,
+      url: '',
+    };
+  }
+};
+
 const PRIVILEGED_MESSAGE_TYPES = new Set([
   MESSAGE_TYPE.REFRESH_TAB_DATA,
   MESSAGE_TYPE.CHECK_TAB_UPDATES,
@@ -504,6 +550,7 @@ const PRIVILEGED_MESSAGE_TYPES = new Set([
   MESSAGE_TYPE.MCP_CONNECT,
   MESSAGE_TYPE.MCP_DISCONNECT,
   MESSAGE_TYPE.WORKSPACE_GET_TABS,
+  MESSAGE_TYPE.GET_ACTIVE_TAB_CONTEXT,
 ]);
 
 export const createRuntimeMessageListener = ({
@@ -513,6 +560,7 @@ export const createRuntimeMessageListener = ({
   onMcpConnect,
   onMcpDisconnect,
   onWorkspaceGetTabs,
+  onGetActiveTabContext,
   onE2eMessage,
   runtimeId = null,
   extensionOrigin = null,
@@ -557,6 +605,10 @@ export const createRuntimeMessageListener = ({
 
     if (message?.type === MESSAGE_TYPE.WORKSPACE_GET_TABS && onWorkspaceGetTabs) {
       return onWorkspaceGetTabs();
+    }
+
+    if (message?.type === MESSAGE_TYPE.GET_ACTIVE_TAB_CONTEXT && onGetActiveTabContext) {
+      return onGetActiveTabContext();
     }
 
     if (onE2eMessage) {

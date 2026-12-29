@@ -16,7 +16,12 @@ import {
   setSingleTabBannerDismissed,
   setSingleTabMode,
 } from '../utils/config';
-import { checkTabContextUpdates, getContext, refreshTabContext } from '../utils/context';
+import {
+  checkTabContextUpdates,
+  getActiveTabContext,
+  getContext,
+  refreshTabContext,
+} from '../utils/context';
 import { copyToClipboard, serializeValueForCopy } from '../utils/copy';
 import { resolveFlightData } from '../utils/flightView';
 import { exportJson, getObjKeysCount, getObjSize } from '../utils/object';
@@ -98,6 +103,8 @@ const UPDATE_CHECK_THROTTLE_MS = 1500;
 const MAX_SNAPSHOT_HISTORY = 10;
 
 const getSourceTabId = () => new URLSearchParams(window.location.search).get('id');
+const getIsSidePanelMode = () =>
+  new URLSearchParams(window.location.search).get('mode') === 'sidepanel';
 
 const buildTabSummary = (tabId, rawAppData, { hasNewData = false } = {}) => {
   const nextData = rawAppData?.next?.data;
@@ -129,6 +136,8 @@ const replaceLocationTabId = (tabId) => {
 
 function AppContent() {
   const [{ appData, expandedPaths }, dispatch] = React.useContext(Context);
+  const isSidePanel = React.useMemo(() => getIsSidePanelMode(), []);
+  const [sidePanelNonNextJs, setSidePanelNonNextJs] = React.useState(null);
   const [activeTabId, setActiveTabId] = React.useState(() => getSourceTabId());
   const [singleTabMode, setSingleTabModeState] = React.useState(DEFAULT_SINGLE_TAB_MODE);
   const [singleTabBannerDismissed, setSingleTabBannerDismissedState] = React.useState(true);
@@ -638,13 +647,13 @@ function AppContent() {
       setActiveTabId(initialTabId);
 
       const [
-        rawAppData,
+        initialPayload,
         savedSingleTabMode,
         savedBannerDismissed,
         savedFlightViewMode,
         savedOnboardingCompleted,
       ] = await Promise.all([
-        getContext(initialTabId),
+        isSidePanel && !initialTabId ? getActiveTabContext() : getContext(initialTabId),
         getSingleTabMode().catch(() => DEFAULT_SINGLE_TAB_MODE),
         getSingleTabBannerDismissed().catch(() => false),
         getFlightViewMode().catch(() => DEFAULT_FLIGHT_VIEW_MODE),
@@ -657,17 +666,32 @@ function AppContent() {
         flightViewModeRef.current = nextViewMode;
         setFlightViewMode(nextViewMode);
       }
-      applyRawAppData(rawAppData);
-      if (initialTabId && rawAppData) {
-        upsertWorkspaceTab(initialTabId, rawAppData, { hasNewData: false });
+
+      if (isSidePanel && !initialTabId) {
+        if (initialPayload?.isNextJs && initialPayload.data) {
+          const spTabId = initialPayload.tabId ? String(initialPayload.tabId) : null;
+          activeTabIdRef.current = spTabId;
+          setActiveTabId(spTabId);
+          setSidePanelNonNextJs(null);
+          applyRawAppData(initialPayload.data);
+        } else {
+          setSidePanelNonNextJs({ url: initialPayload?.url || '' });
+        }
+      } else {
+        setSidePanelNonNextJs(null);
+        applyRawAppData(initialPayload);
+        if (initialTabId && initialPayload) {
+          upsertWorkspaceTab(initialTabId, initialPayload, { hasNewData: false });
+        }
       }
+
       setSingleTabModeState(Boolean(savedSingleTabMode));
       setSingleTabBannerDismissedState(Boolean(savedBannerDismissed));
       setOnboardingCompletedState(Boolean(savedOnboardingCompleted));
       setOnboardingLoaded(true);
       dispatch(SetIsInit(true));
 
-      if (savedSingleTabMode) {
+      if (savedSingleTabMode && !isSidePanel) {
         syncWorkspaceTabsFromBackground();
       }
     };
@@ -676,13 +700,27 @@ function AppContent() {
     return () => {
       mounted = false;
     };
-  }, [applyRawAppData, dispatch, syncWorkspaceTabsFromBackground, upsertWorkspaceTab]);
+  }, [applyRawAppData, dispatch, isSidePanel, syncWorkspaceTabsFromBackground, upsertWorkspaceTab]);
 
   React.useEffect(() => {
     const onMessage = browser?.runtime?.onMessage;
     if (!onMessage?.addListener) return undefined;
 
     const handleRuntimeMessage = (message) => {
+      if (isSidePanel && message?.type === MESSAGE_TYPE.ACTIVE_TAB_UPDATED) {
+        if (message.isNextJs && message.data) {
+          const spTabId = message.tabId ? String(message.tabId) : null;
+          activeTabIdRef.current = spTabId;
+          setActiveTabId(spTabId);
+          setSidePanelNonNextJs(null);
+          setHasNewData(false);
+          applyRawAppData(message.data);
+        } else {
+          setSidePanelNonNextJs({ url: message.url || '' });
+        }
+        return;
+      }
+
       if (message?.type === MESSAGE_TYPE.WORKSPACE_ACTIVATE_TAB && message.tabId) {
         activateWorkspaceTabInApp(message.tabId, message.data || null);
         return;
@@ -725,7 +763,7 @@ function AppContent() {
     return () => {
       onMessage.removeListener?.(handleRuntimeMessage);
     };
-  }, [activateWorkspaceTabInApp]);
+  }, [activateWorkspaceTabInApp, applyRawAppData, isSidePanel]);
 
   React.useEffect(() => {
     let mounted = true;
@@ -826,7 +864,7 @@ function AppContent() {
   }, [onboardingLoaded, onboardingCompleted, isAppUnpackError, json]);
 
   return (
-    <div className={styles.shell}>
+    <div className={isSidePanel ? `${styles.shell} ${styles.sidepanel}` : styles.shell}>
       <div className={styles.header}>
         <Header
           onRefresh={handleRefresh}
@@ -835,23 +873,33 @@ function AppContent() {
           onOpenGuide={handleToggleGuide}
           isGuideOpen={guideOpen}
           sourceTabId={activeTabId}
-          singleTabMode={singleTabMode}
-          workspaceTabs={workspaceTabs}
+          singleTabMode={!isSidePanel && singleTabMode}
+          workspaceTabs={isSidePanel ? [] : workspaceTabs}
           onSelectWorkspaceTab={handleSelectWorkspaceTab}
           onCloseWorkspaceTab={handleCloseWorkspaceTab}
           onToggleSingleTabMode={handleToggleSingleTabMode}
         />
       </div>
 
-      <WorkspaceTabStrip
-        singleTabMode={singleTabMode}
-        showOnboardingBanner={!singleTabMode && !singleTabBannerDismissed && !tourOpen}
-        onToggleSingleTabMode={handleToggleSingleTabMode}
-        onDismissOnboarding={handleDismissSingleTabBanner}
-      />
+      {!isSidePanel && (
+        <WorkspaceTabStrip
+          singleTabMode={singleTabMode}
+          showOnboardingBanner={!singleTabMode && !singleTabBannerDismissed && !tourOpen}
+          onToggleSingleTabMode={handleToggleSingleTabMode}
+          onDismissOnboarding={handleDismissSingleTabBanner}
+        />
+      )}
 
       <main className={styles.main}>
-        {isAppUnpackError ? (
+        {isSidePanel && sidePanelNonNextJs ? (
+          <div className={styles.sidepanelempty} data-testid="sidepanel-non-nextjs">
+            <p className={styles.sidepanelemptytitle}>Not a Next.js page</p>
+            <p className={styles.sidepanelemptysub}>
+              Switch to or navigate to any Next.js tab to inspect its payload, Chunk Map, and
+              runtime insights side-by-side.
+            </p>
+          </div>
+        ) : isAppUnpackError ? (
           <div className={styles.notice}>
             🔴 Sorry, but we have not been able to unpack the bundles sent to the client
           </div>
