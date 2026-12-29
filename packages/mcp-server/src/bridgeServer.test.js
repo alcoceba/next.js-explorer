@@ -358,14 +358,156 @@ describe('createBridgeServer (zero-token v3)', () => {
       p1.catch(() => {});
       p2.catch(() => {});
 
-      // New extension connection cleanly replaces old one with 4409
+      // Reconnecting from the same extension origin cleanly replaces old session with 4409
       const ws1Closed = waitForClose(ws1);
-      ws2 = await connectExtensionClient(port, { browser: 'firefox', origin: FIREFOX_TEST_ORIGIN });
+      ws2 = await connectExtensionClient(port, {
+        browser: 'chrome',
+        origin: OFFICIAL_CHROME_EXTENSION_ORIGIN,
+      });
       assert.equal((await ws1Closed).code, CLOSE_CODE_REPLACED);
-      assert.equal(bridge.getClientInfo().browser, 'firefox');
+      assert.equal(bridge.getClientInfo().browser, 'chrome');
     } finally {
       ws1?.terminate();
       ws2?.terminate();
+      await bridge.close();
+    }
+  });
+
+  it('coexists simultaneously with Chrome and Firefox, fans out list_tabs, routes by tabId, and disambiguates duplicate tabIds via browser', async () => {
+    const bridge = createBridgeServer({
+      port: 0,
+      heartbeatIntervalMs: 0,
+      requestTimeoutMs: 5000,
+    });
+    const { port } = await bridge.start();
+
+    let chromeWs;
+    let firefoxWs;
+    let failFirefoxList = false;
+
+    try {
+      chromeWs = await connectExtensionClient(port, {
+        browser: 'chrome',
+        origin: OFFICIAL_CHROME_EXTENSION_ORIGIN,
+      });
+      firefoxWs = await connectExtensionClient(port, {
+        browser: 'firefox',
+        origin: FIREFOX_TEST_ORIGIN,
+      });
+
+      assert.equal(bridge.isConnected(), true);
+      assert.equal(bridge.getConnectedClients().length, 2);
+
+      const healthRes = await httpRawRequest({
+        port,
+        method: 'GET',
+        path: IPC_HEALTH_PATH,
+        headers: {
+          Host: `${LOOPBACK_HOST}:${port}`,
+          [IPC_HEADER_NAME]: IPC_HEADER_VALUE,
+        },
+      });
+      assert.equal(healthRes.statusCode, 200);
+      const healthJson = JSON.parse(healthRes.body);
+      assert.deepEqual(healthJson.connectedBrowsers.sort(), ['chrome', 'firefox']);
+
+      chromeWs.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString('utf8'));
+        if (!msg.id) return;
+        if (msg.method === 'nextjs_explorer_list_tabs') {
+          chromeWs.send(
+            JSON.stringify({
+              id: msg.id,
+              ok: true,
+              result: [
+                { tabId: 10, url: 'https://chrome-only.example' },
+                { tabId: 42, url: 'https://shared-id-chrome.example' },
+              ],
+            })
+          );
+          return;
+        }
+        chromeWs.send(
+          JSON.stringify({
+            id: msg.id,
+            ok: true,
+            result: { from: 'chrome', tabId: msg.params.tabId },
+          })
+        );
+      });
+
+      firefoxWs.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString('utf8'));
+        if (!msg.id) return;
+        if (msg.method === 'nextjs_explorer_list_tabs') {
+          if (failFirefoxList) {
+            firefoxWs.send(
+              JSON.stringify({
+                id: msg.id,
+                ok: false,
+                error: { code: 'TEMP_FAIL', message: 'Firefox busy' },
+              })
+            );
+            return;
+          }
+          firefoxWs.send(
+            JSON.stringify({
+              id: msg.id,
+              ok: true,
+              result: [
+                { tabId: 20, url: 'https://firefox-only.example' },
+                { tabId: 42, url: 'https://shared-id-firefox.example' },
+              ],
+            })
+          );
+          return;
+        }
+        firefoxWs.send(
+          JSON.stringify({
+            id: msg.id,
+            ok: true,
+            result: { from: 'firefox', tabId: msg.params.tabId },
+          })
+        );
+      });
+
+      // Fan-out merges tabs from both browsers and tags each with browser
+      const tabs = await bridge.request('nextjs_explorer_list_tabs', {});
+      assert.equal(tabs.length, 4);
+      assert.equal(tabs.find((t) => t.tabId === 10)?.browser, 'chrome');
+      assert.equal(tabs.find((t) => t.tabId === 20)?.browser, 'firefox');
+
+      // Unique tabIds auto-route to the owning browser
+      const chromeRes = await bridge.request('nextjs_explorer_get_page_summary', { tabId: 10 });
+      assert.deepEqual(chromeRes, { from: 'chrome', tabId: 10 });
+
+      const firefoxRes = await bridge.request('nextjs_explorer_get_page_summary', { tabId: 20 });
+      assert.deepEqual(firefoxRes, { from: 'firefox', tabId: 20 });
+
+      // Ambiguous tabId (42 in both Chrome & Firefox) rejects without browser param
+      await assert.rejects(
+        () => bridge.request('nextjs_explorer_get_page_summary', { tabId: 42 }),
+        (err) => {
+          assert.equal(err.code, 'AMBIGUOUS_TAB_ID');
+          return true;
+        }
+      );
+
+      // Passing browser disambiguates cleanly
+      const disambiguated = await bridge.request('nextjs_explorer_get_page_summary', {
+        tabId: 42,
+        browser: 'firefox',
+      });
+      assert.deepEqual(disambiguated, { from: 'firefox', tabId: 42 });
+
+      // Partial failure during list_tabs fan-out still returns healthy browser tabs
+      failFirefoxList = true;
+      const partialTabs = await bridge.request('nextjs_explorer_list_tabs', {});
+      assert.equal(partialTabs.length, 2);
+      assert.equal(partialTabs[0].browser, 'chrome');
+    } finally {
+      chromeWs?.terminate();
+      firefoxWs?.terminate();
       await bridge.close();
     }
   });

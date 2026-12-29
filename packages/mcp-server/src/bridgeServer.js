@@ -22,6 +22,7 @@ export const MAX_PRE_HELLO_PAYLOAD_BYTES = 4096;
 export const MAX_RPC_BODY_BYTES = 65_536;
 export const MAX_AUTH_PAYLOAD_BYTES = 8 * 1024 * 1024;
 export const MAX_UNAUTH_CONNECTIONS = 8;
+export const MAX_ACTIVE_SESSIONS = 4;
 export const MAX_PENDING_REQUESTS = 32;
 export const MAX_PEER_ERROR_MESSAGE_LENGTH = 1024;
 
@@ -157,6 +158,7 @@ export function createBridgeServer({
   heartbeatIntervalMs = HEARTBEAT_INTERVAL_MS,
   heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
   maxUnauthConnections = MAX_UNAUTH_CONNECTIONS,
+  maxActiveSessions = MAX_ACTIVE_SESSIONS,
   maxPendingRequests = MAX_PENDING_REQUESTS,
   maxPreHelloPayloadBytes = MAX_PRE_HELLO_PAYLOAD_BYTES,
   maxAuthPayloadBytes = MAX_AUTH_PAYLOAD_BYTES,
@@ -169,62 +171,116 @@ export function createBridgeServer({
   let httpServer = null;
   let wss = null;
   let actualPort = port;
-  let activeSocket = null;
-  let clientInfo = null;
-  let heartbeatTimer = null;
-  let lastActivityAt = 0;
+  let latestOrigin = null;
   let nextRequestId = 0;
   let closed = false;
 
-  const pendingRequests = new Map();
+  const sessions = new Map();
+  const tabOwnership = new Map();
   const pendingHelloTimers = new Set();
   const pendingUnauthSockets = new Set();
 
-  function stopHeartbeat() {
-    if (heartbeatTimer !== null) {
-      clearInterval(heartbeatTimer);
-      heartbeatTimer = null;
+  function getOpenSessions() {
+    const open = [];
+    for (const session of sessions.values()) {
+      if (session.socket.readyState === WebSocket.OPEN) {
+        open.push(session);
+      }
+    }
+    return open;
+  }
+
+  function getTotalPendingRequests() {
+    let total = 0;
+    for (const session of sessions.values()) {
+      total += session.pendingRequests.size;
+    }
+    return total;
+  }
+
+  function stopSessionHeartbeat(session) {
+    if (session && session.heartbeatTimer !== null) {
+      clearInterval(session.heartbeatTimer);
+      session.heartbeatTimer = null;
     }
   }
 
-  function startHeartbeat(socket) {
-    stopHeartbeat();
+  function startSessionHeartbeat(session) {
+    stopSessionHeartbeat(session);
     if (!Number.isFinite(heartbeatIntervalMs) || heartbeatIntervalMs <= 0) {
       return;
     }
-    lastActivityAt = Date.now();
-    heartbeatTimer = setInterval(() => {
-      if (socket !== activeSocket || socket.readyState !== WebSocket.OPEN) {
-        stopHeartbeat();
+    session.lastActivityAt = Date.now();
+    session.heartbeatTimer = setInterval(() => {
+      if (sessions.get(session.origin) !== session || session.socket.readyState !== WebSocket.OPEN) {
+        stopSessionHeartbeat(session);
         return;
       }
-      if (Date.now() - lastActivityAt > heartbeatTimeoutMs) {
-        onLog('Closing unresponsive extension WebSocket after heartbeat timeout.');
-        stopHeartbeat();
+      if (Date.now() - session.lastActivityAt > heartbeatTimeoutMs) {
+        onLog(
+          `Closing unresponsive extension WebSocket (${session.browser ?? 'unknown'}) after heartbeat timeout.`
+        );
+        stopSessionHeartbeat(session);
         try {
-          socket.terminate();
+          session.socket.terminate();
         } catch {
           // Ignore terminate errors
         }
         return;
       }
       try {
-        socket.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
+        session.socket.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
       } catch {
         // Ignore send errors; close handler cleans up
       }
     }, heartbeatIntervalMs);
-    heartbeatTimer.unref?.();
+    session.heartbeatTimer.unref?.();
   }
 
-  function rejectAllPending(message, code = 'BRIDGE_DISCONNECTED') {
-    for (const [id, pending] of pendingRequests.entries()) {
+  function rejectSessionPending(session, message, code = 'BRIDGE_DISCONNECTED') {
+    for (const [id, pending] of session.pendingRequests.entries()) {
       clearTimeout(pending.timer);
       const err = new Error(message);
       err.code = code;
       pending.reject(err);
-      pendingRequests.delete(id);
+      session.pendingRequests.delete(id);
     }
+  }
+
+  function clearOriginTabOwnership(origin) {
+    for (const [tabId, origins] of tabOwnership.entries()) {
+      origins.delete(origin);
+      if (origins.size === 0) {
+        tabOwnership.delete(tabId);
+      }
+    }
+  }
+
+  function updateOriginTabOwnership(origin, tabs) {
+    clearOriginTabOwnership(origin);
+    if (!Array.isArray(tabs)) return;
+    for (let i = 0; i < tabs.length; i++) {
+      const tabId = tabs[i]?.tabId;
+      if (typeof tabId === 'number' && Number.isInteger(tabId)) {
+        if (!tabOwnership.has(tabId)) {
+          tabOwnership.set(tabId, new Set());
+        }
+        tabOwnership.get(tabId).add(origin);
+      }
+    }
+  }
+
+  function removeSession(session, disconnectMessage, code = 'BRIDGE_DISCONNECTED') {
+    stopSessionHeartbeat(session);
+    if (sessions.get(session.origin) === session) {
+      sessions.delete(session.origin);
+    }
+    clearOriginTabOwnership(session.origin);
+    if (latestOrigin === session.origin) {
+      const remaining = getOpenSessions();
+      latestOrigin = remaining.length > 0 ? remaining[remaining.length - 1].origin : null;
+    }
+    rejectSessionPending(session, disconnectMessage, code);
   }
 
   function buildDisconnectedError() {
@@ -236,11 +292,11 @@ export function createBridgeServer({
     return err;
   }
 
-  function handleConnectedMessage(socket, rawData) {
-    if (socket !== activeSocket) {
+  function handleConnectedMessage(session, rawData) {
+    if (sessions.get(session.origin) !== session) {
       return;
     }
-    lastActivityAt = Date.now();
+    session.lastActivityAt = Date.now();
 
     let message;
     try {
@@ -259,9 +315,9 @@ export function createBridgeServer({
     }
 
     if (message.type === 'ping') {
-      if (socket.readyState === WebSocket.OPEN) {
+      if (session.socket.readyState === WebSocket.OPEN) {
         try {
-          socket.send(JSON.stringify({ type: 'pong', ts: message.ts ?? Date.now() }));
+          session.socket.send(JSON.stringify({ type: 'pong', ts: message.ts ?? Date.now() }));
         } catch {
           // Ignore
         }
@@ -274,13 +330,13 @@ export function createBridgeServer({
     }
 
     const requestId = String(message.id);
-    const pending = pendingRequests.get(requestId);
+    const pending = session.pendingRequests.get(requestId);
     if (!pending) {
       return;
     }
 
     clearTimeout(pending.timer);
-    pendingRequests.delete(requestId);
+    session.pendingRequests.delete(requestId);
 
     if (message.ok === true) {
       pending.resolve(message.result);
@@ -317,6 +373,7 @@ export function createBridgeServer({
   function handleConnection(socket, request) {
     let handshaked = false;
     let rejected = false;
+    let currentSession = null;
     const origin = sanitizeLogValue(request?.headers?.origin, 160);
     pendingUnauthSockets.add(socket);
 
@@ -368,8 +425,8 @@ export function createBridgeServer({
       if (rejected) {
         return;
       }
-      if (handshaked) {
-        handleConnectedMessage(socket, rawData);
+      if (handshaked && currentSession) {
+        handleConnectedMessage(currentSession, rawData);
         return;
       }
 
@@ -402,18 +459,26 @@ export function createBridgeServer({
         return;
       }
 
+      if (!sessions.has(origin) && sessions.size >= maxActiveSessions) {
+        failPreHello(
+          'Rejected extension connection: too many concurrent browser sessions.',
+          CLOSE_CODE_PROTOCOL_ERROR,
+          'Too many sessions'
+        );
+        return;
+      }
+
       handshaked = true;
       // Raise maxPayload from 4 KiB pre-handshake cap to full 8 MiB active cap
       if (socket._receiver && typeof socket._receiver._maxPayload === 'number') {
         socket._receiver._maxPayload = maxAuthPayloadBytes;
       }
 
-      if (activeSocket && activeSocket !== socket) {
-        const previousSocket = activeSocket;
-        activeSocket = null;
-        clientInfo = null;
-        stopHeartbeat();
-        rejectAllPending(
+      const previousSession = sessions.get(origin);
+      if (previousSession && previousSession.socket !== socket) {
+        const previousSocket = previousSession.socket;
+        removeSession(
+          previousSession,
           'Extension connection was replaced by a newer session.',
           'BRIDGE_REPLACED'
         );
@@ -432,21 +497,28 @@ export function createBridgeServer({
         termTimer.unref?.();
       }
 
-      activeSocket = socket;
-      clientInfo = {
+      currentSession = {
+        socket,
         origin,
         extensionVersion:
           typeof message.extensionVersion === 'string'
             ? sanitizeLogValue(message.extensionVersion, 64)
             : null,
         browser:
-          typeof message.browser === 'string' ? sanitizeLogValue(message.browser, 32) : null,
+          typeof message.browser === 'string'
+            ? sanitizeLogValue(message.browser, 32).toLowerCase()
+            : null,
         connectedAt: new Date().toISOString(),
+        heartbeatTimer: null,
+        lastActivityAt: Date.now(),
+        pendingRequests: new Map(),
       };
-      startHeartbeat(socket);
+      sessions.set(origin, currentSession);
+      latestOrigin = origin;
+      startSessionHeartbeat(currentSession);
 
       onLog(
-        `Extension connected (${clientInfo.browser ?? 'unknown browser'}, v${clientInfo.extensionVersion ?? 'unknown'}, ${origin}).`
+        `Extension connected (${currentSession.browser ?? 'unknown browser'}, v${currentSession.extensionVersion ?? 'unknown'}, ${origin}).`
       );
 
       if (socket.readyState === WebSocket.OPEN) {
@@ -463,12 +535,12 @@ export function createBridgeServer({
 
     socket.on('close', () => {
       clearHelloState();
-      if (activeSocket === socket) {
-        activeSocket = null;
-        clientInfo = null;
-        stopHeartbeat();
-        rejectAllPending('Next.js Explorer extension disconnected while request was in flight.');
-        onLog('Extension disconnected from Local MCP Bridge.');
+      if (currentSession && sessions.get(origin) === currentSession) {
+        removeSession(
+          currentSession,
+          'Next.js Explorer extension disconnected while request was in flight.'
+        );
+        onLog(`Extension disconnected (${currentSession.browser ?? 'unknown browser'}, ${origin}).`);
       }
     });
 
@@ -492,6 +564,7 @@ export function createBridgeServer({
         version: packageVersion,
         protocolVersion: BRIDGE_PROTOCOL_VERSION,
         connected: isConnected(),
+        connectedBrowsers: getConnectedClients().map((c) => c.browser || 'unknown'),
         pid: process.pid,
       });
       return;
@@ -645,22 +718,38 @@ export function createBridgeServer({
   }
 
   function isConnected() {
-    return Boolean(activeSocket && activeSocket.readyState === WebSocket.OPEN);
+    return getOpenSessions().length > 0;
+  }
+
+  function toPublicClientInfo(session) {
+    return {
+      origin: session.origin,
+      extensionVersion: session.extensionVersion,
+      browser: session.browser,
+      connectedAt: session.connectedAt,
+    };
+  }
+
+  function getConnectedClients() {
+    return getOpenSessions().map(toPublicClientInfo);
   }
 
   function getClientInfo() {
-    if (!isConnected() || !clientInfo) {
-      return null;
+    const open = getOpenSessions();
+    if (open.length === 0) return null;
+    const latest = latestOrigin ? sessions.get(latestOrigin) : null;
+    if (latest && latest.socket.readyState === WebSocket.OPEN) {
+      return toPublicClientInfo(latest);
     }
-    return { ...clientInfo };
+    return toPublicClientInfo(open[open.length - 1]);
   }
 
-  function request(method, params = {}) {
-    if (!isConnected()) {
+  function sendToSession(session, method, params = {}) {
+    if (!session || session.socket.readyState !== WebSocket.OPEN) {
       return Promise.reject(buildDisconnectedError());
     }
 
-    if (pendingRequests.size >= maxPendingRequests) {
+    if (getTotalPendingRequests() >= maxPendingRequests) {
       const err = new Error(
         `Too many concurrent in-flight MCP bridge requests (max ${maxPendingRequests}). Wait for pending calls to complete.`
       );
@@ -672,7 +761,7 @@ export function createBridgeServer({
 
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        pendingRequests.delete(id);
+        session.pendingRequests.delete(id);
         const err = new Error(
           `Request "${method}" timed out after ${requestTimeoutMs} ms waiting for the Next.js Explorer extension.`
         );
@@ -681,36 +770,156 @@ export function createBridgeServer({
       }, requestTimeoutMs);
       timer.unref?.();
 
-      pendingRequests.set(id, { method, resolve, reject, timer });
+      session.pendingRequests.set(id, { method, resolve, reject, timer });
 
       try {
-        activeSocket.send(JSON.stringify({ id, method, params }), (sendError) => {
-          if (sendError && pendingRequests.has(id)) {
+        session.socket.send(JSON.stringify({ id, method, params }), (sendError) => {
+          if (sendError && session.pendingRequests.has(id)) {
             clearTimeout(timer);
-            pendingRequests.delete(id);
+            session.pendingRequests.delete(id);
             reject(sendError);
           }
         });
       } catch (error) {
         clearTimeout(timer);
-        pendingRequests.delete(id);
+        session.pendingRequests.delete(id);
         reject(error);
       }
     });
+  }
+
+  async function request(method, params = {}) {
+    const openSessions = getOpenSessions();
+    if (openSessions.length === 0) {
+      throw buildDisconnectedError();
+    }
+
+    const safeParams = params && typeof params === 'object' && !Array.isArray(params) ? params : {};
+    const requestedBrowser =
+      typeof safeParams.browser === 'string' && safeParams.browser.trim()
+        ? safeParams.browser.trim().toLowerCase()
+        : null;
+    const forwardParams = { ...safeParams };
+    delete forwardParams.browser;
+
+    if (method === 'nextjs_explorer_list_tabs') {
+      const targets = requestedBrowser
+        ? openSessions.filter((s) => s.browser === requestedBrowser)
+        : openSessions;
+
+      if (targets.length === 0) {
+        const err = new Error(
+          `No connected Next.js Explorer extension for browser "${requestedBrowser}".`
+        );
+        err.code = 'BROWSER_NOT_CONNECTED';
+        throw err;
+      }
+
+      if (targets.length === 1) {
+        const session = targets[0];
+        const result = await sendToSession(session, method, forwardParams);
+        if (!Array.isArray(result)) {
+          return result;
+        }
+        updateOriginTabOwnership(session.origin, result);
+        return result.map((tab) => ({
+          ...tab,
+          browser: tab.browser || session.browser || 'unknown',
+        }));
+      }
+
+      const settled = await Promise.allSettled(
+        targets.map(async (session) => {
+          const result = await sendToSession(session, method, forwardParams);
+          if (!Array.isArray(result)) {
+            return [];
+          }
+          updateOriginTabOwnership(session.origin, result);
+          return result.map((tab) => ({
+            ...tab,
+            browser: tab.browser || session.browser || 'unknown',
+          }));
+        })
+      );
+
+      const merged = [];
+      let firstError = null;
+      let anySuccess = false;
+      for (let i = 0; i < settled.length; i++) {
+        if (settled[i].status === 'fulfilled') {
+          anySuccess = true;
+          merged.push(...settled[i].value);
+        } else if (!firstError) {
+          firstError = settled[i].reason;
+        }
+      }
+
+      if (!anySuccess && firstError) {
+        throw firstError;
+      }
+      return merged;
+    }
+
+    if (requestedBrowser) {
+      const target = openSessions.find((s) => s.browser === requestedBrowser);
+      if (!target) {
+        const err = new Error(
+          `No connected Next.js Explorer extension for browser "${requestedBrowser}".`
+        );
+        err.code = 'BROWSER_NOT_CONNECTED';
+        throw err;
+      }
+      return sendToSession(target, method, forwardParams);
+    }
+
+    if (openSessions.length === 1) {
+      return sendToSession(openSessions[0], method, forwardParams);
+    }
+
+    if (typeof forwardParams.tabId === 'number' && Number.isInteger(forwardParams.tabId)) {
+      const ownerOrigins = tabOwnership.get(forwardParams.tabId);
+      const ownerSessions = ownerOrigins
+        ? openSessions.filter((s) => ownerOrigins.has(s.origin))
+        : [];
+
+      if (ownerSessions.length === 1) {
+        return sendToSession(ownerSessions[0], method, forwardParams);
+      }
+
+      if (ownerSessions.length > 1) {
+        const browserList = ownerSessions.map((s) => s.browser || 'unknown').join(', ');
+        const err = new Error(
+          `Tab ID ${forwardParams.tabId} exists in multiple connected browsers (${browserList}). Pass the "browser" parameter to disambiguate.`
+        );
+        err.code = 'AMBIGUOUS_TAB_ID';
+        throw err;
+      }
+    }
+
+    const latest = latestOrigin ? sessions.get(latestOrigin) : null;
+    const fallbackSession =
+      latest && latest.socket.readyState === WebSocket.OPEN
+        ? latest
+        : openSessions[openSessions.length - 1];
+    return sendToSession(fallbackSession, method, forwardParams);
   }
 
   async function close() {
     if (closed) return;
     closed = true;
 
-    stopHeartbeat();
     for (const timer of pendingHelloTimers) {
       clearTimeout(timer);
     }
     pendingHelloTimers.clear();
     pendingUnauthSockets.clear();
 
-    rejectAllPending('Local MCP Bridge server is shutting down.', 'BRIDGE_CLOSED');
+    for (const session of Array.from(sessions.values())) {
+      removeSession(session, 'Local MCP Bridge server is shutting down.', 'BRIDGE_CLOSED');
+    }
+    sessions.clear();
+    tabOwnership.clear();
+    latestOrigin = null;
 
     if (wss) {
       for (const client of wss.clients) {
@@ -724,8 +933,6 @@ export function createBridgeServer({
       const httpServerToClose = httpServer;
       wss = null;
       httpServer = null;
-      activeSocket = null;
-      clientInfo = null;
 
       await new Promise((resolve) => {
         wsServerToClose.close(() => resolve());
@@ -744,6 +951,7 @@ export function createBridgeServer({
     request,
     isConnected,
     getClientInfo,
+    getConnectedClients,
     getHost: () => LOOPBACK_HOST,
     getPort: () => actualPort,
   };
