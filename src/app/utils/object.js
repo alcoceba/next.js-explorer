@@ -3,14 +3,18 @@ const sizeCache = new WeakMap();
 const NULL_BYTES = 4; // UTF-8 byte length of "null"
 
 const encodedJsonLength = (value) => {
-  const serialized = JSON.stringify(value);
-  return serialized === undefined ? null : textEncoder.encode(serialized).length;
+  try {
+    const serialized = JSON.stringify(value);
+    return serialized === undefined ? null : textEncoder.encode(serialized).length;
+  } catch {
+    return null;
+  }
 };
 
 const isJsonOmitted = (value) =>
   value === undefined || typeof value === 'function' || typeof value === 'symbol';
 
-const computeJsonByteSize = (value) => {
+const computeJsonByteSize = (value, visiting = new Set()) => {
   if (value === null || typeof value !== 'object') {
     return encodedJsonLength(value);
   }
@@ -18,6 +22,10 @@ const computeJsonByteSize = (value) => {
   const cached = sizeCache.get(value);
   if (cached !== undefined) {
     return cached;
+  }
+
+  if (visiting.has(value)) {
+    return 0;
   }
 
   if (
@@ -31,13 +39,14 @@ const computeJsonByteSize = (value) => {
     return size;
   }
 
+  visiting.add(value);
   let size = 2; // [] or {}
 
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) {
       if (i > 0) size += 1;
       const item = value[i];
-      const itemSize = isJsonOmitted(item) ? null : computeJsonByteSize(item);
+      const itemSize = isJsonOmitted(item) ? null : computeJsonByteSize(item, visiting);
       size += itemSize === null ? NULL_BYTES : itemSize;
     }
   } else {
@@ -46,7 +55,7 @@ const computeJsonByteSize = (value) => {
     for (let i = 0; i < entries.length; i++) {
       const [key, propValue] = entries[i];
       if (isJsonOmitted(propValue)) continue;
-      const propSize = computeJsonByteSize(propValue);
+      const propSize = computeJsonByteSize(propValue, visiting);
       if (propSize === null) continue;
       if (written > 0) size += 1;
       written++;
@@ -54,6 +63,7 @@ const computeJsonByteSize = (value) => {
     }
   }
 
+  visiting.delete(value);
   sizeCache.set(value, size);
   return size;
 };

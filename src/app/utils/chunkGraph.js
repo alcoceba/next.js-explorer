@@ -5,6 +5,12 @@ export const HEAVY_CHUNK_BYTES = 10 * 1024;
 export const WARN_CHUNK_BYTES = Math.min(THRESHOLD_MODEL_SIZE.WARN, 16 * 1024);
 export const ALERT_CHUNK_BYTES = Math.min(THRESHOLD_MODEL_SIZE.ALERT, 40 * 1024);
 export const CRITICAL_CHUNK_BYTES = Math.min(THRESHOLD_MODEL_SIZE.CRITICAL, 60 * 1024);
+export const DUPLICATE_PROP_MIN_BYTES = 1024;
+export const DUPLICATE_BANNER_MIN_BYTES = 4096;
+
+const MAX_FINGERPRINT_ENTRIES = 500;
+const MAX_FINGERPRINT_CHARS = 256 * 1024;
+const MAX_DUPLICATE_GROUPS = 15;
 
 const MAX_FOCUS_SERVER_NODES = 6;
 const MAX_FOCUS_CLIENT_NODES = 6;
@@ -763,6 +769,43 @@ const computeInsightsForGraph = (graph) => {
   };
 };
 
+const fnv1a32 = (str, seed = 2166136261) => {
+  let hash = seed >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
+};
+
+const fingerprintPropValue = (value) => {
+  if (value === null || value === undefined || typeof value !== 'object') {
+    if (typeof value !== 'string' || value.length < DUPLICATE_PROP_MIN_BYTES) {
+      return null;
+    }
+  }
+  let serialized;
+  try {
+    serialized = typeof value === 'string' ? value : JSON.stringify(value);
+  } catch {
+    return null;
+  }
+  if (typeof serialized !== 'string' || serialized.length < DUPLICATE_PROP_MIN_BYTES) {
+    return null;
+  }
+  const capped =
+    serialized.length > MAX_FINGERPRINT_CHARS
+      ? serialized.slice(0, MAX_FINGERPRINT_CHARS)
+      : serialized;
+  const h1 = fnv1a32(capped, 2166136261);
+  const h2 = fnv1a32(capped, 0x9e3779b9);
+  const prefix = capped.slice(0, 64);
+  return {
+    hash: `${serialized.length}:${h1}:${h2}:${prefix}`,
+    bytes: serialized.length,
+  };
+};
+
 /**
  * Build a directed RSC Flight chunk & JS bundle topology graph from parsed Flight chunks
  * and optional normalized ResourceTiming entries.
@@ -795,6 +838,12 @@ export function buildChunkGraph(chunks, resources = null) {
         heaviestPathNodeIds: new Set(),
         totalClientPropsBytes: 0,
         appClientCount: 0,
+      },
+      duplicateProps: [],
+      duplicateSummary: {
+        groupCount: 0,
+        totalWastedBytes: 0,
+        crossComponentCount: 0,
       },
     };
   }
@@ -858,6 +907,8 @@ export function buildChunkGraph(chunks, resources = null) {
       declaredBundleRefs: clientMeta?.bundleRefs || [],
       propsBytes: 0,
       propsBreakdown: [],
+      duplicateProps: [],
+      duplicateWastedBytes: 0,
       bundleBytes: 0,
       bundleCount: 0,
       totalClientCost: 0,
@@ -887,6 +938,8 @@ export function buildChunkGraph(chunks, resources = null) {
 
   // Pass 2: scan chunk payloads for $ references, React element client boundaries, and Suspense.
   const edgeMap = new Map();
+  const propFingerprints = new Map();
+  let fingerprintCount = 0;
   let scanBudget = 0;
 
   const upsertEdge = (sourceId, targetId, refType, refLabel, extra = {}) => {
@@ -1016,6 +1069,36 @@ export function buildChunkGraph(chunks, resources = null) {
               propChunkRefs.push({ propKey, refNode });
             }
           });
+
+          if (!maybeClientNode.isNextInternal && fingerprintCount < MAX_FINGERPRINT_ENTRIES) {
+            const fp = fingerprintPropValue(propVal);
+            if (fp) {
+              fingerprintCount++;
+              let entry = propFingerprints.get(fp.hash);
+              if (!entry) {
+                entry = {
+                  hash: fp.hash,
+                  propKey,
+                  bytes: fp.bytes,
+                  count: 0,
+                  byClient: new Map(),
+                };
+                propFingerprints.set(fp.hash, entry);
+              }
+              entry.count++;
+              const existingClient = entry.byClient.get(maybeClientNode.id);
+              if (existingClient) {
+                existingClient.count++;
+              } else {
+                entry.byClient.set(maybeClientNode.id, {
+                  nodeId: maybeClientNode.id,
+                  title: maybeClientNode.title,
+                  propKey,
+                  count: 1,
+                });
+              }
+            }
+          }
         }
 
         const inlinePropsBytes =
@@ -1275,6 +1358,44 @@ export function buildChunkGraph(chunks, resources = null) {
     if (!isInternalOrNoiseNode(n)) appChunksCount++;
   }
 
+  const duplicateProps = [];
+  let dupIdx = 0;
+  propFingerprints.forEach((entry) => {
+    if (entry.count < 2) return;
+    const clients = Array.from(entry.byClient.values());
+    const distinctClients = clients.length;
+    const crossComponent = distinctClients >= 2;
+    const wastedBytes = entry.bytes * (entry.count - 1);
+    duplicateProps.push({
+      id: `dup-${++dupIdx}`,
+      propKey: entry.propKey,
+      bytes: entry.bytes,
+      count: entry.count,
+      wastedBytes,
+      distinctClients,
+      crossComponent,
+      clients,
+    });
+  });
+
+  duplicateProps.sort((a, b) => b.wastedBytes - a.wastedBytes);
+  const topDuplicateProps = duplicateProps.slice(0, MAX_DUPLICATE_GROUPS);
+
+  let totalWastedBytes = 0;
+  let crossComponentCount = 0;
+  for (let i = 0; i < topDuplicateProps.length; i++) {
+    const group = topDuplicateProps[i];
+    totalWastedBytes += group.wastedBytes;
+    if (group.crossComponent) crossComponentCount++;
+    for (let j = 0; j < group.clients.length; j++) {
+      const targetNode = nodeById.get(group.clients[j].nodeId);
+      if (targetNode) {
+        targetNode.duplicateProps.push(group);
+        targetNode.duplicateWastedBytes += group.wastedBytes;
+      }
+    }
+  }
+
   const graph = {
     nodes: allNodes,
     chunkNodes,
@@ -1296,6 +1417,12 @@ export function buildChunkGraph(chunks, resources = null) {
       bundles: bundleNodes.length,
     },
     insights: null,
+    duplicateProps: topDuplicateProps,
+    duplicateSummary: {
+      groupCount: topDuplicateProps.length,
+      totalWastedBytes,
+      crossComponentCount,
+    },
   };
 
   graph.insights = computeInsightsForGraph(graph);

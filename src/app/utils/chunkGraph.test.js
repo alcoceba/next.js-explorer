@@ -330,4 +330,135 @@ describe('chunkGraph', () => {
     expect(clientSection.totalBytes).toBeGreaterThan(8000);
     expect(clientSection.bytesSuffix).toBe('props');
   });
+
+  describe('double-serialization detection', () => {
+    it('detects identical >= 1 KB props passed across different client components', () => {
+      const sharedConfig = { flags: 'enabled-flag-'.repeat(120), region: 'eu-west-1' };
+      const chunks = [
+        {
+          type: 'Instance',
+          key: '1',
+          content: ['components/Header.tsx', ['static/chunks/header.js'], 'Header'],
+        },
+        {
+          type: 'Instance',
+          key: '2',
+          content: ['components/Footer.tsx', ['static/chunks/footer.js'], 'Footer'],
+        },
+        {
+          type: 'Data',
+          key: '0',
+          content: [
+            '$',
+            'div',
+            null,
+            {
+              children: [
+                ['$', '$L1', null, { config: { ...sharedConfig } }],
+                ['$', '$L2', null, { siteConfig: { ...sharedConfig } }],
+              ],
+            },
+          ],
+        },
+      ];
+
+      const graph = buildChunkGraph(chunks);
+      expect(graph.duplicateProps).toHaveLength(1);
+      expect(graph.duplicateProps[0]).toMatchObject({
+        count: 2,
+        distinctClients: 2,
+        crossComponent: true,
+      });
+      expect(graph.duplicateProps[0].bytes).toBeGreaterThanOrEqual(1024);
+      expect(graph.duplicateProps[0].wastedBytes).toBe(graph.duplicateProps[0].bytes);
+      expect(graph.duplicateSummary).toEqual({
+        groupCount: 1,
+        totalWastedBytes: graph.duplicateProps[0].wastedBytes,
+        crossComponentCount: 1,
+      });
+
+      const headerNode = graph.chunkNodes.find((n) => n.key === '1');
+      const footerNode = graph.chunkNodes.find((n) => n.key === '2');
+      expect(headerNode.duplicateProps).toHaveLength(1);
+      expect(footerNode.duplicateProps).toHaveLength(1);
+      expect(headerNode.duplicateWastedBytes).toBe(graph.duplicateProps[0].wastedBytes);
+    });
+
+    it('detects identical >= 1 KB props repeated across multiple instances of the same client component', () => {
+      const themePayload = { palette: 'token-value-'.repeat(120) };
+      const chunks = [
+        {
+          type: 'Instance',
+          key: '1',
+          content: ['components/ProductCard.tsx', ['static/chunks/card.js'], 'ProductCard'],
+        },
+        {
+          type: 'Data',
+          key: '0',
+          content: [
+            '$',
+            'ul',
+            null,
+            {
+              children: [
+                ['$', '$L1', null, { themeConfig: { ...themePayload } }],
+                ['$', '$L1', null, { themeConfig: { ...themePayload } }],
+                ['$', '$L1', null, { themeConfig: { ...themePayload } }],
+              ],
+            },
+          ],
+        },
+      ];
+
+      const graph = buildChunkGraph(chunks);
+      expect(graph.duplicateProps).toHaveLength(1);
+      expect(graph.duplicateProps[0]).toMatchObject({
+        propKey: 'themeConfig',
+        count: 3,
+        distinctClients: 1,
+        crossComponent: false,
+      });
+      expect(graph.duplicateProps[0].wastedBytes).toBe(graph.duplicateProps[0].bytes * 2);
+      expect(graph.duplicateSummary.crossComponentCount).toBe(0);
+    });
+
+    it('ignores repeated props smaller than 1 KB and skips unserializable values safely', () => {
+      const throwingProp = {
+        label: 'x'.repeat(1500),
+        toJSON() {
+          throw new Error('Cannot serialize');
+        },
+      };
+      const chunks = [
+        {
+          type: 'Instance',
+          key: '1',
+          content: ['components/Badge.tsx', ['static/chunks/badge.js'], 'Badge'],
+        },
+        {
+          type: 'Data',
+          key: '0',
+          content: [
+            '$',
+            'div',
+            null,
+            {
+              children: [
+                ['$', '$L1', null, { locale: 'en-US', bad: throwingProp, big: BigInt(42) }],
+                ['$', '$L1', null, { locale: 'en-US', bad: throwingProp, big: BigInt(42) }],
+              ],
+            },
+          ],
+        },
+      ];
+
+      const graph = buildChunkGraph(chunks);
+      expect(graph.duplicateProps).toEqual([]);
+      expect(graph.duplicateSummary).toEqual({
+        groupCount: 0,
+        totalWastedBytes: 0,
+        crossComponentCount: 0,
+      });
+    });
+  });
 });
