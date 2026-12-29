@@ -23,7 +23,7 @@
     ]
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' ws://127.0.0.1:* https://nextjs-explorer-feedback.megatxi.workers.dev"
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' blob: ws://127.0.0.1:* https://nextjs-explorer-feedback.megatxi.workers.dev"
   },
   "action": {
     "default_title": "Click to explore Next.js page properties",

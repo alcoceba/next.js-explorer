@@ -207,16 +207,16 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
 
       const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
       await waitForText(explorerPage, 'Heavy Page');
+      await clickByText(explorerPage, 'button[role="tab"]', 'Summary');
       await waitForText(explorerPage, '/heavy');
 
       const inspector = await getInspectorState(explorerPage, 'Page Summary');
       expect(inspector.hasDrawer).toBe(true);
       expect(inspector.hasTablist).toBe(true);
       expect(inspector.tabs).toEqual([
-        { text: 'Summary', selected: 'true' },
         { text: 'Tree', selected: 'false' },
+        { text: expect.stringMatching(/^Summary/), selected: 'true' },
         { text: expect.stringMatching(/^Audit/), selected: 'false' },
-        { text: expect.stringMatching(/^Diff/), selected: 'false' },
         { text: expect.stringMatching(/^Network/), selected: 'false' },
       ]);
       expect(inspector.panelLabel).toBe('Page Summary');
@@ -265,8 +265,8 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await scrollTreeToBottom(explorerPage);
       await waitForText(explorerPage, 'Legacy text chunk');
 
-      // RSC Summary drawer is always open and displays payload size, insights, largest chunks, breakdown, and client modules
-      await waitForText(explorerPage, 'Payload Size');
+      // RSC Summary drawer is always open with Tree Inspector selected by default
+      await waitForText(explorerPage, 'Largest Chunks');
       const inspector = await getInspectorState(explorerPage, 'RSC Summary');
       expect(inspector.hasDrawer).toBe(true);
       expect(inspector.hasTablist).toBe(true);
@@ -359,6 +359,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
         rel: 'noopener noreferrer',
       });
 
+      await clickByText(explorerPage, 'button[role="tab"]', 'Summary');
       await waitForText(explorerPage, 'Payload Size');
       const drawerText = await explorerPage.evaluate(() => document.body.innerText);
       expect(drawerText).toContain('./lazy.js');
@@ -463,7 +464,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       trackPage(page);
       const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
       await waitForText(explorerPage, 'Welcome to Next.js Pages');
-      await waitForText(explorerPage, '/dashboard/[slug]');
+      await waitForText(explorerPage, 'Largest properties');
 
       const initialState = await explorerPage.evaluate(() => ({
         bodyText: document.body.innerText,
@@ -1059,10 +1060,10 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       await waitForText(explorerPage, 'Ada Lovelace');
 
       // Escape immediately clears search and restores collapsed tree while Inspector stays visible
-      await waitForText(explorerPage, '/dashboard/[slug]');
+      await waitForText(explorerPage, 'Largest properties');
       await explorerPage.keyboard.press('Escape');
       await waitForNoText(explorerPage, 'Ada Lovelace');
-      await waitForText(explorerPage, '/dashboard/[slug]');
+      await waitForText(explorerPage, 'Largest properties');
 
       await explorerPage.keyboard.down('Control');
       await explorerPage.keyboard.press('KeyK');
@@ -1153,6 +1154,10 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       trackPage(pageA);
       const explorerA = trackPage(await waitForExplorerPage(browser, prevA));
       await waitForText(explorerA, 'Welcome to Next.js Pages');
+
+      // Disable Single-Tab Mode (enabled by default) to test multi-tab Explorer isolation
+      await clickByText(explorerA, 'button', 'Single-Tab: On');
+      await waitForText(explorerA, 'Single-Tab: Off');
 
       const expectedUrlA = `${server.baseUrl}/pages-router`;
       await waitForText(explorerA, expectedUrlA);
@@ -1443,7 +1448,7 @@ describe(`Next.js Explorer E2E (${browserName})`, () => {
       const { page, previousExplorerUrls } = await openFixtureAndTrigger(
         browser,
         server.baseUrl,
-        '/app-router'
+        '/app-router-v15'
       );
       trackPage(page);
       const explorerPage = trackPage(await waitForExplorerPage(browser, previousExplorerUrls));
